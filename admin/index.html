@@ -1168,36 +1168,20 @@
   const $v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
 
   // ---------- client emails: the office's Google account sends them through a small Google script (settings/email = { url, key }) ----------
-  const mailScript = key => `// Blue Cranes Online – sends the client's reports after the job is signed off.
-// Runs in YOUR Google account, so the emails come from your Gmail address.
-const KEY = '${key}';   // the same key as in Admin → Email – keep it secret
-
-function doPost(e) {
-  try {
-    const d = JSON.parse(e.postData.contents);
-    if (d.key !== KEY) return reply({ ok: false, error: 'wrong key' });
-    const to = String(d.to || '').trim();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) return reply({ ok: false, error: 'bad email address' });
-    const files = (d.files || []).map(f => Utilities.newBlob(Utilities.base64Decode(f.data), f.type || 'application/pdf', f.name));
-    const opts = { attachments: files, name: d.fromName || 'Blue Cranes' };
-    if (d.html) opts.htmlBody = d.html;
-    if (d.replyTo) opts.replyTo = d.replyTo;
-    GmailApp.sendEmail(to, d.subject || 'Blue Cranes', d.text || '', opts);
-    return reply({ ok: true, left: MailApp.getRemainingDailyQuota() });
-  } catch (err) {
-    return reply({ ok: false, error: String(err) });
-  }
-}
-
-function doGet() { return reply({ ok: true, service: 'Blue Cranes email' }); }
-function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-`;
-  const newKey = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return 'bc-' + Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 28); };
-  async function prepMail(){ try { S.mailCfg = (await window.Cloud.getSetting('email')) || {}; } catch(e){ S.mailCfg = {}; } if (!S.mailCfg.key) S.mailKey = S.mailKey || newKey(); S.mailReady = true;
+  // the Google script (version 2) lives in admin/email-script.gs; the project, sender name and reply-to address are filled in here
+  async function mailScript(){ const r = await fetch('email-script.gs', { cache:'no-store' }); if (!r.ok) throw new Error('script ' + r.status);
+    const c = S.mailCfg || {}, q = v => String(v || '').replace(/[\\']/g, '').replace(/[\r\n]/g, ' ');
+    const from = S.mlFrom != null ? S.mlFrom : (c.fromName || 'Blue Cranes'), reply = S.mlReply != null ? S.mlReply : (c.replyTo || '');
+    return (await r.text()).replace('@@PROJECT@@', q(window.FIREBASE_CONFIG.projectId)).replace('@@APIKEY@@', q(window.FIREBASE_CONFIG.apiKey))
+      .replace('@@FROM@@', q(String(from).trim() || 'Blue Cranes')).replace('@@REPLY@@', q(String(reply).trim())); }
+  // which script is on the web address: version 2 checks the sign-in; an older one still uses the secret key
+  async function scriptVersion(url){ try { const r = await fetch(url, { redirect:'follow' }); const j = await r.json(); return j && j.ok ? (j.version || 1) : 0; } catch(e){ return 0; } }
+  async function prepMail(){ try { S.mailCfg = (await window.Cloud.getSetting('email')) || {}; } catch(e){ S.mailCfg = {}; } S.mailReady = true;
+    S.mailVer = null; if (S.mailCfg.url) scriptVersion(S.mailCfg.url).then(v => { S.mailVer = v; if (S.tab === 'mail') render(); });
     if (S.tab === 'mail') render(); progAt = 0; loadProgress(); }
   const mailState = j => { const so = S.signs[j.id]; if (!so) return null; if (j.mailSentAt || so.mail === 'sent') return 'sent'; return so.email ? 'waiting' : 'none'; };
   function vMail(){
-    const c = S.mailCfg || {}, key = c.key || S.mailKey || '', on = !!(c.url && c.key);
+    const c = S.mailCfg || {}, on = !!c.url, v2 = S.mailVer === 2 && !c.key;
     const from = keyOf(new Date(Date.now() - 30 * 864e5)); const list = S.jobs.filter(j => (j.date || '') >= from && S.signs[j.id]).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const row = j => { const so = S.signs[j.id], st = mailState(j);
       return `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:220px"><b>${esc(j.customer || 'Job')}</b> <span class="hint">· Job ${esc(j.card || '–')} · ${esc(niceDate(j.date))} · ${esc(nameOf(j.tech) || j.tech || '')}</span>
@@ -1207,6 +1191,9 @@ function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
       <section class="card"><h2>✉ Client emails</h2>
         <span class="hint" style="font-size:14px;line-height:1.5">When the client signs off a job, the technician's phone emails the client the <b>inventory list</b>, the <b>reports</b> (forklift, crane / hoist, man cage) and the <b>signed report &amp; time card</b>. No signal: it goes as soon as the phone has signal and the inventory is opened.</span>
         <div style="font-size:15px;font-weight:700;color:${on ? 'var(--ok)' : 'var(--bad)'}">${on ? '✓ Email is switched on' : '✕ Not set up yet – follow the steps below once'}</div>
+        ${on ? (v2 ? '<div style="font-size:14px;font-weight:700;color:var(--ok)">🔒 Secure script (version 2): only signed-in Blue Cranes staff can send</div>'
+          : S.mailVer == null ? '<span class="hint">Checking the script…</span>'
+          : `<div style="font-size:14px;font-weight:700;color:var(--warn)">⚠ ${S.mailVer === 2 ? 'New script is on – click Save below to remove the old key' : 'Old script – replace it with the new, safer one (steps below, 5 minutes)'}</div>`) : ''}
         <div class="field"><label for="mlUrl">Web app URL (from step 4)</label><input id="mlUrl" value="${esc(S.mlUrl != null ? S.mlUrl : (c.url || ''))}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div>
         <div class="row"><div class="field"><label for="mlFrom">Sender name</label><input id="mlFrom" value="${esc(S.mlFrom != null ? S.mlFrom : (c.fromName || 'Blue Cranes'))}"></div>
           <div class="field"><label for="mlReply">Replies go to (optional)</label><input id="mlReply" type="email" value="${esc(S.mlReply != null ? S.mlReply : (c.replyTo || ''))}" placeholder="office@…"></div></div>
@@ -1215,10 +1202,10 @@ function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
       <section class="card"><h2>Set up (once, about 5 minutes)</h2>
         <ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.7">
           <li>On the computer, sign in to the <b>Google account the emails must come from</b> and open <b>script.google.com</b> → <b>New project</b>.</li>
-          <li>Delete what is there, then paste the script: <button class="x" id="mlCopy" style="border-color:var(--navy);color:var(--navyDeep)">📋 Copy the script</button> Click 💾 Save.</li>
+          <li>Delete what is there, then paste the script: <button class="x" id="mlCopy" style="border-color:var(--navy);color:var(--navyDeep)">📋 Copy the script</button> Click 💾 Save.<br><span class="hint">Replacing the old script? Open your existing project instead, paste over everything, 💾 Save, then <b>Deploy</b> → <b>Manage deployments</b> → ✎ → Version: <b>New version</b> → <b>Deploy</b> (allow access again if asked). The URL stays the same – click <b>Save</b> below and send a test.</span></li>
           <li><b>Deploy</b> → <b>New deployment</b> → ⚙ <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click <b>Deploy</b>, then <b>Authorize access</b> and allow it (Advanced → Go to project, if Google warns).</li>
           <li>Copy the <b>Web app URL</b>, paste it above and click <b>Save</b>. Then <b>Send a test email to me</b>.</li></ol>
-        <span class="hint">The script has its own secret key (${esc(key.slice(0, 6))}…) – only this app can use it. Gmail sends up to about 100 emails a day this way.</span>
+        <span class="hint">The script checks every sender's sign-in with Google: only admins, technicians on the Technicians list and technicians with jobs from the office can send. Each email is listed in the sheet <b>Blue Cranes – email log</b> in that Google Drive. Gmail sends up to about 100 emails a day this way.</span>
       </section>
       <section class="card wide"><h2>Signed-off jobs (last 30 days)</h2>
         ${!S.mailReady ? '<span class="hint">Loading…</span>' : list.length ? `<div>${list.map(row).join('')}</div>` : '<span class="hint">No signed-off jobs yet.</span>'}
@@ -1233,19 +1220,23 @@ function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
   function wireMail($){
     if (S.tab !== 'mail') return;
     [['mlUrl', 'mlUrl'], ['mlFrom', 'mlFrom'], ['mlReply', 'mlReply']].forEach(([id, k]) => { const e = $(id); if (e) e.oninput = () => { S[k] = e.value; }; });
-    const cp = $('mlCopy'); if (cp) cp.onclick = async () => { const key = (S.mailCfg && S.mailCfg.key) || S.mailKey; try { await navigator.clipboard.writeText(mailScript(key)); toast('Script copied – paste it in script.google.com'); }
-      catch(e){ exportBox(`<h2>Copy the script</h2><textarea style="width:100%;height:280px;font:12px monospace">${esc(mailScript(key))}</textarea><button class="btn secondary" id="xbClose">Close</button>`).querySelector('#xbClose').onclick = e2 => e2.target.closest('.xbox').remove(); } };
+    const cp = $('mlCopy'); if (cp) cp.onclick = async () => { let txt; try { txt = await mailScript(); } catch(e){ toast('Could not load the script – check the internet'); return; }
+      try { await navigator.clipboard.writeText(txt); toast('Script copied – paste it in script.google.com'); }
+      catch(e){ exportBox(`<h2>Copy the script</h2><textarea style="width:100%;height:280px;font:12px monospace">${esc(txt)}</textarea><button class="btn secondary" id="xbClose">Close</button>`).querySelector('#xbClose').onclick = e2 => e2.target.closest('.xbox').remove(); } };
     const sv = $('mlSave'); if (sv) sv.onclick = async () => { const c = S.mailCfg || {}; const url = String(S.mlUrl != null ? S.mlUrl : (c.url || '')).trim();
       if (url && !/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){ toast('Paste the Web app URL from Google (https://script.google.com/macros/s/…/exec)'); return; }
-      const cfg = { url, key:c.key || S.mailKey, fromName:String(S.mlFrom != null ? S.mlFrom : (c.fromName || 'Blue Cranes')).trim() || 'Blue Cranes', replyTo:String(S.mlReply != null ? S.mlReply : (c.replyTo || '')).trim(), by:window.Cloud.email(), at:new Date().toISOString() };
-      try { await window.Cloud.setSetting('email', cfg); S.mailCfg = cfg; S.mlUrl = S.mlFrom = S.mlReply = null; toast(url ? 'Saved – email is switched on' : 'Saved'); render(); } catch(e){ console.error(e); toast('Could not save – check the Firebase rules (settings)'); } };
+      const ver = url ? await scriptVersion(url) : 0;
+      // the new script needs no key: saving removes it from the shared settings; an old script keeps its key until it is replaced
+      const cfg = Object.assign({ url, v:ver }, ver === 2 ? {} : c.key ? { key:c.key } : {}, { fromName:String(S.mlFrom != null ? S.mlFrom : (c.fromName || 'Blue Cranes')).trim() || 'Blue Cranes', replyTo:String(S.mlReply != null ? S.mlReply : (c.replyTo || '')).trim(), by:window.Cloud.email(), at:new Date().toISOString() });
+      if (ver !== 2 && !c.key){ toast('That web address does not answer as the new Blue Cranes script – check step 3 and the URL'); return; }
+      try { await window.Cloud.setSetting('email', cfg); S.mailCfg = cfg; S.mailVer = ver; S.mlUrl = S.mlFrom = S.mlReply = null; toast(url ? 'Saved – email is switched on' : 'Saved'); render(); } catch(e){ console.error(e); toast('Could not save – check the Firebase rules (settings)'); } };
     const ts = $('mlTest'); if (ts) ts.onclick = async () => { ts.disabled = true; ts.textContent = 'Sending…';
       const r = await BC.sendMail(S.mailCfg, { to:window.Cloud.email(), subject:'Blue Cranes Online – test email', text:'This is a test from Blue Cranes Online. Client emails after sign-off are working.', test:true });
       toast(r.ok ? '✓ Test email sent to ' + window.Cloud.email() : 'Not sent: ' + r.error); ts.disabled = false; ts.textContent = 'Send a test email to me'; };
     app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow), so = j && S.signs[j.id]; if (!so || !so.email) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Making the PDFs…';
       try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc']){ try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
-        b.textContent = 'Sending…'; const r = await BC.sendMail(S.mailCfg, Object.assign({ to:so.email, files }, mailBodyFor(j, so, files)));
+        b.textContent = 'Sending…'; const r = await BC.sendMail(S.mailCfg, Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files)));
         if (r.ok){ const now = new Date().toISOString(); await window.Cloud.putJobs([{ id:j.id, mailSentAt:now, mailTo:so.email, updatedAt:now }]); j.mailSentAt = now; j.mailTo = so.email; toast('✓ Emailed to ' + so.email); render(); }
         else toast('Not sent: ' + r.error);
       } catch(e){ console.error(e); toast('Could not send'); } finally { b.disabled = false; b.textContent = old; } });
