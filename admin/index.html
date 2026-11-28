@@ -1236,7 +1236,11 @@
     app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow), so = j && S.signs[j.id]; if (!so || !so.email) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Making the PDFs…';
       try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc']){ try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
-        b.textContent = 'Sending…'; const r = await BC.sendMail(S.mailCfg, Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files)));
+        b.textContent = 'Sending…'; const mail = Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files));
+        let r = await BC.sendMail(S.mailCfg, mail);
+        // the script is not sure an earlier try reached the client: the office checks the log and decides (addresses already sent are still skipped)
+        if (!r.ok && r.unsure && confirm('Not sure if an earlier try of this email reached ' + so.email + '.\n\nOpen the Google Sheet "Blue Cranes – email log" in the reports Gmail\'s Drive and look for it.\n\nSend it now anyway?'))
+          r = await BC.sendMail(S.mailCfg, Object.assign({}, mail, { resend: mail.resend || 'unsure' }));
         if (r.ok){ const now = new Date().toISOString(); await window.Cloud.putJobs([{ id:j.id, mailSentAt:now, mailTo:so.email, updatedAt:now }]); j.mailSentAt = now; j.mailTo = so.email; toast('✓ Emailed to ' + so.email); render(); }
         else toast('Not sent: ' + r.error);
       } catch(e){ console.error(e); toast('Could not send'); } finally { b.disabled = false; b.textContent = old; } });

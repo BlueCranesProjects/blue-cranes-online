@@ -21,14 +21,19 @@ const UrlFetchApp={fetch(url,o={}){
 }};
 const Utilities={base64DecodeWebSafe:s=>[...Buffer.from(s,'base64url')], base64Decode:s=>{ if(!/^[A-Za-z0-9+/=]*$/.test(s)) throw new Error('Could not decode string.'); return [...Buffer.from(s,'base64')]; }, newBlob:(b,t,n)=>({b,t,n,getDataAsString:()=>Buffer.from(b).toString()}),
   base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'), computeDigest:(a,s)=>[...crypto.createHash('sha256').update(s).digest()], DigestAlgorithm:{SHA_256:1},
-  formatDate:(d)=>d.toISOString().slice(0,10)};
+  formatDate:(d)=>d.toISOString().slice(0,10), getUuid:()=>crypto.randomUUID()};
 const PropertiesService={getScriptProperties:()=>({getProperty:k=>props[k]??null,setProperty:(k,v)=>{props[k]=v},getProperties:()=>({...props}),deleteProperty:k=>{delete props[k]}})};
 const CacheService={getScriptCache:()=>({get:k=>cache[k]??null,put:(k,v)=>{cache[k]=v}})};
-let gmailFails=0; const GmailApp={sendEmail:(to,sub,text,o)=>{ if(gmailFails){ gmailFails--; throw new Error('Service invoked too many times'); } sent.push({to,sub,o}); }};
-let locks=0; const LockService={getScriptLock:()=>({tryLock:()=>{locks++;return true},waitLock:()=>{locks++},releaseLock:()=>{}})}; const MailApp={getRemainingDailyQuota:()=>99};
+// Gmail: can fail once with a given error, and can run another request WHILE it is sending (a second phone / the office at the same moment)
+let gmailFail=null, gmailHook=null; const GmailApp={sendEmail:(to,sub,text,o)=>{ if(gmailHook){ const h=gmailHook; gmailHook=null; h(); } if(gmailFail){ const m=gmailFail; gmailFail=null; throw new Error(m); } sent.push({to,sub,o}); }};
+// a real one-at-a-time lock: a request that arrives while another holds it waits; lockHook runs a request at that moment, and it times out (tryLock false)
+let held=false, lockHook=null, locks=0, lockWaitTimeouts=0;
+const LockService={getScriptLock:()=>{ let mine=false; return { tryLock:()=>{ locks++; if(held){ lockWaitTimeouts++; return false; } held=mine=true; if(lockHook){ const h=lockHook; lockHook=null; h(); } return true; },
+  waitLock:()=>{ locks++; if(held){ lockWaitTimeouts++; throw new Error('Lock timeout'); } held=mine=true; }, releaseLock:()=>{ if(mine){ held=false; mine=false; } } }; }};
+const errors=[]; const console_={error:(...a)=>errors.push(a.map(String).join(' ')),log:()=>{}}; const MailApp={getRemainingDailyQuota:()=>99};
 const SpreadsheetApp={create:()=>({getId:()=>'S1',getSheets:()=>[{appendRow:r=>logRows.push(r)}]}),openById:()=>({getSheets:()=>[{appendRow:r=>logRows.push(r)}]})};
 const ContentService={createTextOutput:t=>({setMimeType:()=>JSON.parse(t)}),MimeType:{JSON:1}};
-const run=new Function('UrlFetchApp','Utilities','PropertiesService','CacheService','GmailApp','MailApp','SpreadsheetApp','ContentService','LockService', src+'\nreturn {doPost,doGet};')(UrlFetchApp,Utilities,PropertiesService,CacheService,GmailApp,MailApp,SpreadsheetApp,ContentService,LockService);
+const run=new Function('UrlFetchApp','Utilities','PropertiesService','CacheService','GmailApp','MailApp','SpreadsheetApp','ContentService','LockService','console', src+'\nreturn {doPost,doGet};')(UrlFetchApp,Utilities,PropertiesService,CacheService,GmailApp,MailApp,SpreadsheetApp,ContentService,LockService,console_);
 const pdf={name:'Inventory.pdf',type:'application/pdf',data:Buffer.from('%PDF-1.4 test').toString('base64')};
 const post=d=>run.doPost({postData:{contents:JSON.stringify(d)}});
 const base={to:'client@farm.co.za',subject:'Reports',text:'hi',files:[pdf]};
@@ -55,8 +60,37 @@ T('request over the size limit (refused before reading)',{...base,idToken:'tok-t
 T('broken base64',{...base,files:[{name:'a.pdf',type:'application/pdf',data:'!!!'}],idToken:'tok-tech'},(r,s)=>!r.ok&&!s);
 T('13 attachments',{...base,files:Array(13).fill(pdf),idToken:'tok-tech'},(r,s)=>!r.ok&&!s);
 T('21 MB',{...base,files:[{name:'big.pdf',type:'application/pdf',data:Buffer.alloc(21*1048576).toString('base64')}],idToken:'tok-tech'},(r,s)=>!r.ok&&!s);
-gmailFails=1; T('Gmail fails – nothing counted',{...base,idToken:'tok-tech',ref:'so:fail'},(r,s)=>!r.ok&&!s);
-T('…so the retry goes',{...base,idToken:'tok-tech',ref:'so:fail'},(r,s)=>r.ok&&!r.dup&&s);
+const count=()=>Number(props['n:'+new Date().toISOString().slice(0,10)+':tech@bc.co.za']||0);
+const notSent=r=>!r.ok&&r.dup!==true;   // the phone / office is never told "sent"
+console.log('--- concurrency and failures');
+{ let B; const n=sent.length; lockHook=()=>{ B=post({...base,idToken:'tok-tech',ref:'so:c1'}); };
+  T('two requests, same sign-off, same moment – first sends',{...base,idToken:'tok-tech',ref:'so:c1'},(r,s)=>r.ok&&s);
+  console.log((notSent(B)&&B.busy&&sent.length===n+1?'PASS':'FAIL')+' – …the second waits for the lock, is told "busy – not sent" → '+JSON.stringify(B)+' | emails sent: '+(sent.length-n)); if(!(notSent(B)&&B.busy&&sent.length===n+1)) process.exitCode=1;
+  T('…its retry: already sent, not sent twice',{...base,idToken:'tok-tech',ref:'so:c1'},(r,s)=>r.ok&&r.dup&&!s); }
+{ let B; const n=sent.length; gmailHook=()=>{ B=post({...base,idToken:'tok-tech',ref:'so:c2'}); };
+  T('second request arrives while the first is still sending – first sends',{...base,idToken:'tok-tech',ref:'so:c2'},(r,s)=>r.ok&&s);
+  console.log((notSent(B)&&B.pending&&sent.length===n+1?'PASS':'FAIL')+' – …the second is told "still being sent – not sent again" (not "sent") → '+JSON.stringify(B)); if(!(notSent(B)&&B.pending&&sent.length===n+1)) process.exitCode=1; }
+{ let B; const c0=count(); gmailHook=()=>{ B=post({...base,idToken:'tok-tech',ref:'so:c3'}); }; gmailFail='Service invoked too many times for one day: email.';
+  T('first Gmail send FAILS while a second request waits – first told not sent',{...base,idToken:'tok-tech',ref:'so:c3'},(r,s)=>notSent(r)&&!r.unsure&&!s);
+  console.log((notSent(B)&&B.pending?'PASS':'FAIL')+' – …the waiting second request was told "still being sent", not "sent" → '+JSON.stringify(B)); if(!(notSent(B)&&B.pending)) process.exitCode=1;
+  console.log((count()===c0?'PASS':'FAIL')+' – …the failed send did not use up the daily allowance ('+c0+' → '+count()+')'); if(count()!==c0) process.exitCode=1;
+  T('…the retry (state: failed) sends',{...base,idToken:'tok-tech',ref:'so:c3'},(r,s)=>r.ok&&!r.dup&&s); }
+{ const c0=count(); gmailFail='Timed out waiting for the server';
+  T('Gmail times out (may or may not have gone) – told "not sure", not "sent"',{...base,idToken:'tok-tech',ref:'so:c4'},(r,s)=>notSent(r)&&r.unsure&&!s);
+  console.log((count()===c0+1?'PASS':'FAIL')+' – …the unclear send stays counted (conservative)'); if(count()!==c0+1) process.exitCode=1;
+  T('…the phone retries – NOT sent again automatically',{...base,idToken:'tok-tech',ref:'so:c4'},(r,s)=>notSent(r)&&r.unsure&&!s);
+  T('…the office checked the log and sends it',{...base,idToken:'tok-admin',ref:'so:c4',resend:'unsure'},(r,s)=>r.ok&&s);
+  T('…then the phone retries – already sent',{...base,idToken:'tok-tech',ref:'so:c4'},(r,s)=>r.ok&&r.dup&&!s);
+  T('…office "check the log" option never repeats one that was sent',{...base,idToken:'tok-admin',ref:'so:c4',resend:'unsure'},(r,s)=>r.ok&&r.dup&&!s); }
+{ // a send that crashed half-way (script stopped) stays "pending": after 10 minutes it counts as unknown – never re-sent on its own
+  post({...base,idToken:'tok-tech',ref:'so:c6'}); const ks=Object.keys(props).filter(k=>k.startsWith('sent:')); const key=ks[ks.length-1];
+  props[key]=JSON.stringify({s:'pending',t:Date.now()-60000,id:'x'});
+  T('send still pending (1 min) – a retry is told "still being sent"',{...base,idToken:'tok-tech',ref:'so:c6'},(r,s)=>notSent(r)&&r.pending&&!s);
+  T('…even the office "Send again" waits for it',{...base,idToken:'tok-admin',ref:'so:c6',resend:true},(r,s)=>notSent(r)&&r.pending&&!s);
+  props[key]=JSON.stringify({s:'pending',t:Date.now()-11*60000,id:'x'});
+  T('send that never reported back (11 min) – treated as unknown, not re-sent',{...base,idToken:'tok-tech',ref:'so:c6'},(r,s)=>notSent(r)&&r.unsure&&!s);
+  T('…office "Send again" still works',{...base,idToken:'tok-admin',ref:'so:c6',resend:true},(r,s)=>r.ok&&s); }
+console.log('--- the rest');
 T('same sign-off again (phone retry) – not sent twice',{...base,idToken:'tok-tech',ref:'so:2'},(r,s)=>r.ok&&r.dup&&!s);
 T('office "Send again" – sent',{...base,idToken:'tok-admin',ref:'so:2',resend:true},(r,s)=>r.ok&&s);
 T('same sign-off, second address – sent',{...base,to:'boss@farm.co.za',idToken:'tok-tech',ref:'so:2'},(r,s)=>r.ok&&s);
@@ -65,6 +99,13 @@ console.log('staff cache time (s):', /cache.put\(ck, '1', (\d+)\)/.exec(src)[1])
 for(let i=0;i<60;i++) post({...base,idToken:'tok-tech',ref:'loop'+i});
 T('daily limit per person',{...base,idToken:'tok-tech',ref:'over'},(r,s)=>!r.ok&&/limit/.test(r.error)&&!s);
 console.log('lock used', locks, 'times');
-console.log('doGet', JSON.stringify(run.doGet()));
+{ const orig=SpreadsheetApp.openById, origC=SpreadsheetApp.create; SpreadsheetApp.openById=()=>{ throw new Error('Drive quota: secret-ish detail'); }; SpreadsheetApp.create=()=>{ throw new Error('Drive quota: secret-ish detail'); };
+  const e0=errors.length; T('email log fails – the email still goes',{...base,idToken:'tok-admin',ref:'so:log'},(r,s)=>r.ok&&s);
+  const g=JSON.stringify(run.doGet()); const okp=!/quota|detail|log/i.test(g)&&errors.length>e0&&/Drive quota/.test(errors.slice(e0).join());
+  console.log((okp?'PASS':'FAIL')+' – public web address shows only '+g+'; the detail is in Executions: "'+errors.slice(e0).join(' | ').slice(0,80)+'"'); if(!okp) process.exitCode=1;
+  SpreadsheetApp.openById=orig; SpreadsheetApp.create=origC; }
+console.log('lock wait time-outs simulated', lockWaitTimeouts);
 console.log('log rows', logRows.length, '| stranger/forged/no-sign-in rows logged:', logRows.filter(r=>r[1]==='?').length, '| sample', JSON.stringify(logRows[0]));
-console.log('secret in script?', /KEY\s*=/.test(src.replace('API_KEY','')) ? 'yes' : 'no');
+const P=(process.exitCode?'SOME FAILED':'ALL PASSED'); console.log('secret in script?', /KEY\s*=/.test(src.replace('API_KEY','')) ? 'yes' : 'no');
+
+console.log(process.exitCode ? 'RESULT: SOME CHECKS FAILED' : 'RESULT: all checks passed');

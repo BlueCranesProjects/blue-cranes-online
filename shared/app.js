@@ -111,12 +111,13 @@
       const files = []; for (const f of (mail.files || [])) files.push({ name:f.name, type:f.type || f.blob.type || 'application/pdf', data:await b64(f.blob) });
       // ref: the same sign-off to the same address is sent only once (resend: the office's "Send again"); key: only for an old script until it is replaced
       const body = JSON.stringify(Object.assign({ idToken, to:mail.to, subject:mail.subject, text:mail.text, html:mail.html || '', files, test:!!mail.test,
-        ref:mail.ref || '', resend:!!mail.resend, job:mail.job || '', jobId:mail.jobId || '' }, cfg.key ? { key:cfg.key, fromName:cfg.fromName || 'Blue Cranes', replyTo:cfg.replyTo || '' } : {}));
+        ref:mail.ref || '', resend:mail.resend === 'unsure' ? 'unsure' : !!mail.resend, job:mail.job || '', jobId:mail.jobId || '' }, cfg.key ? { key:cfg.key, fromName:cfg.fromName || 'Blue Cranes', replyTo:cfg.replyTo || '' } : {}));
       const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 90000);
       // text/plain keeps it a "simple" request, which a Google script answers without extra checks
       const r = await fetch(cfg.url, { method:'POST', body, headers:{ 'Content-Type':'text/plain;charset=utf-8' }, redirect:'follow', signal:ctl.signal }); clearTimeout(tm);
       const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch(e){}
-      return j && j.ok ? { ok:true } : { ok:false, error:(j && j.error) || ('The email service answered ' + r.status) };
+      // pending (another request is sending it), unsure (it may have gone – check the log) and busy are never "sent"
+      return j && j.ok ? { ok:true, dup:!!j.dup } : { ok:false, error:(j && j.error) || ('The email service answered ' + r.status), pending:!!(j && j.pending), unsure:!!(j && j.unsure), busy:!!(j && j.busy) };
     } catch(e){ return { ok:false, error:e && e.name === 'AbortError' ? 'timeout' : 'no connection' }; }
   };
   BC.saveFile = (blob, name, type, title) => BC.saveFiles([{ blob, name, type }], title);

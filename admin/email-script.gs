@@ -44,43 +44,76 @@ function doPost(e) {
       if (!MAGIC[type].every((m, i) => (b[i] & 0xFF) === m)) throw new Error('attachment is not a real ' + type.split('/')[1].toUpperCase() + ': ' + name);
       return Utilities.newBlob(b, type, name);
     });
-    // 4. the same sign-off to the same address is sent once (a phone that lost signal and tries again) – unless the office presses "Send again"
+    // 4. the same sign-off to the same address is sent once (a phone that lost signal and tries again).
+    //    Each one has a state: pending (being sent now) → sent, failed (Gmail refused – may be tried again) or unknown (Gmail
+    //    gave no clear answer – it may have gone, so it is NOT sent again on its own; the office checks the log and decides).
+    //    resend: true = the office's "Send again" (always sends); 'unsure' = the office checked the log and sends an unknown one.
     ref = d.ref ? 'sent:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, d.ref + '|' + to)).slice(0, 32) : '';
-    // 5. a limit per person per day
-    // checked and reserved under a lock, so two requests at the same moment can't both pass; given back if Gmail fails
     const day = Utilities.formatDate(new Date(), 'Africa/Johannesburg', 'yyyy-MM-dd');
     ck = 'n:' + day + ':' + who;
+    const me = Utilities.getUuid();
+    // 5. checked and reserved under a lock, so two requests at the same moment can't both pass
     const lock = LockService.getScriptLock();
-    if (!lock.tryLock(30000)) return done(d, who, false, 'busy – try again');
+    if (!lock.tryLock(30000)) return done(d, who, false, 'busy – not sent, try again', false, null, { busy: true });
     try {
-      if (ref && !d.resend && props.getProperty(ref)) return done(d, who, true, 'already sent – not sent twice', true);
+      const st = ref ? readState(props, ref) : null;
+      if (st && st.s === 'pending' && Date.now() - st.t < PENDING_MS)
+        return done(d, who, false, 'still being sent by another request – not sent again', false, null, { pending: true });
+      if (st && st.s === 'pending') { st.s = 'unknown'; writeState(props, ref, st); }   // a send that never reported back
+      if (st && st.s === 'sent' && d.resend !== true) return done(d, who, true, 'already sent – not sent twice', true);
+      if (st && st.s === 'unknown' && !d.resend)
+        return done(d, who, false, 'not sure the earlier try reached the client – check the sheet "Blue Cranes – email log", then send it from Admin', false, null, { unsure: true });
       const n = Number(props.getProperty(ck) || 0);
       if (n >= PER_PERSON_PER_DAY) return done(d, who, false, 'daily limit reached for ' + who);
       props.setProperty(ck, String(n + 1));
-      if (ref) props.setProperty(ref, String(Date.now()));
+      if (ref) writeState(props, ref, { s: 'pending', t: Date.now(), id: me });
       reserved = true;
     } finally { lock.releaseLock(); }
     const opts = { attachments: files, name: FROM_NAME };
     if (d.html) opts.htmlBody = String(d.html);
     if (REPLY_TO) opts.replyTo = REPLY_TO;
-    GmailApp.sendEmail(to, String(d.subject || 'Blue Cranes').slice(0, 200), String(d.text || ''), opts);
+    try {
+      GmailApp.sendEmail(to, String(d.subject || 'Blue Cranes').slice(0, 200), String(d.text || ''), opts);
+    } catch (err) {
+      const msg = String(err && err.message || err);
+      reserved = false;
+      if (unclear(msg)) {   // it may have gone: keep the day's count, mark unknown, never report "sent"
+        finish(props, ref, me, 'unknown', null);
+        console.error('Gmail gave no clear answer', msg);
+        return done(d, who, false, 'Gmail gave no clear answer – it may have been sent; check the email log before sending again', false, null, { unsure: true });
+      }
+      finish(props, ref, me, 'failed', ck);   // definitely not sent: the day's count is given back, a retry may go
+      console.error('Gmail refused', msg);
+      return done(d, who, false, 'Gmail did not send: ' + msg);
+    }
     reserved = false;
+    finish(props, ref, me, 'sent', null);
     tidy(props);
     return done(d, who, true, '', false, MailApp.getRemainingDailyQuota());
   } catch (err) {
-    if (reserved) giveBack(props, ck, ref);
+    if (reserved) finish(props, ref, '', 'failed', ck);
+    console.error('email request failed', err);
     return done(d, who, false, String(err && err.message || err));
   }
 }
 
-// Gmail did not send: the day counter and the "already sent" mark are given back, so a retry can go
-function giveBack(props, ck, ref) {
+const PENDING_MS = 10 * 60 * 1000;   // a send still "pending" after 10 minutes never reported back – treated as unknown
+// Gmail errors that do not say whether the email went (time-outs, server trouble)
+function unclear(msg) { return /time ?out|timed out|deadline|backend error|server error|internal error|temporar|unavailable|try again later|connection|socket|network/i.test(msg); }
+function readState(props, ref) {
+  const v = props.getProperty(ref); if (!v) return null;
+  try { const o = JSON.parse(v); if (o && o.s) return o; } catch (e) {}
+  return { s: 'sent', t: Number(v) || 0 };
+}
+function writeState(props, ref, o) { props.setProperty(ref, JSON.stringify(o)); }
+// record how the send ended (only if this request still owns it), and give the day's count back when it surely failed
+function finish(props, ref, me, state, giveBackKey) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(30000);
-    const n = Number(props.getProperty(ck) || 0); if (n > 0) props.setProperty(ck, String(n - 1));
-    if (ref) props.deleteProperty(ref);
-  } catch (e) { console.error('giveBack failed', e); }
+    if (ref) { const st = readState(props, ref); if (!me || !st || st.id === me) writeState(props, ref, { s: state, t: Date.now(), id: me }); }
+    if (giveBackKey) { const n = Number(props.getProperty(giveBackKey) || 0); if (n > 0) props.setProperty(giveBackKey, String(n - 1)); }
+  } catch (e) { console.error('could not record the email state', state, e); }
   finally { try { lock.releaseLock(); } catch (e) {} }
 }
 
@@ -126,27 +159,30 @@ function isStaff(email, idToken, jobId) {
 }
 
 // the email log in your Google Drive: when, who sent, to whom, which job, result
-function done(d, who, ok, msg, dup, left) {
+function done(d, who, ok, msg, dup, left, extra) {
   if (who || ok) try {   // not logged: requests with no valid sign-in (nobody can fill your log)
     const props = PropertiesService.getScriptProperties();
     let ss = null, id = props.getProperty('logSheet');
     if (id) { try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; } }
     if (!ss) { ss = SpreadsheetApp.create('Blue Cranes – email log'); ss.getSheets()[0].appendRow(['When', 'Sent by', 'To', 'Job', 'Subject', 'Files', 'Result', 'Again?']); props.setProperty('logSheet', ss.getId()); }
     ss.getSheets()[0].appendRow([new Date(), who || '?', String(d.to || ''), String(d.job || ''), String(d.subject || '').slice(0, 120), (d.files || []).length,
-      ok ? (dup ? 'skipped – already sent' : 'sent') : 'refused: ' + msg, d.resend ? 'yes' : '']);
+      ok ? (dup ? 'skipped – already sent' : 'sent') : (extra && extra.unsure ? 'UNCLEAR: ' : 'not sent: ') + msg, d.resend ? 'yes' : '']);
   } catch (e) {
-    // the email itself is not affected; the problem shows in Apps Script → Executions and on the script's web address
+    // the email itself is not affected; the details are only in Apps Script → Executions (never on the public web address)
     console.error('email log failed', e);
-    try { PropertiesService.getScriptProperties().setProperty('logError', new Date().toISOString() + ' ' + String(e && e.message || e).slice(0, 300)); } catch (e2) {}
+    try { PropertiesService.getScriptProperties().setProperty('logFailedAt', new Date().toISOString()); } catch (e2) {}
   }
-  return reply(ok ? { ok: true, dup: !!dup, left: left } : { ok: false, error: msg });
+  return reply(Object.assign(ok ? { ok: true, dup: !!dup, left: left } : { ok: false, error: msg }, extra || {}));
 }
 
 // forget day counters and "already sent" marks after 30 days
 function tidy(props) {
   const all = props.getProperties(), old = Date.now() - 30 * 864e5, day = Utilities.formatDate(new Date(Date.now() - 2 * 864e5), 'Africa/Johannesburg', 'yyyy-MM-dd');
-  Object.keys(all).forEach(k => { if ((k.indexOf('sent:') === 0 && Number(all[k]) < old) || (k.indexOf('n:') === 0 && k.slice(2, 12) < day)) props.deleteProperty(k); });
+  Object.keys(all).forEach(k => { if ((k.indexOf('sent:') === 0 && stateTime(all[k]) < old) || (k.indexOf('n:') === 0 && k.slice(2, 12) < day)) props.deleteProperty(k); });
 }
 
-function doGet() { return reply({ ok: true, service: 'Blue Cranes email', version: 2, logProblem: PropertiesService.getScriptProperties().getProperty('logError') || '' }); }
+// public: only says the service is there and which version (no error details – those are in Apps Script → Executions)
+function stateTime(v) { try { const o = JSON.parse(v); return Number(o && o.t != null ? o.t : o) || 0; } catch (e) { return Number(v) || 0; } }
+
+function doGet() { return reply({ ok: true, service: 'Blue Cranes email', version: 2 }); }
 function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
