@@ -98,6 +98,8 @@ window.Cloud = api;
       return s.docs.map(d => ({ id: d.id, data: d.data() }));
     };
     // ---- shared: jobs loaded by the office, admin role, user directory ----
+    // the sign-in pass the email script checks with Google (instead of a secret key on every phone)
+    api.idToken = async () => { try { return auth.currentUser ? await auth.currentUser.getIdToken() : null; } catch (e) { return null; } };
     api.email = () => String((auth.currentUser && auth.currentUser.email) || '').trim().toLowerCase();
     // shared settings (settings/{id}): every signed-in technician reads them, only admins change them – e.g. 'email' = the Google script that sends the client emails
     api.getSetting = async id => { try { const s = await F.getDoc(F.doc(fs, 'settings', id)); return s.exists() ? s.data() : null; } catch (e) { try { const c = await F.getDocFromCache(F.doc(fs, 'settings', id)); return c.exists() ? c.data() : null; } catch (_) { return null; } } };

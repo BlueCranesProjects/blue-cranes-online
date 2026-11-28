@@ -1017,7 +1017,7 @@
     const so = l && l.signoff; if (!so || !so.email || so.mail === 'sent') return 'skip';
     const cfg = await mailCfg(); if (!cfg || !cfg.url){ return 'nocfg'; }
     const files = await clientFiles(l, say); const m = mailText(l, files); say && say('Sending to ' + so.email + '…');
-    const r = await BC.sendMail(cfg, Object.assign({ to:so.email, files }, m));
+    const r = await BC.sendMail(cfg, Object.assign({ to:so.email, files, ref:'so:' + (so.at || l.id), job:l.job || '', jobId:/^A_/.test(l.sched || '') ? l.sched.slice(2) : '' }, m));
     if (r.ok){ so.mail = 'sent'; so.mailAt = new Date().toISOString(); delete so.mailErr; saveList(l, true); return 'sent'; }
     so.mailErr = r.error || 'failed'; so.mailTry = new Date().toISOString(); saveList(l, true); return /offline|no connection|timeout/.test(r.error || '') ? 'offline' : 'failed';
   }
