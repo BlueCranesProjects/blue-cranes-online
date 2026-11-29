@@ -1,5 +1,5 @@
 // Checks firestore.rules in the Firebase emulator: who can read and change what.
-// Run (needs Java): npx firebase emulators:exec --only firestore --project demo-bc --config tests/rules/firebase.json "node --test tests/rules/"
+// Run (needs Java): npx firebase emulators:exec --only firestore --project demo-bc "node --test tests/rules/"
 // Runs on GitHub automatically when firestore.rules or these tests change (.github/workflows/rules-test.yml).
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
