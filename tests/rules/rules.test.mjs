@@ -2,9 +2,12 @@
 // Run (needs Java): npx firebase emulators:exec --only firestore --project demo-bc "node --test tests/rules/"
 // Runs on GitHub automatically when firestore.rules or these tests change (.github/workflows/rules-test.yml).
 import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { createRequire } from 'node:module';
+const { techEmails } = createRequire(import.meta.url)('../../shared/tech-emails.js');   // the same code Admin uses to build the access field
 
 let env;
 const RULES = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
@@ -76,10 +79,59 @@ test('a removed technician loses access straight away', async () => {
   await setDoc(doc(as('admin'), 'settings/technicians'), { list: [], emails: [] });
   await assertFails(read('tech', 'settings/email'));
 });
-test('a list saved before the emails field existed: only admins can read it (Admin adds the field when opened)', async () => {
-  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'settings/technicians'), { list: [{ id: 't1', email: 'tech@bc.co.za' }] }));
+// ---- migration of a list saved before the emails field existed
+const OLD = [{ id: 't1', name: 'Tech One', email: ' Tech@BC.co.za ' }, { id: 't1b', name: 'Tech One again', email: 'tech@bc.co.za' }, { id: 't3', name: 'Paper Piet', email: '' }, { id: 't4', name: 'No field' }];
+const oldList = () => env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'settings/technicians'), { list: OLD }));
+test('old list without emails: technicians are refused, admins can still read it', async () => {
+  await oldList();
   await assertSucceeds(read('admin', 'settings/technicians'));
   await assertFails(read('tech', 'settings/technicians'));
+  await assertFails(read('tech', 'settings/email'));
+});
+test('migration by an admin (Admin\'s techEmails) → the technician gets access', async () => {
+  await oldList();
+  const d = (await getDoc(doc(as('admin'), 'settings/technicians'))).data();
+  await assertSucceeds(setDoc(doc(as('admin'), 'settings/technicians'), { ...d, emails: techEmails(d.list) }));
+  const back = (await getDoc(doc(as('admin'), 'settings/technicians'))).data();          // Admin reads it back to confirm
+  assert.deepEqual(back.emails, ['tech@bc.co.za']);
+  await assertSucceeds(read('tech', 'settings/technicians'));                            // token email has capitals: Tech@BC.co.za
+  await assertSucceeds(read('tech', 'settings/email'));
+});
+test('failed migration (not an admin) changes nothing and gives no access', async () => {
+  await oldList();
+  await assertFails(setDoc(doc(as('tech'), 'settings/technicians'), { list: OLD, emails: techEmails(OLD) }));
+  await assertFails(setDoc(doc(as('unlisted'), 'settings/technicians'), { list: OLD, emails: ['newtech@bc.co.za'] }));
+  await assertFails(setDoc(doc(as('stranger'), 'settings/technicians'), { list: [], emails: ['someone@gmail.com'] }));
+  const d = await env.withSecurityRulesDisabled(async c => (await getDoc(doc(c.firestore(), 'settings/technicians'))).data());
+  assert.equal(d.emails, undefined);
+  await assertFails(read('tech', 'settings/email'));
+});
+test('empty and duplicate emails, mixed case: one lower-case entry, blanks give nobody access', async () => {
+  const list = [{ email: 'TECH@bc.co.za' }, { email: 'tech@BC.co.za ' }, { email: '' }, {}];
+  assert.deepEqual(techEmails(list), ['tech@bc.co.za']);
+  await setDoc(doc(as('admin'), 'settings/technicians'), { list, emails: techEmails(list) });
+  await assertSucceeds(read('tech', 'settings/email'));
+  await assertFails(read('unconf', 'settings/email'));                                   // same email, not confirmed
+  await assertFails(read('stranger', 'settings/email'));
+});
+test('emails stored in capitals do not match (why Admin always saves lower case)', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'settings/technicians'), { list: [{ email: 'TECH@BC.CO.ZA' }], emails: ['TECH@BC.CO.ZA'] }));
+  await assertFails(read('tech', 'settings/email'));
+});
+test('app user who is not on the list: own space works, shared settings refused', async () => {
+  await assertSucceeds(setDoc(doc(as('unlisted'), 'users/u-unl/items/sheet-1'), { kind: 'sheet' }));
+  await assertSucceeds(read('unlisted', 'users/u-unl/items/sheet-1'));
+  await assertSucceeds(read('unlisted', 'jobs/J2'));                                     // a job the office loaded for them still works
+  await assertFails(read('unlisted', 'settings/email'));
+  await assertFails(read('unlisted', 'settings/technicians'));
+});
+test('removed from the list: access to both settings ends, own data stays', async () => {
+  await assertSucceeds(read('tech', 'settings/technicians'));
+  const list = [{ id: 't9', email: 'someone.else@bc.co.za' }];
+  await setDoc(doc(as('admin'), 'settings/technicians'), { list, emails: techEmails(list) });
+  await assertFails(read('tech', 'settings/email'));
+  await assertFails(read('tech', 'settings/technicians'));
+  await assertSucceeds(read('tech', 'users/u-tech/items/sheet-1'));
 });
 // unchanged parts of the rules, checked so nothing else broke
 test('unchanged: everyone keeps their own space; admins read it; others cannot', async () => {

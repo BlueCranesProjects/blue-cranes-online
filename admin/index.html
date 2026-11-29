@@ -12,6 +12,7 @@
 <script src="../shared/firebase-config.js"></script>
 <script type="module" src="../shared/cloud.js"></script>
 <script src="../shared/app.js"></script>
+<script src="../shared/tech-emails.js"></script>
 <style>
   :root{--ink:#2B2C30;--ground:#EEF2F7;--card:#fff;--line:#D9E0EA;--field:#AEB8C7;--navy:#21457F;--navyDeep:#0B3575;--yellow:#FBD220;--yellowDark:#F5B826;--muted:#566070;--label:#343A44;--ok:#15703D;--bad:#A12A1F;--warn:#8A5A00}
   *{box-sizing:border-box}
@@ -1406,14 +1407,43 @@
 
   // ---------- technicians (the office's list): name, sign-in email if they use the app, own LMI number, signature ----------
   // Saved in settings/technicians. Used for paper jobs, and a technician with an LMI number gets it under their name on load test certificates – no understudy.
-  async function loadTechs(){ try { const d = await window.Cloud.getSetting('technicians'); S.techs = (d && Array.isArray(d.list)) ? d.list : [];
-      // a list saved before the emails field existed: add it once, so the new rules know who the technicians are
-      if (d && Array.isArray(d.list) && JSON.stringify(d.emails || []) !== JSON.stringify(techEmails(d.list))) saveTechs(d.list).catch(() => {}); } catch(e){ S.techs = S.techs || []; } return S.techs; }
+  async function loadTechs(){ try { const d = await window.Cloud.getSetting('technicians'); S.techs = (d && Array.isArray(d.list)) ? d.list : []; } catch(e){ S.techs = S.techs || []; }
+    checkTechAccess(true); return S.techs; }   // runs on its own; the Technicians page shows ⏳ until it is done
+  // The access list (settings/technicians.emails) that the Firebase rules read. Checked straight from the server; an old or
+  // out-of-date one is saved again and read back to make sure it arrived. The result is shown on the Technicians page.
+  async function checkTechAccess(fix){
+    S.techAcc = { state:'checking' };
+    try {
+      let d = await window.Cloud.getSettingServer('technicians'), a = window.BCTech.techAccessState(d);
+      if (fix && (a.state === 'missing' || a.state === 'stale')){
+        await window.Cloud.setSetting('technicians', Object.assign({}, d, { emails:window.BCTech.techEmails(d.list), by:window.Cloud.email(), at:new Date().toISOString() }));
+        d = await window.Cloud.getSettingServer('technicians'); a = window.BCTech.techAccessState(d);
+        if (a.state !== 'ok') throw Object.assign(new Error('saved, but reading it back did not match'), { code:'not-matching' });
+        a.updated = true;
+      }
+      S.techAcc = Object.assign(a, { at:new Date() });
+    } catch(e){ console.error('technician access list', e); S.techAcc = { state:'fail', code:(e && e.code) || 'error', msg:String(e && e.message || e).slice(0, 160) }; }
+    if (S.tab === 'techs') render();
+    return S.techAcc;
+  }
+  function techAccCard(){
+    const a = S.techAcc || { state:'checking' }, n = (a.want || []).length;
+    const why = { 'permission-denied':'Firebase refused it (are you signed in as an admin?)', unavailable:'no connection – try again when online', 'not-matching':'saved, but reading it back did not match' };
+    const box = (col, html) => `<div style="border:2px solid ${col};border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.5">${html}</div>`;
+    if (a.state === 'checking') return box('var(--line)', '⏳ Checking the access list…');
+    if (a.state === 'fail') return box('var(--bad)', `<b style="color:var(--bad)">✕ Could not save or check the access list</b> – ${esc(why[a.code] || a.msg || a.code)}.<br><b>Do not publish the new Firebase rules yet.</b> <button class="x" id="teAccRetry" style="border-color:var(--navy);color:var(--navyDeep)">↻ Try again</button>`);
+    if (a.state === 'none') return box('var(--warn)', '⚠ No technicians on the list yet. Add yourself (with your app email) before the new Firebase rules are published.');
+    if (a.state !== 'ok') return box('var(--warn)', `⚠ The access list is out of date. <button class="x" id="teAccRetry" style="border-color:var(--navy);color:var(--navyDeep)">↻ Save and check it</button>`);
+    return box('var(--ok)', `<b style="color:var(--ok)">✓ Access list ${a.updated ? 'saved and ' : ''}checked</b> – ${n} technician email${n === 1 ? '' : 's'} can use the shared parts of the app: ${esc((a.want || []).join(', ')) || '–'}. Ready for the new Firebase rules.`
+      + (a.noEmail.length ? `<br><span style="color:var(--warn)">⚠ No app email (paper jobs only – can't send client emails): ${esc(a.noEmail.join(', '))}</span>` : ''));
+  }
   const techRecOf = email => { const e = String(email || '').trim().toLowerCase(); return e ? (S.techs || []).find(t => String(t.email || '').trim().toLowerCase() === e) || null : null; };
   const lmiFor = email => { const t = techRecOf(email); return (t && String(t.lmi || '').trim()) || ''; };
   // emails: the list's addresses (lower case) – the Firebase rules use it to let only these technicians (and admins) read the shared settings
-  const techEmails = list => [...new Set((list || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean))];
-  async function saveTechs(list){ await window.Cloud.setSetting('technicians', { list, emails:techEmails(list), by:window.Cloud.email(), at:new Date().toISOString() }); S.techs = list; }
+  const techEmails = list => window.BCTech.techEmails(list);
+  // every save is read back from the server; if it didn't arrive the caller shows "Could not save" (and the access card says so)
+  async function saveTechs(list){ await window.Cloud.setSetting('technicians', { list, emails:techEmails(list), by:window.Cloud.email(), at:new Date().toISOString() }); S.techs = list;
+    const a = await checkTechAccess(false); if (a.state !== 'ok' && a.state !== 'none') throw new Error('technician list not confirmed: ' + (a.code || a.state)); }
   function vTechs(){
     const list = (S.techs || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), e = S.te;
     const notIn = S.users.filter(u => !techRecOf(u.email));
@@ -1428,6 +1458,7 @@
     return `<main><div class="steps">${form}
       <section class="card"><h2>👷 Technicians</h2>
         <span class="hint" style="font-size:14px;line-height:1.5;display:block;margin-bottom:6px">🔒 <b>Only technicians on this list (with their app email) can use the shared parts of the app</b> – the client emails and the technicians' details. Being on this list does <b>not</b> give Admin; that is only under Admins.</span>
+        ${techAccCard()}
         <span class="hint" style="font-size:14px;line-height:1.5">The office's list of technicians, for <b>paper jobs</b> (also people who don't use the app) and for <b>LMI numbers</b>. A technician with their <b>own LMI number</b> gets it under their name on load test certificates (also forklift) and needs <b>no understudy</b> – on paper jobs and on their own jobs in the app.</span>
         ${list.length ? list.map(t => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
             ${t.sig ? `<img src="${esc(t.sig)}" alt="" style="width:90px;height:40px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px">` : '<span class="hint" style="width:90px">No signature</span>'}
@@ -1439,6 +1470,7 @@
   }
   function wireTechs($){
     if (S.tab !== 'techs') return;
+    const rt = $('teAccRetry'); if (rt) rt.onclick = () => checkTechAccess(true);
     const open = t => { S.te = Object.assign({ id:'', name:'', email:'', lmi:'', sig:'' }, t || {}); render(); window.scrollTo(0, 0); };
     const nw = $('teNew'); if (nw) nw.onclick = () => open();
     app.querySelectorAll('[data-teed]').forEach(b => b.onclick = () => open((S.techs || []).find(t => t.id === b.dataset.teed)));

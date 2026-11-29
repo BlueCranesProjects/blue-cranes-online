@@ -2,9 +2,9 @@
 name: Firestore rules check
 on:
   push:
-    paths: ['firestore.rules', 'tests/rules/**', '.github/workflows/rules-test.yml']
+    paths: ['firestore.rules', 'tests/**', 'shared/tech-emails.js', 'admin/email-script.gs', '.github/workflows/rules-test.yml']
   pull_request:
-    paths: ['firestore.rules', 'tests/rules/**', '.github/workflows/rules-test.yml']
+    paths: ['firestore.rules', 'tests/**', 'shared/tech-emails.js', 'admin/email-script.gs', '.github/workflows/rules-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,3 +20,4 @@ jobs:
       - run: npm i --no-save firebase-tools@13.29.1 @firebase/rules-unit-testing@3.0.4 firebase@10.14.1
       - run: npx firebase emulators:exec --only firestore --project demo-bc "node --test tests/rules/"
       - run: node tests/email-script-check.js
+      - run: node tests/tech-emails-check.js
