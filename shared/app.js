@@ -13,8 +13,29 @@
   // the office's technician list (Admin → Technicians): name, email, own LMI number, signature – kept on the device for offline use
   // A technician with an LMI number tests on their own: their LMI goes under their name and there is no understudy on the load test certificates.
   BC.techs = () => { try { return JSON.parse(localStorage.getItem('bco-techs') || '[]') || []; } catch(e){ return []; } };
-  BC.loadTechs = async () => { try { if (!window.Cloud || !window.Cloud.getSetting) return BC.techs(); const d = await window.Cloud.getSetting('technicians'); const list = (d && Array.isArray(d.list)) ? d.list : [];
-      try { localStorage.setItem('bco-techs', JSON.stringify(list)); } catch(e){} return list; } catch(e){ return BC.techs(); } };
+  // BC.techsStatus says where the list came from: 'server', 'cache' (no signal – the copy on this phone) or 'refused'
+  // (the rules said no: this person is not on Admin → Technicians). Refused is shown on the home screen, never hidden.
+  BC.techsStatus = { from:'none' };
+  BC.loadTechs = async () => { try { if (!window.Cloud || !window.Cloud.getSetting) { BC.techsStatus = { from:'cache' }; return BC.techs(); }
+      const d = await window.Cloud.getSetting('technicians'); const st = (window.Cloud.settingStatus || {}).technicians || { ok:true };
+      if (!st.ok){ BC.techsStatus = { from: st.code === 'permission-denied' ? 'refused' : 'cache', code:st.code };
+        if (st.code === 'permission-denied'){ try { localStorage.removeItem('bco-techs'); } catch(e){} return []; }   // not allowed: the old copy is not used either
+        return BC.techs(); }
+      const list = (d && Array.isArray(d.list)) ? d.list : [];
+      BC.techsStatus = { from:'server' };
+      try { localStorage.setItem('bco-techs', JSON.stringify(list)); } catch(e){} return list; } catch(e){ BC.techsStatus = { from:'cache', code:'error' }; return BC.techs(); } };
+  // a signed-in technician whom the rules refuse (not on Admin → Technicians) sees it straight away, on any page – not a silent fallback
+  BC.checkListed = async () => { try {
+      if (!window.Cloud || !(await window.Cloud.ready)) return;
+      const u = await new Promise(r => window.Cloud.onAuth(r)); if (!u || !u.verified) return;
+      if (window.Cloud.isAdmin && await window.Cloud.isAdmin()) return;
+      await BC.loadTechs(); if (BC.techsStatus.from !== 'refused' || document.getElementById('bcNotListed')) return;
+      const b = document.createElement('div'); b.id = 'bcNotListed'; b.setAttribute('role', 'alert');
+      b.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#9b1c1c;color:#fff;border-radius:12px;padding:12px 44px 12px 14px;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)';
+      b.innerHTML = '🔒 You are not on the office\'s Technicians list yet (' + String(u.email || '').replace(/[<>&"]/g, '') + '). Ask the office to add you in Admin → Technicians. Until then client emails can\'t be sent and the technicians\' details are not shown.<button aria-label="Close" style="position:absolute;right:8px;top:8px;background:none;border:0;color:#fff;font-size:22px;cursor:pointer">×</button>';
+      b.querySelector('button').onclick = () => b.remove(); document.body.appendChild(b);
+    } catch(e){} };
+  if (!/\/admin\//.test(location.pathname)) (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', () => BC.checkListed()) : BC.checkListed());
   BC.techOf = email => { const e = String(email || '').trim().toLowerCase(); return e ? (BC.techs().find(t => String(t.email || '').trim().toLowerCase() === e) || null) : null; };
   BC.myLmi = () => { try { const t = BC.techOf(window.Cloud && window.Cloud.email && window.Cloud.email()); return (t && String(t.lmi || '').trim()) || ''; } catch(e){ return ''; } };
   BC.cacheProfile = p => { try { if (p) localStorage.setItem(PKEY, JSON.stringify(p)); else localStorage.removeItem(PKEY); } catch(e){} };
@@ -102,7 +123,7 @@
   BC.sendMail = async (cfg, mail) => {
     const tos = BC.mailList(mail && mail.to);
     if (tos.length > 1){ for (const t of tos){ const r = await BC.sendMail(cfg, Object.assign({}, mail, { to:t })); if (!r.ok) return r; } return { ok:true }; }
-    if (!cfg || !cfg.url) return { ok:false, error:'Email is not set up yet (Admin → Email)' };
+    if (!cfg || !cfg.url) return { ok:false, error:'Email is not set up yet (Admin → Email), or you are not on Admin → Technicians – ask the office' };
     // the script checks this sign-in with Google (who is sending, are they staff); no secret key lives on the phones any more
     const idToken = window.Cloud && window.Cloud.idToken ? await window.Cloud.idToken() : null;
     if (!idToken && !cfg.key) return { ok:false, error:'no connection' };
