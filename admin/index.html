@@ -567,7 +567,7 @@
     return files;
   }
   // phones (also the installed app): a plain download often goes nowhere, so offer the share menu (open with a PDF viewer, WhatsApp, email, Drive, Files)
-  const isPhone = () => { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files:[new File(['x'], 'x.pdf', { type:'application/pdf' })] })) && (matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent)); } catch(e){ return false; } };
+  const isPhone = () => BC.isPhone();   // phone / tablet: share sheet; PC: normal downloads (shared/app.js)
   // the files just made are kept on this device for 30 minutes: when the tablet restarts the page after opening or sharing a PDF,
   // the "Files ready" box comes back with the same files – nothing has to be made again
   const FDB = () => new Promise((res, rej) => { const q = indexedDB.open('bc-admin-files', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });

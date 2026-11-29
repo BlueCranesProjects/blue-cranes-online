@@ -1668,7 +1668,7 @@
       const used = {}; files.forEach(f => { let n = f.name; if (used[n]) n = n.replace(/\.(pdf|xlsx)$/, `_${++used[n]}.$1`); else used[n] = 1; f.name = n; f.type = f.type || 'application/pdf'; });
       const pdfs = files.map(f => new File([f.blob], f.name, { type:f.type }));
       // phones only share some kinds of file (PDF yes, Excel often not): share what can be shared, download the rest
-      const canSh = list => !!(navigator.canShare && navigator.share && list.length && (() => { try { return navigator.canShare({ files:list }); } catch(e){ return false; } })());
+      const canSh = list => !!(BC.isPhone() && navigator.canShare && navigator.share && list.length && (() => { try { return navigator.canShare({ files:list }); } catch(e){ return false; } })());
       const shareable = asZip ? [] : (canSh(pdfs) ? pdfs : pdfs.filter(f => canSh([f])));
       const rest = files.filter(f => !shareable.some(x => x.name === f.name));
       const canShareAll = shareable.length > 0;

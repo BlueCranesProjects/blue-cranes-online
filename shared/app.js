@@ -101,10 +101,13 @@
   };
 
   // Phones: share sheet (WhatsApp, Files, email…). Elsewhere: normal download. Several files go in one share.
+  // a phone or tablet (touch screen) – a PC with Windows' share window gets a normal download instead
+  BC.isPhone = () => { try { if (!(navigator.share && navigator.canShare)) return false; const ua = navigator.userAgent || '';
+      return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); } catch(e){ return false; } };   // iPads say "Macintosh" but have touch
   BC.saveFiles = async (files, title) => {
     const list = files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || 'application/octet-stream' }));
     BC._dlAt = Date.now();
-    if (navigator.canShare && navigator.share && navigator.canShare({ files:list })){
+    if (BC.isPhone() && navigator.canShare && navigator.share && navigator.canShare({ files:list })){
       try { await navigator.share({ files:list, title: title || list[0].name }); return 'shared'; }
       catch(e){ if (e && e.name === 'AbortError') return null; }
     }

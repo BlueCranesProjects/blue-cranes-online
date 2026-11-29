@@ -1351,7 +1351,7 @@
   // Phones: open the share sheet (WhatsApp, Files, email…). Elsewhere: a normal download.
   async function saveFile(blob, name, type, title){
     const file = new File([blob], name, { type });
-    if (navigator.canShare && navigator.share && navigator.canShare({ files:[file] })){
+    if (BC.isPhone() && navigator.canShare && navigator.share && navigator.canShare({ files:[file] })){
       try { await navigator.share({ files:[file], title }); return 'shared'; }
       catch(e){ if (e && e.name === 'AbortError') return null; /* fall through to download */ }
     }
