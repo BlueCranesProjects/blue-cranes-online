@@ -1406,10 +1406,14 @@
 
   // ---------- technicians (the office's list): name, sign-in email if they use the app, own LMI number, signature ----------
   // Saved in settings/technicians. Used for paper jobs, and a technician with an LMI number gets it under their name on load test certificates – no understudy.
-  async function loadTechs(){ try { const d = await window.Cloud.getSetting('technicians'); S.techs = (d && Array.isArray(d.list)) ? d.list : []; } catch(e){ S.techs = S.techs || []; } return S.techs; }
+  async function loadTechs(){ try { const d = await window.Cloud.getSetting('technicians'); S.techs = (d && Array.isArray(d.list)) ? d.list : [];
+      // a list saved before the emails field existed: add it once, so the new rules know who the technicians are
+      if (d && Array.isArray(d.list) && JSON.stringify(d.emails || []) !== JSON.stringify(techEmails(d.list))) saveTechs(d.list).catch(() => {}); } catch(e){ S.techs = S.techs || []; } return S.techs; }
   const techRecOf = email => { const e = String(email || '').trim().toLowerCase(); return e ? (S.techs || []).find(t => String(t.email || '').trim().toLowerCase() === e) || null : null; };
   const lmiFor = email => { const t = techRecOf(email); return (t && String(t.lmi || '').trim()) || ''; };
-  async function saveTechs(list){ await window.Cloud.setSetting('technicians', { list, by:window.Cloud.email(), at:new Date().toISOString() }); S.techs = list; }
+  // emails: the list's addresses (lower case) – the Firebase rules use it to let only these technicians (and admins) read the shared settings
+  const techEmails = list => [...new Set((list || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean))];
+  async function saveTechs(list){ await window.Cloud.setSetting('technicians', { list, emails:techEmails(list), by:window.Cloud.email(), at:new Date().toISOString() }); S.techs = list; }
   function vTechs(){
     const list = (S.techs || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), e = S.te;
     const notIn = S.users.filter(u => !techRecOf(u.email));
@@ -1423,6 +1427,7 @@
         <div class="row"><button class="btn primary" id="teSave">Save technician</button><button class="btn secondary" id="teCancel">Cancel</button></div></section>` : '';
     return `<main><div class="steps">${form}
       <section class="card"><h2>👷 Technicians</h2>
+        <span class="hint" style="font-size:14px;line-height:1.5;display:block;margin-bottom:6px">🔒 <b>Only technicians on this list (with their app email) can use the shared parts of the app</b> – the client emails and the technicians' details. Being on this list does <b>not</b> give Admin; that is only under Admins.</span>
         <span class="hint" style="font-size:14px;line-height:1.5">The office's list of technicians, for <b>paper jobs</b> (also people who don't use the app) and for <b>LMI numbers</b>. A technician with their <b>own LMI number</b> gets it under their name on load test certificates (also forklift) and needs <b>no understudy</b> – on paper jobs and on their own jobs in the app.</span>
         ${list.length ? list.map(t => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
             ${t.sig ? `<img src="${esc(t.sig)}" alt="" style="width:90px;height:40px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px">` : '<span class="hint" style="width:90px">No signature</span>'}

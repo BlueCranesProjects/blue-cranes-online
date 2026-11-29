@@ -102,7 +102,7 @@
   BC.sendMail = async (cfg, mail) => {
     const tos = BC.mailList(mail && mail.to);
     if (tos.length > 1){ for (const t of tos){ const r = await BC.sendMail(cfg, Object.assign({}, mail, { to:t })); if (!r.ok) return r; } return { ok:true }; }
-    if (!cfg || !cfg.url) return { ok:false, error:'Email is not set up yet (Admin → Email)' };
+    if (!cfg || !cfg.url) return { ok:false, error:'Email is not set up yet (Admin → Email), or you are not on Admin → Technicians – ask the office' };
     // the script checks this sign-in with Google (who is sending, are they staff); no secret key lives on the phones any more
     const idToken = window.Cloud && window.Cloud.idToken ? await window.Cloud.idToken() : null;
     if (!idToken && !cfg.key) return { ok:false, error:'no connection' };

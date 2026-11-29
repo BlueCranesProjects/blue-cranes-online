@@ -7,6 +7,9 @@ rules_version = '2';
 //   Nobody can make another owner, and the owner's own document can't be changed from the app.
 // - A technician can read the jobs loaded for their email and only update the job's progress.
 // - Jobs and Admin need a confirmed email (the link sent when the account is made).
+// - Staff = admins + technicians on Admin → Technicians (settings/technicians.emails). Only staff can read the shared
+//   settings (the email service address and the technicians' names, LMI numbers and signatures). Being on the Technicians
+//   list does NOT give Admin – only an admins document does. Anyone else who makes an account only has their own empty space.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -14,6 +17,9 @@ service cloud.firestore {
     // a confirmed email (the person opened the link sent when the account was made)
     function verified() { return signedIn() && request.auth.token.email != null && request.auth.token.email_verified == true; }
     function isAdmin() { return verified() && exists(/databases/$(database)/documents/admins/$(myEmail())); }
+    // on the Technicians list (Admin keeps settings/technicians.emails = the list's emails, lower case)
+    function isTech() { return verified() && myEmail() in get(/databases/$(database)/documents/settings/technicians).data.get('emails', []); }
+    function isStaff() { return isAdmin() || isTech(); }
     function isOwner() { return isAdmin() && get(/databases/$(database)/documents/admins/$(myEmail())).data.get('owner', false) == true; }
 
     match /users/{userId} {
@@ -32,9 +38,11 @@ service cloud.firestore {
       allow delete: if isOwner() && email != myEmail();
     }
 
-    // shared settings, e.g. settings/email: the Google script that sends the client emails
+    // shared settings: settings/email (the address of the Google script that sends the client emails – no secret key)
+    // and settings/technicians (names, emails, LMI numbers, signatures). Read by staff only; changed by admins only.
     match /settings/{id} {
-      allow read: if verified();
+      allow read: if isAdmin();
+      allow read: if (id == 'email' || id == 'technicians') && isTech();
       allow write: if isAdmin();
     }
 
