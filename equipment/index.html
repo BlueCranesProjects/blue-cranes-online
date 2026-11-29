@@ -1508,12 +1508,14 @@
       mc:'CERTIFICATE OF INSPECTION IN ACCORDANCE WITH SANS 583:2015 AND THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993.', g:'CERTIFICATE OF INSPECTION IN ACCORDANCE WITH THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993.', lm:'CERTIFICATE OF THOROUGH INSPECTION IN ACCORDANCE WITH THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993 DRIVEN MACHINERY REGULATIONS.' }[kind], R - L), L, y);
     y += 13 * CERT_K; const VX = L + 68, W = R - VX;
     const row = (a, v, color) => { doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(a, L, y); if (color) doc.setTextColor(...color);
-      const lines = doc.splitTextToSize(String(v || ''), W).slice(0, 4); doc.text(lines, VX, y); doc.setTextColor(...INK); y += 7.9 * CERT_K + (Math.max(1, lines.length) - 1) * 5; };
+      const lines = doc.splitTextToSize(String(v || '').toUpperCase(), W).slice(0, 4);   /* everything on the certificate in capitals */ doc.text(lines, VX, y); doc.setTextColor(...INK); y += 7.9 * CERT_K + (Math.max(1, lines.length) - 1) * 5; };
     row('CERTIFICATE No', no); row('CUSTOMER NAME', U(l.customer)); row('SITE ADDRESS', U(l.location)); row('ITEM LOCATION', U(r.loc)); row('ITEM No', U(r.serial));
     const tons = v => { const t = String(swlText(v) || '').replace(/\s*kg$/i, '').replace(/\s/g, '').replace(',', '.'); const n = Number(t); return t && !isNaN(n) ? String(Math.round(n / 10) / 100).replace('.', ',') + ' TON' : U(v); };
-    row('DESCRIPTION OF ITEM', U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ').trim() : noSize(r))); if (sizeOf(r)) row('THREAD SIZE', sizeOf(r)); row('SAFE WORKING LOAD', tackle ? tons(r.swl) : kgText(r.swl)); row('MANUFACTURED BY', tackle ? (U(r.make) || 'UNKNOWN') : /^unknown$/i.test(r.make || '') ? '' : U(r.make));
-    if (refurbText(r)) row('REFURBISHED BY', refurbText(r));
+    row('DESCRIPTION OF ITEM', U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ').trim() : noSize(r))); if (sizeOf(r)) row('THREAD SIZE', sizeOf(r));
+    // slings (wire rope, web, endless round, chain): description, length, SWL, manufacturer
     if (isSling(r) && r.len) row('LENGTH', lenText(r.len));
+    row('SAFE WORKING LOAD', tackle ? tons(r.swl) : kgText(r.swl)); row('MANUFACTURED BY', tackle ? (U(r.make) || 'UNKNOWN') : /^unknown$/i.test(r.make || '') ? '' : U(r.make));
+    if (refurbText(r)) row('REFURBISHED BY', refurbText(r));
     if (isFallArrest(r) && r.hol) row('HEIGHT OF LIFT', lenText(r.hol));
     if (kind === 'h') row('DATE OF MANUFACTURE', U(r.dom));
     // same grid as the load test certificates: REMARKS is the last row, then the same gaps and columns below it
