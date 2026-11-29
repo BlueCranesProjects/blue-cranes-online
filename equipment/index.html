@@ -395,6 +395,14 @@
     return d ? d.charAt(0).toUpperCase() + d.slice(1).toLowerCase() : 'New items'; };
   const GORDER = GROUPS.map(g => g[0]);
   // slings (web, endless round, chain, steel wire rope) also get their length in metres
+  // eye bolts and eye nuts have a thread size (M12, M24…) – asked for on the item, printed after the description
+  const isEyeBolt = r => !!r && /eye\s*-?\s*(bolt|nut)/i.test(r.desc || '');
+  const EB_SIZES = ['M6', 'M8', 'M10', 'M12', 'M14', 'M16', 'M18', 'M20', 'M22', 'M24', 'M27', 'M30', 'M33', 'M36', 'M42', 'M48', 'M56', 'M64'];
+  const sizeOf = r => isEyeBolt(r) ? String(r.size || '').trim().toUpperCase() : '';
+  // "Eye bolt" + M12 → "Eye bolt M12" (not twice when the description already has it)
+  const withSize = (r, d) => { const z = sizeOf(r), t = String(d == null ? (r.desc || '') : d).trim(); return z && !new RegExp('(^|\\s)' + z.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\s|$)', 'i').test(t) ? t + ' ' + z : t; };
+  function sizeBox(r, i){ const z = sizeOf(r), list = z && !EB_SIZES.includes(z) ? EB_SIZES.concat(z) : EB_SIZES;
+    return `<div class="grid2"><div class="field"><label for="sz${i}">Size (thread)</label><select id="sz${i}" data-f="size">${z ? '' : '<option value="" selected>Choose…</option>'}${list.map(x => `<option value="${esc(x)}" ${x === z ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__other">Other – type it…</option></select></div></div>`; }
   const isSling = r => !isForklift(r) && !isManCage(r) && (/sling/i.test(r.desc || '') || ['Endless round slings', 'Web slings', 'Chain slings', 'Wire rope slings'].includes(groupAuto(r)));
   // fall arrestors (inertia reels, self-retracting lifelines) get their height of lift in metres
   const isFallArrest = r => !isSling(r) && /fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i.test(r.desc || '');
@@ -732,7 +740,7 @@
       ${(() => { const one = (r, i) => { const k = norm(r.serial); if (r.make && !MK.includes(r.make)) MK.push(r.make); const seen = k && known[k] && known[k].job !== l.job;
         const ro = r.auto ? 'readonly' : ''; const rep = r.report && r.report.no ? r.report : null;
         const on = sel && sel.has(r.id); const isOpen = !sel && OPEN.has(r.id);
-        const sub = [r.serial ? r.desc : '', isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? r.make : '', r.loc ? '📍 ' + r.loc : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
+        const sub = [r.serial ? withSize(r) : sizeOf(r), isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? r.make : '', r.loc ? '📍 ' + r.loc : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
         const chip = r.status === 'SAFE' ? '<span class="pill ok">✓ Safe</span>' : r.status === 'UNSAFE' ? '<span class="pill bad">✕ Unsafe</span>' : r.status === 'REFURB' ? '<span class="pill rf">♻ Refurbish</span>' : '<span class="pill todo">Not done</span>';
         const summary = `<button type="button" class="isum" data-tog="${esc(r.id)}" aria-expanded="${isOpen}"><span class="num">${i+1}</span>
             <span class="it"><b>${esc(r.serial || r.desc || 'New item')}</b><span class="hint">${esc(sub) || 'Tap to fill in'}</span></span>${chip}${sel ? '' : '<span class="chev" aria-hidden="true">▾</span>'}</button>`;
@@ -755,6 +763,7 @@
           ${seen ? `<span class="hint" style="color:var(--ok)">Already in ${esc(l.customer)}'s inventory (job ${esc(known[k].job)}, ${esc(niceDate(known[k].date))}).</span>` : ''}
           <div class="field"><label>Location</label><button type="button" class="btn secondary small" data-setloc="${i}" style="width:100%;justify-content:space-between;height:44px;font-size:15px;padding:0 12px"><span>${r.loc ? '📍 ' + esc(r.loc) : '📍 Choose location'}</span><span>›</span></button></div>
           <div class="field"><label for="d${i}">Description</label><input id="d${i}" data-f="desc" value="${esc(r.desc)}" list="descList" placeholder="Type it, e.g. Chain block 1T" ${ro}>${r.auto ? '' : `<select data-descpick="${i}" aria-label="Choose the description" style="height:44px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:15px;width:100%;margin-top:6px"><option value="">or choose from the list…</option>${(S.descs || []).map(x => `<option value="${esc(x)}" ${String(r.desc || '').trim().toUpperCase() === x.toUpperCase() ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</div>
+          ${isEyeBolt(r) ? sizeBox(r, i) : ''}
           <div class="grid2">
             <div class="field"><label for="m${i}">Manufacturer</label><select id="m${i}" data-make="${i}" ${r.auto ? 'disabled' : ''}>
                 ${r.make ? '' : '<option value="" selected disabled>Choose…</option>'}${MK.map(x => `<option value="${esc(x)}" ${x === r.make ? 'selected' : ''}>${esc(x)}</option>`).join('')}
@@ -1164,7 +1173,10 @@
         l.rows[i][inp.dataset.f] = v; saveList(l); };
       // a description that makes it a sling (or no longer one) shows / hides the length box
       if (inp.dataset.f === 'fat') inp.onchange = () => render();
-      if (inp.dataset.f === 'desc') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (!!document.getElementById('ln' + i) !== isSling(r) || !!document.getElementById('hol' + i) !== isFallArrest(r)) render(); };
+      if (inp.dataset.f === 'desc') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (!!document.getElementById('ln' + i) !== isSling(r) || !!document.getElementById('hol' + i) !== isFallArrest(r) || !!document.getElementById('sz' + i) !== isEyeBolt(r)) render(); };
+      if (inp.dataset.f === 'size') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i];
+        if (inp.value === '__other'){ const v = String(prompt('Thread size, e.g. M12 or 5/8"', r.size || '') || '').trim().toUpperCase(); r.size = v.replace(/^(\d+)$/, 'M$1'); }
+        else r.size = inp.value; r.t = Date.now(); saveList(l); render(); };
       if (inp.dataset.f === 'serial') inp.onchange = () => { inp.value = inp.value.toUpperCase(); render(); const n = document.getElementById('d' + inp.closest('.item').dataset.i); if (n && !n.value) n.focus(); };
     });
     app.querySelectorAll('select[data-make]').forEach(sel => sel.onchange = () => { const i = Number(sel.dataset.make); const box = document.getElementById('mn' + i);
@@ -1342,7 +1354,7 @@
   function censusItems(l){
     const rows = (l.rows || []).filter(r => r.serial || r.desc);
     const items = rows.map(r => { const make = String(r.make || '').trim(); const desc = String(r.desc || '').trim();
-      return { serial:String(r.serial || '').toUpperCase(), desc:desc.toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl), len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(r.loc || '').toUpperCase(), unsafe:r.status === 'UNSAFE', refurb:r.status === 'REFURB', report:repNo(r) || (r.status === 'REFURB' ? 'REFURBISH' : '') }; });
+      return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, desc).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl), len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(r.loc || '').toUpperCase(), unsafe:r.status === 'UNSAFE', refurb:r.status === 'REFURB', report:repNo(r) || (r.status === 'REFURB' ? 'REFURBISH' : '') }; });
     // grouped by type (all eye bolts together…), each group with its heading
     let n = 0; return groupRows(rows.map((r, k) => [r, k])).map(([g, rs]) => Object.assign(rs.map(([, k]) => Object.assign(items[k], { no:++n })), { title:gname(l, g).toUpperCase() }));
   }
@@ -1410,7 +1422,7 @@
   function quoteItems(l){
     const rows = (l.rows || []).filter(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB'));
     const U = s => String(s || '').trim().toUpperCase();
-    const descOf = r => U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ') : r.desc);
+    const descOf = r => U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ') : withSize(r));
     const lenOf = r => isSling(r) && r.len ? lenText(r.len) : isFallArrest(r) && r.hol ? 'HOL ' + lenText(r.hol) : '';
     const makeOf = r => /^unknown$/i.test(r.make || '') ? '' : U(r.make);
     const replace = [], byKey = {};
@@ -1497,7 +1509,7 @@
       const lines = doc.splitTextToSize(String(v || ''), W).slice(0, 4); doc.text(lines, VX, y); doc.setTextColor(...INK); y += 7.9 * CERT_K + (Math.max(1, lines.length) - 1) * 5; };
     row('CERTIFICATE No', no); row('CUSTOMER NAME', U(l.customer)); row('SITE ADDRESS', U(l.location)); row('ITEM LOCATION', U(r.loc)); row('ITEM No', U(r.serial));
     const tons = v => { const t = String(swlText(v) || '').replace(/\s*kg$/i, '').replace(/\s/g, '').replace(',', '.'); const n = Number(t); return t && !isNaN(n) ? String(Math.round(n / 10) / 100).replace('.', ',') + ' TON' : U(v); };
-    row('DESCRIPTION OF ITEM', U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ').trim() : r.desc)); row('SAFE WORKING LOAD', tackle ? tons(r.swl) : kgText(r.swl)); row('MANUFACTURED BY', tackle ? (U(r.make) || 'UNKNOWN') : /^unknown$/i.test(r.make || '') ? '' : U(r.make));
+    row('DESCRIPTION OF ITEM', U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ').trim() : withSize(r))); row('SAFE WORKING LOAD', tackle ? tons(r.swl) : kgText(r.swl)); row('MANUFACTURED BY', tackle ? (U(r.make) || 'UNKNOWN') : /^unknown$/i.test(r.make || '') ? '' : U(r.make));
     if (refurbText(r)) row('REFURBISHED BY', refurbText(r));
     if (isSling(r) && r.len) row('LENGTH', lenText(r.len));
     if (isFallArrest(r) && r.hol) row('HEIGHT OF LIFT', lenText(r.hol));
