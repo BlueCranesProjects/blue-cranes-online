@@ -1682,8 +1682,10 @@
           <div class="hint" style="font-size:14px">${files.map(f => esc(f.name)).join('<br>')}</div>
           <button class="btn navy" id="shareAll">Share ${shareable.length === files.length ? 'all ' + files.length : 'the ' + shareable.length + ' PDFs'} – WhatsApp, email, Files…</button>
           ${rest.length ? `<button class="btn secondary" id="dlRest">⬇ Download ${rest.length === 1 ? esc(rest[0].name.replace(/^.*\./, '').toUpperCase()) + ' file' : rest.length + ' other files'} (${rest.map(f => esc(f.name)).join(', ')})</button>` : ''}
+          <button class="btn secondary" id="dlAll">⬇ Download all ${files.length} to this phone</button>
           <button class="btn secondary" id="shareNo">Close</button>`;
         await new Promise(done => { bb.querySelector('#shareNo').onclick = () => { bb.remove(); done(); };
+          bb.querySelector('#dlAll').onclick = () => { const b = bb.querySelector('#dlAll'); files.forEach((f, i) => setTimeout(() => dl(f), i * 400)); b.textContent = '✓ Saved to Downloads'; b.disabled = true; toast('Saved to Downloads'); };
           const dr = bb.querySelector('#dlRest'); if (dr) dr.onclick = () => { rest.forEach((f, i) => setTimeout(() => dl(f), i * 400)); dr.textContent = '✓ Saved to Downloads'; dr.disabled = true; toast('Saved to Downloads'); };
           bb.querySelector('#shareAll').onclick = async () => { try { await navigator.share({ files:shareable, title:folder }); toast(shareable.length + ' files sent'); } catch(e){ if (!(e && e.name === 'AbortError')) toast('Could not share – try “Download as zip folder”'); } if (!rest.length){ bb.remove(); done(); } }; })
       } else {

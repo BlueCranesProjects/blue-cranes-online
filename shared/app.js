@@ -107,9 +107,14 @@
   BC.saveFiles = async (files, title) => {
     const list = files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || 'application/octet-stream' }));
     BC._dlAt = Date.now();
+    // phone / tablet: ask – Download (into the phone's Downloads) or Share (WhatsApp, email, Drive…)
     if (BC.isPhone() && navigator.canShare && navigator.share && navigator.canShare({ files:list })){
-      try { await navigator.share({ files:list, title: title || list[0].name }); return 'shared'; }
-      catch(e){ if (e && e.name === 'AbortError') return null; }
+      const pick = await BC.askSaveOrShare(list);
+      if (!pick) return null;
+      if (pick === 'share'){
+        try { await navigator.share({ files:list, title: title || list[0].name }); return 'shared'; }
+        catch(e){ if (e && e.name === 'AbortError') return null; }
+      }
     }
     list.forEach((f, i) => setTimeout(() => {
       const url = URL.createObjectURL(f); const a = document.createElement('a');
@@ -144,6 +149,21 @@
       return j && j.ok ? { ok:true, dup:!!j.dup } : { ok:false, error:(j && j.error) || ('The email service answered ' + r.status), pending:!!(j && j.pending), unsure:!!(j && j.unsure), busy:!!(j && j.busy) };
     } catch(e){ return { ok:false, error:e && e.name === 'AbortError' ? 'timeout' : 'no connection' }; }
   };
+  // the little "Download or Share?" sheet on phones; resolves 'download', 'share' or null (closed)
+  BC.askSaveOrShare = list => new Promise(res => {
+    const n = list.length, what = n === 1 ? list[0].name : n + ' files';
+    const bg = document.createElement('div'); bg.id = 'bcSaveAsk';
+    bg.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(10,20,40,.45);display:flex;align-items:flex-end;justify-content:center';
+    bg.innerHTML = `<div role="dialog" aria-label="Save or share" style="background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));font-family:inherit;box-shadow:0 -6px 24px rgba(0,0,0,.25)">
+      <div style="font-weight:800;font-size:17px;color:#0b2a5b;margin-bottom:2px">Save or share?</div>
+      <div style="font-size:13px;color:#5b6577;margin-bottom:12px;word-break:break-all">${String(what).replace(/[<>&]/g, '')}</div>
+      <button type="button" data-p="download" style="display:block;width:100%;height:54px;border:0;border-radius:12px;background:#0b2a5b;color:#fff;font:inherit;font-weight:800;font-size:16px;margin-bottom:8px;cursor:pointer">⬇ Download to this phone</button>
+      <button type="button" data-p="share" style="display:block;width:100%;height:54px;border:2px solid #0b2a5b;border-radius:12px;background:#fff;color:#0b2a5b;font:inherit;font-weight:800;font-size:16px;margin-bottom:8px;cursor:pointer">📤 Share – WhatsApp, email, Drive…</button>
+      <button type="button" data-p="" style="display:block;width:100%;height:44px;border:0;background:none;color:#5b6577;font:inherit;font-weight:700;font-size:15px;cursor:pointer">Cancel</button></div>`;
+    const done = v => { bg.remove(); res(v || null); };
+    bg.addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) done(b.dataset.p); else if (e.target === bg) done(null); });
+    document.body.appendChild(bg);
+  });
   BC.saveFile = (blob, name, type, title) => BC.saveFiles([{ blob, name, type }], title);
 
   // Short names inside zip folders: Windows can't unzip paths longer than 260 characters, and the folder already says
