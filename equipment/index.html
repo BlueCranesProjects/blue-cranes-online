@@ -401,6 +401,8 @@
   const sizeOf = r => isEyeBolt(r) ? String(r.size || '').trim().toUpperCase() : '';
   // "Eye bolt" + M12 → "Eye bolt M12" (not twice when the description already has it)
   const withSize = (r, d) => { const z = sizeOf(r), t = String(d == null ? (r.desc || '') : d).trim(); return z && !new RegExp('(^|\\s)' + z.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\s|$)', 'i').test(t) ? t + ' ' + z : t; };
+  // the description without the size (the certificate has its own THREAD SIZE line)
+  const noSize = r => { const z = sizeOf(r), t = String(r.desc || '').trim(); return z ? t.replace(new RegExp('(^|\\s)' + z.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s|$)', 'gi'), ' ').replace(/\s+/g, ' ').trim() : t; };
   function sizeBox(r, i){ const z = sizeOf(r), list = z && !EB_SIZES.includes(z) ? EB_SIZES.concat(z) : EB_SIZES;
     return `<div class="grid2"><div class="field"><label for="sz${i}">Size (thread)</label><select id="sz${i}" data-f="size">${z ? '' : '<option value="" selected>Choose…</option>'}${list.map(x => `<option value="${esc(x)}" ${x === z ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__other">Other – type it…</option></select></div></div>`; }
   const isSling = r => !isForklift(r) && !isManCage(r) && (/sling/i.test(r.desc || '') || ['Endless round slings', 'Web slings', 'Chain slings', 'Wire rope slings'].includes(groupAuto(r)));
@@ -1509,7 +1511,7 @@
       const lines = doc.splitTextToSize(String(v || ''), W).slice(0, 4); doc.text(lines, VX, y); doc.setTextColor(...INK); y += 7.9 * CERT_K + (Math.max(1, lines.length) - 1) * 5; };
     row('CERTIFICATE No', no); row('CUSTOMER NAME', U(l.customer)); row('SITE ADDRESS', U(l.location)); row('ITEM LOCATION', U(r.loc)); row('ITEM No', U(r.serial));
     const tons = v => { const t = String(swlText(v) || '').replace(/\s*kg$/i, '').replace(/\s/g, '').replace(',', '.'); const n = Number(t); return t && !isNaN(n) ? String(Math.round(n / 10) / 100).replace('.', ',') + ' TON' : U(v); };
-    row('DESCRIPTION OF ITEM', U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ').trim() : withSize(r))); row('SAFE WORKING LOAD', tackle ? tons(r.swl) : kgText(r.swl)); row('MANUFACTURED BY', tackle ? (U(r.make) || 'UNKNOWN') : /^unknown$/i.test(r.make || '') ? '' : U(r.make));
+    row('DESCRIPTION OF ITEM', U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ').trim() : noSize(r))); if (sizeOf(r)) row('THREAD SIZE', sizeOf(r)); row('SAFE WORKING LOAD', tackle ? tons(r.swl) : kgText(r.swl)); row('MANUFACTURED BY', tackle ? (U(r.make) || 'UNKNOWN') : /^unknown$/i.test(r.make || '') ? '' : U(r.make));
     if (refurbText(r)) row('REFURBISHED BY', refurbText(r));
     if (isSling(r) && r.len) row('LENGTH', lenText(r.len));
     if (isFallArrest(r) && r.hol) row('HEIGHT OF LIFT', lenText(r.hol));
@@ -1668,7 +1670,7 @@
       const used = {}; files.forEach(f => { let n = f.name; if (used[n]) n = n.replace(/\.(pdf|xlsx)$/, `_${++used[n]}.$1`); else used[n] = 1; f.name = n; f.type = f.type || 'application/pdf'; });
       const pdfs = files.map(f => new File([f.blob], f.name, { type:f.type }));
       // phones only share some kinds of file (PDF yes, Excel often not): share what can be shared, download the rest
-      const canSh = list => !!(navigator.canShare && navigator.share && list.length && (() => { try { return navigator.canShare({ files:list }); } catch(e){ return false; } })());
+      const canSh = list => !!(BC.isPhone() && navigator.canShare && navigator.share && list.length && (() => { try { return navigator.canShare({ files:list }); } catch(e){ return false; } })());
       const shareable = asZip ? [] : (canSh(pdfs) ? pdfs : pdfs.filter(f => canSh([f])));
       const rest = files.filter(f => !shareable.some(x => x.name === f.name));
       const canShareAll = shareable.length > 0;
@@ -1680,8 +1682,10 @@
           <div class="hint" style="font-size:14px">${files.map(f => esc(f.name)).join('<br>')}</div>
           <button class="btn navy" id="shareAll">Share ${shareable.length === files.length ? 'all ' + files.length : 'the ' + shareable.length + ' PDFs'} – WhatsApp, email, Files…</button>
           ${rest.length ? `<button class="btn secondary" id="dlRest">⬇ Download ${rest.length === 1 ? esc(rest[0].name.replace(/^.*\./, '').toUpperCase()) + ' file' : rest.length + ' other files'} (${rest.map(f => esc(f.name)).join(', ')})</button>` : ''}
+          <button class="btn secondary" id="dlAll">⬇ Download all ${files.length} to this phone</button>
           <button class="btn secondary" id="shareNo">Close</button>`;
         await new Promise(done => { bb.querySelector('#shareNo').onclick = () => { bb.remove(); done(); };
+          bb.querySelector('#dlAll').onclick = () => { const b = bb.querySelector('#dlAll'); files.forEach((f, i) => setTimeout(() => dl(f), i * 400)); b.textContent = '✓ Saved to Downloads'; b.disabled = true; toast('Saved to Downloads'); };
           const dr = bb.querySelector('#dlRest'); if (dr) dr.onclick = () => { rest.forEach((f, i) => setTimeout(() => dl(f), i * 400)); dr.textContent = '✓ Saved to Downloads'; dr.disabled = true; toast('Saved to Downloads'); };
           bb.querySelector('#shareAll').onclick = async () => { try { await navigator.share({ files:shareable, title:folder }); toast(shareable.length + ' files sent'); } catch(e){ if (!(e && e.name === 'AbortError')) toast('Could not share – try “Download as zip folder”'); } if (!rest.length){ bb.remove(); done(); } }; })
       } else {

@@ -1349,16 +1349,8 @@
     return jsPdfLoading;
   }
   // Phones: open the share sheet (WhatsApp, Files, email…). Elsewhere: a normal download.
-  async function saveFile(blob, name, type, title){
-    const file = new File([blob], name, { type });
-    if (navigator.canShare && navigator.share && navigator.canShare({ files:[file] })){
-      try { await navigator.share({ files:[file], title }); return 'shared'; }
-      catch(e){ if (e && e.name === 'AbortError') return null; /* fall through to download */ }
-    }
-    const url = URL.createObjectURL(blob); const a = document.createElement('a');
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000); return 'downloaded';
-  }
+  // phones ask Download or Share; PCs download (shared/app.js)
+  async function saveFile(blob, name, type, title){ return BC.saveFile(blob, name, type, title); }
   function pdfProblem(msg, e){
     const detail = e ? [e.code, e.message].filter(Boolean).join(' – ') : '';
     const m = modal(`<div style="font-size:16px;font-weight:700">PDF problem</div><div style="font-size:14px;line-height:1.45">${esc(msg)}</div>
