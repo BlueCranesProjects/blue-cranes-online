@@ -1432,8 +1432,10 @@
     const box = (col, html) => `<div style="border:2px solid ${col};border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.5">${html}</div>`;
     if (a.state === 'checking') return box('var(--line)', '⏳ Checking the access list…');
     if (a.state === 'fail') return box('var(--bad)', `<b style="color:var(--bad)">✕ Could not save or check the access list</b> – ${esc(why[a.code] || a.msg || a.code)}.<br><b>Do not publish the new Firebase rules yet.</b> <button class="x" id="teAccRetry" style="border-color:var(--navy);color:var(--navyDeep)">↻ Try again</button>`);
-    if (a.state === 'none') return box('var(--warn)', '⚠ No technicians on the list yet. Add yourself (with your app email) before the new Firebase rules are published.');
+    if (a.state === 'none') return box('var(--warn)', '<b style="color:var(--warn)">⚠ No technician access prepared</b> – there is no Technicians list yet. Add yourself (with your app email) before the new Firebase rules are published.');
     if (a.state !== 'ok') return box('var(--warn)', `⚠ The access list is out of date. <button class="x" id="teAccRetry" style="border-color:var(--navy);color:var(--navyDeep)">↻ Save and check it</button>`);
+    if (!n) return box('var(--warn)', `<b style="color:var(--warn)">⚠ No technician access prepared</b> – the list is saved, but nobody on it has an app email, so no technician can use the client emails or the technicians' details.`
+      + ` Only admins can. Add technicians with their app email before the new Firebase rules are published.` + (a.noEmail.length ? `<br>No app email: ${esc(a.noEmail.join(', '))}` : ''));
     return box('var(--ok)', `<b style="color:var(--ok)">✓ Access list ${a.updated ? 'saved and ' : ''}checked</b> – ${n} technician email${n === 1 ? '' : 's'} can use the shared parts of the app: ${esc((a.want || []).join(', ')) || '–'}. Ready for the new Firebase rules.`
       + (a.noEmail.length ? `<br><span style="color:var(--warn)">⚠ No app email (paper jobs only – can't send client emails): ${esc(a.noEmail.join(', '))}</span>` : ''));
   }
@@ -1442,8 +1444,15 @@
   // emails: the list's addresses (lower case) – the Firebase rules use it to let only these technicians (and admins) read the shared settings
   const techEmails = list => window.BCTech.techEmails(list);
   // every save is read back from the server; if it didn't arrive the caller shows "Could not save" (and the access card says so)
-  async function saveTechs(list){ await window.Cloud.setSetting('technicians', { list, emails:techEmails(list), by:window.Cloud.email(), at:new Date().toISOString() }); S.techs = list;
-    const a = await checkTechAccess(false); if (a.state !== 'ok' && a.state !== 'none') throw new Error('technician list not confirmed: ' + (a.code || a.state)); }
+  async function saveTechs(list){ const before = S.techs;
+    try { await window.Cloud.setSetting('technicians', { list, emails:techEmails(list), by:window.Cloud.email(), at:new Date().toISOString() }); } catch(e){ await checkTechAccess(false); throw e; }
+    S.techs = list;
+    // success only when the server copy is exactly what was saved ('ok' and the same emails) – 'none' here means the save never arrived
+    const a = await checkTechAccess(false), want = techEmails(list);
+    if (a.state !== 'ok' || JSON.stringify(a.want) !== JSON.stringify(want)){
+      // not confirmed: show what the server really has, not what we tried to save
+      try { const d = await window.Cloud.getSettingServer('technicians'); S.techs = d && Array.isArray(d.list) ? d.list : []; } catch(e){ S.techs = before; } if (S.tab === 'techs') render();
+      throw new Error('technician list not confirmed: ' + (a.code || a.state)); } }
   function vTechs(){
     const list = (S.techs || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), e = S.te;
     const notIn = S.users.filter(u => !techRecOf(u.email));

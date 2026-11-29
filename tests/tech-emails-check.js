@@ -11,5 +11,7 @@ T('emails match the list → ok (order and case of the list do not matter)', tec
 T('someone added to the list but not to emails → stale', techAccessState({ list: [{ email: 'a@b.co' }, { email: 'c@b.co' }], emails: ['a@b.co'] }).state, 'stale');
 T('someone removed from the list but still in emails → stale', techAccessState({ list: [{ email: 'a@b.co' }], emails: ['a@b.co', 'gone@b.co'] }).state, 'stale');
 T('emails saved in capitals → stale (the rules compare lower case)', techAccessState({ list: [{ email: 'A@b.co' }], emails: ['A@b.co'] }).state, 'stale');
+T('empty list saved → ok with nobody authorised (Admin shows "No technician access prepared")', [techAccessState({ list: [], emails: [] }).state, techAccessState({ list: [], emails: [] }).want], ['ok', []]);
+T('only paper-job technicians (no app emails) → ok with nobody authorised', techAccessState({ list: [{ name: 'Paper Piet' }], emails: [] }).want, []);
 T('people without an app email are named', techAccessState({ list: [{ name: 'Paper Piet', email: '' }, { name: 'T', email: 't@b.co' }], emails: ['t@b.co'] }).noEmail, ['Paper Piet']);
 console.log(fail ? 'RESULT: ' + fail + ' FAILED' : 'RESULT: all checks passed'); process.exitCode = fail ? 1 : 0;

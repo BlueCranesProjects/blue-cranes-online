@@ -119,6 +119,20 @@ test('emails stored in capitals do not match (why Admin always saves lower case)
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'settings/technicians'), { list: [{ email: 'TECH@BC.CO.ZA' }], emails: ['TECH@BC.CO.ZA'] }));
   await assertFails(read('tech', 'settings/email'));
 });
+test('list with nobody authorised (empty, or paper-job technicians only): only admins can read', async () => {
+  for (const list of [[], [{ name: 'Paper Piet', email: '' }]]) {
+    await setDoc(doc(as('admin'), 'settings/technicians'), { list, emails: techEmails(list) });
+    assert.deepEqual(techEmails(list), []);
+    await assertSucceeds(read('admin', 'settings/email'));
+    await assertFails(read('tech', 'settings/email'));
+    await assertFails(read('tech', 'settings/technicians'));
+  }
+});
+test('no technicians document at all: only admins can read the email settings', async () => {
+  await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), 'settings/technicians')));
+  await assertSucceeds(read('admin', 'settings/email'));
+  await assertFails(read('tech', 'settings/email'));
+});
 test('app user who is not on the list: own space works, shared settings refused', async () => {
   await assertSucceeds(setDoc(doc(as('unlisted'), 'users/u-unl/items/sheet-1'), { kind: 'sheet' }));
   await assertSucceeds(read('unlisted', 'users/u-unl/items/sheet-1'));

@@ -19,7 +19,6 @@ service cloud.firestore {
     function isAdmin() { return verified() && exists(/databases/$(database)/documents/admins/$(myEmail())); }
     // on the Technicians list (Admin keeps settings/technicians.emails = the list's emails, lower case)
     function isTech() { return verified() && myEmail() in get(/databases/$(database)/documents/settings/technicians).data.get('emails', []); }
-    function isStaff() { return isAdmin() || isTech(); }
     function isOwner() { return isAdmin() && get(/databases/$(database)/documents/admins/$(myEmail())).data.get('owner', false) == true; }
 
     match /users/{userId} {
