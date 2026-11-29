@@ -102,8 +102,9 @@ test('failed migration (not an admin) changes nothing and gives no access', asyn
   await assertFails(setDoc(doc(as('tech'), 'settings/technicians'), { list: OLD, emails: techEmails(OLD) }));
   await assertFails(setDoc(doc(as('unlisted'), 'settings/technicians'), { list: OLD, emails: ['newtech@bc.co.za'] }));
   await assertFails(setDoc(doc(as('stranger'), 'settings/technicians'), { list: [], emails: ['someone@gmail.com'] }));
-  const d = await env.withSecurityRulesDisabled(async c => (await getDoc(doc(c.firestore(), 'settings/technicians'))).data());
+  let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), 'settings/technicians'))).data(); });
   assert.equal(d.emails, undefined);
+  assert.equal(d.list.length, OLD.length);
   await assertFails(read('tech', 'settings/email'));
 });
 test('empty and duplicate emails, mixed case: one lower-case entry, blanks give nobody access', async () => {
