@@ -28,7 +28,7 @@
   nav.seg button[aria-current="page"]{background:var(--navyDeep);color:#fff}
   nav.seg button.gear{flex:0 0 auto;padding:0 16px;margin-left:auto}
   nav.seg .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#E5484D;vertical-align:middle;margin-left:4px}
-  nav.sub{display:flex;gap:18px;padding:10px 14px 0;max-width:1100px;margin:0 auto}
+  nav.sub{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:10px 14px 0;max-width:1100px;margin:0 auto}
   nav.sub button{border:0;background:none;font:inherit;font-weight:700;font-size:14.5px;color:var(--muted);padding:6px 2px;cursor:pointer;border-bottom:3px solid transparent}
   nav.sub button[aria-current="page"]{color:var(--navyDeep);border-bottom-color:var(--yellow)}
   main{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
@@ -339,10 +339,10 @@
   // ---------- views ----------
   function head(){ return `<header><img src="../icons/logo.png" alt="Blue Cranes" style="width:44px;height:44px;border-radius:50%;background:#fff;object-fit:contain">
       <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><a href="../?home=1" style="border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
-      <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['paper','Paper jobs'],['print','Print run'],['export','Export']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
-        <button data-tab="techs" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings">⚙ Settings</button></nav>
-      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],...(S.owner ? [['admins','Admins']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</nav>` : ''}`; }
-  const SETTINGS = ['techs', 'mail', 'admins'];
+      <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['paper','Paper jobs']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
+        <button data-tab="techs" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings">⚙ Settings${backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button></nav>
+      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],['print','Print run'],['export','Export'],...(S.owner ? [['admins','Admins']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : ''}`; }
+  const SETTINGS = ['techs', 'mail', 'print', 'export', 'admins'];   // Print run and Export live under ⚙ Settings
   const backupDue = () => { const n = backupDays(); return n == null || n >= 7; };
   function vLoad(){
     const p = S.preview; const ok = p ? p.filter(r => !r.errs.length) : [];
