@@ -149,6 +149,10 @@
     .weekfit{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));align-items:start;align-content:start;gap:10px;flex:none}
     .weekfit > section.shut{min-height:56px}
   }
+  .repfold{display:flex;align-items:center;gap:10px;width:100%;border:2px solid var(--navy);border-radius:14px;background:#fff;color:var(--navyDeep);padding:14px 16px;margin:4px 0;font-family:inherit;font-weight:900;font-size:17px;letter-spacing:.5px;cursor:pointer;text-align:left}
+  .repfold .rfs{font-weight:600;font-size:13px;letter-spacing:0;color:var(--label)}
+  .repfold .ch{font-size:18px;color:var(--navy)}
+  @media (max-width:420px){ .repfold .rfs{display:none} }
 </style>
 </head>
 <body>
@@ -765,8 +769,7 @@
         ${(() => { const so = invLeft(curKey(), state.jobIdx), site = so.loc || j.site || ''; return j.order || site ? `<div class="hint" style="font-size:14px;color:var(--label)">${[j.order ? 'Order nr: <b>' + esc(j.order) + '</b>' : '', site ? 'Site: <b>' + esc(site) + '</b>' : ''].filter(Boolean).join(' · ')}</div>` : ''; })()}
         ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}
       </section>
-      <h2 style="padding:4px 2px 0">REPORTS</h2>
-      ${reportGroups('data-fl', state.jobIdx)}
+      ${repFold(reportGroups('data-fl', state.jobIdx))}
       <button class="tile light" data-fl="${state.jobIdx}" data-type="EQUIPMENT"><span class="ic">${ICON.list}</span><span><span class="tt" style="display:block">Client's inventory</span><span class="ss" style="display:block">Equipment per location, SWL, safe / unsafe</span></span><span class="cnt" id="cntE"></span></button>
       </div><div class="col">
       <div id="thisJob"></div>
@@ -1024,6 +1027,15 @@
       box.querySelectorAll('[data-jsign]').forEach(b => b.onclick = () => openReport(k, i, 'SIGNOFF', pj || j.done)); };
     draw();
   }
+  // REPORTS folds up (remembered while the app is open): tap the heading to show Forklift, Crane / hoist and Man cage
+  const RF = 'bco-reports-open';
+  const repOpen = () => { try { const v = sessionStorage.getItem(RF); return v == null ? !!state._grp : v === '1'; } catch(e){ return !!state._grp; } };
+  function repFold(inner){ const o = repOpen();
+    return `<button type="button" class="repfold" data-repfold aria-expanded="${o}"><span style="flex:1">REPORTS</span><span class="rfs">Forklift · Crane / hoist · Man cage</span><span class="ch">${o ? '▾' : '▸'}</span></button>
+      <div class="repbody" style="display:${o ? 'contents' : 'none'}">${inner}</div>`; }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-repfold]'); if (!b) return;
+    const o = b.getAttribute('aria-expanded') !== 'true'; try { sessionStorage.setItem(RF, o ? '1' : '0'); } catch(_){}
+    b.setAttribute('aria-expanded', String(o)); b.querySelector('.ch').textContent = o ? '▾' : '▸'; const body = b.nextElementSibling; if (body) body.style.display = o ? 'contents' : 'none'; });
   // report groups on a job: Forklift (inspection / load test), Crane / hoist (inspection / load test); tap a group to open it
   function reportGroups(attr, idx){
     const sub = (type, label, cnt) => `<button type="button" class="btn" ${attr}="${idx}" data-type="${type}" style="flex:1;height:52px;font-size:15px;background:#fff;color:var(--navyDeep);border:2px solid var(--navy)">${label}<span class="cnt" id="${cnt}" style="margin-left:6px;font-size:12px;font-weight:700;color:var(--label)"></span></button>`;
@@ -1149,9 +1161,9 @@
         ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}
         <button class="btn secondary" type="button" data-pjedit="${i}" style="height:46px;font-size:14px;border-width:1.5px;margin-top:4px">✎ Edit job details (hours, notes, status)</button>
       </section>
-      <h2 style="padding:4px 2px 0">REPORTS</h2>
+      <h2 style="padding:4px 2px 0">CLIENT'S INVENTORY</h2>
       ${tile('EQUIPMENT', ICON.list, "Client's inventory", 'Add or change items. Reports for an item open best from the item here.', 'cntE', true)}
-      ${reportGroups('data-pj', i)}
+      ${repFold(reportGroups('data-pj', i))}
       </div><div class="col">
       <div id="thisJob"></div>
       <div class="hint">Certificates are made again from your changes.</div>
