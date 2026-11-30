@@ -1188,8 +1188,13 @@
       return `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:220px"><b>${esc(j.customer || 'Job')}</b> <span class="hint">· Job ${esc(j.card || '–')} · ${esc(niceDate(j.date))} · ${esc(nameOf(j.tech) || j.tech || '')}</span>
         <div class="hint">${st === 'sent' ? `<span style="color:var(--ok);font-weight:700">✓ Emailed</span> to ${esc(j.mailTo || so.email)}` : st === 'waiting' ? `<span style="color:var(--warn);font-weight:700">⏳ Waiting</span> to ${esc(so.email)}${so.mailErr ? ' – ' + esc(so.mailErr) : ''}${so.mailTry ? ` <span style="color:var(--label)">(phone tried ${so.mailTries || 1}×, last ${esc(new Date(so.mailTry).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}${(so.mailTries || 0) >= 3 ? ' – it has stopped trying: press Send now' : ''})</span>` : ' <span style="color:var(--label)">(the phone has not tried yet – press Send now, or it goes when the technician opens the inventory with signal)</span>'}` : 'No email address given at sign-off'}</div></span>
         ${st === 'waiting' && on ? `<button class="btn secondary" data-mailnow="${esc(j.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto">Send now</button>` : ''}${st === 'sent' && on ? `<button class="btn secondary" data-mailnow="${esc(j.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto">Send again</button>` : ''}</div>`; };
+    // all set up and secure: folded to one line (settings and set-up steps open with ⚙ Change settings)
+    const folded = on && v2 && !S.mlOpen;
     return `<main><div class="steps">
-      <section class="card"><h2>✉ Client emails</h2>
+      ${folded ? `<section class="card wide" style="flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px 16px"><h2 style="margin:0">✉ Client emails</h2>
+        <span style="font-size:15px;font-weight:700;color:var(--ok)">✓ Switched on · 🔒 Secure</span><span class="hint">from ${esc(c.fromName || 'Blue Cranes')}${c.replyTo ? ', replies to ' + esc(c.replyTo) : ''}</span>
+        <span style="flex:1"></span><button class="btn secondary" id="mlTest" style="width:auto">Send a test email to me</button><button class="btn secondary" id="mlOpen" style="width:auto">⚙ Change settings ▾</button></section>` : `
+      <section class="card"><h2 style="display:flex;align-items:center;gap:8px">✉ Client emails${on && v2 ? '<button class="x" id="mlFold" style="margin-left:auto">▴ Fold up</button>' : ''}</h2>
         <span class="hint" style="font-size:14px;line-height:1.5">When the client signs off a job, the technician's phone emails the client the <b>inventory list</b>, the <b>reports</b> (forklift, crane / hoist, man cage) and the <b>signed report &amp; time card</b>. No signal: it goes as soon as the phone has signal and the inventory is opened.</span>
         <div style="font-size:15px;font-weight:700;color:${on ? 'var(--ok)' : 'var(--bad)'}">${on ? '✓ Email is switched on' : '✕ Not set up yet – follow the steps below once'}</div>
         ${on ? (v2 ? '<div style="font-size:14px;font-weight:700;color:var(--ok)">🔒 Secure script (version 2): only signed-in Blue Cranes staff can send</div>'
@@ -1207,7 +1212,7 @@
           <li><b>Deploy</b> → <b>New deployment</b> → ⚙ <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click <b>Deploy</b>, then <b>Authorize access</b> and allow it (Advanced → Go to project, if Google warns).</li>
           <li>Copy the <b>Web app URL</b>, paste it above and click <b>Save</b>. Then <b>Send a test email to me</b>.</li></ol>
         <span class="hint">The script checks every sender's sign-in with Google: only admins, technicians on the Technicians list and technicians with jobs from the office can send. Each email is listed in the sheet <b>Blue Cranes – email log</b> in that Google Drive. Gmail sends up to about 100 emails a day this way.</span>
-      </section>
+      </section>`}
       <section class="card wide"><h2>Signed-off jobs (last 30 days)</h2>
         ${!S.mailReady ? '<span class="hint">Loading…</span>' : list.length ? `<div>${list.map(row).join('')}</div>` : '<span class="hint">No signed-off jobs yet.</span>'}
       </section></div></main>`;
@@ -1220,6 +1225,7 @@
   }
   function wireMail($){
     if (S.tab !== 'mail') return;
+    { const o = $('mlOpen'); if (o) o.onclick = () => { S.mlOpen = true; render(); }; const f = $('mlFold'); if (f) f.onclick = () => { S.mlOpen = false; render(); }; }
     [['mlUrl', 'mlUrl'], ['mlFrom', 'mlFrom'], ['mlReply', 'mlReply']].forEach(([id, k]) => { const e = $(id); if (e) e.oninput = () => { S[k] = e.value; }; });
     const cp = $('mlCopy'); if (cp) cp.onclick = async () => { let txt; try { txt = await mailScript(); } catch(e){ toast('Could not load the script – check the internet'); return; }
       try { await navigator.clipboard.writeText(txt); toast('Script copied – paste it in script.google.com'); }
