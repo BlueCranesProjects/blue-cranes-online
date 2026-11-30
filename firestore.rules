@@ -38,8 +38,15 @@ service cloud.firestore {
     }
 
     // the office's shared work: paper jobs, paper understudies, the last backup – every admin reads and changes the same copy
+    // a deleted paper job (its id in office/paper-deleted) can never be written again – also not by a save that was
+    // waiting on an offline computer when another admin deleted it
+    function paperDeleted(id) {
+      return id.matches('eq-paper-.*') && exists(/databases/$(database)/documents/office/paper-deleted)
+        && id in get(/databases/$(database)/documents/office/paper-deleted).data.get('ids', {});
+    }
     match /office/{id} {
-      allow read, write: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() && !paperDeleted(id);
     }
 
     // shared settings: settings/email (the address of the Google script that sends the client emails – no secret key)

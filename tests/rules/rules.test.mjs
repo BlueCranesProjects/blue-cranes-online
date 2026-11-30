@@ -185,3 +185,14 @@ test('office: technicians (listed or not), strangers and signed-out users cannot
     await assertFails(deleteDoc(doc(as(k), 'office/eq-paper-P2')));
   }
 });
+test('office: a deleted paper job can never be written again (a save waiting offline is refused)', async () => {
+  await setDoc(doc(as('admin'), 'office/eq-paper-P7'), { kind: 'paper', id: 'paper-P7', rows: [] });
+  // deleted by an admin: the id goes on the deleted list and the document goes, in one batch
+  const db = as('owner'); const { writeBatch } = await import('firebase/firestore'); const b = writeBatch(db);
+  b.set(doc(db, 'office/paper-deleted'), { ids: { 'eq-paper-P7': 1 } }, { merge: true }); b.delete(doc(db, 'office/eq-paper-P7')); await assertSucceeds(b.commit());
+  await assertFails(setDoc(doc(as('admin'), 'office/eq-paper-P7'), { kind: 'paper', id: 'paper-P7', rows: [{ id: 'late' }] }));   // the other admin's late save
+  await assertFails(setDoc(doc(as('owner'), 'office/eq-paper-P7'), { kind: 'paper', id: 'paper-P7', rows: [] }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'office/eq-paper-P8'), { kind: 'paper', id: 'paper-P8', rows: [] }));            // other paper jobs still fine
+  await assertSucceeds(setDoc(doc(as('admin'), 'office/backup'), { kind: 'backup', at: 1 }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'office/paper-ut'), { kind: 'paperut', map: {} }));
+});

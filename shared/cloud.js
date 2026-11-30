@@ -78,55 +78,106 @@ window.Cloud = api;
     };
     const itemsCol = () => { const u = auth.currentUser; if (!u) throw new Error('Not signed in'); return F.collection(fs, 'users', u.uid, 'items'); };
     // ---- the office's shared work (collection 'office', admins only): paper jobs (eq-paper-…), the paper understudies
-    // (paper-ut) and the last backup. Every admin sees and changes the same copy. Older copies kept in one admin's own
-    // account are moved in once (never deleted); a paper job deleted by any admin is remembered so no old copy brings it back.
+    // (paper-ut) and the last backup. Every admin sees and changes the same copy.
+    // Deleting a paper job writes its id into office/paper-deleted in the same batch. Before every write the deleted list is
+    // read from the server, and the Firebase rules refuse any write to a deleted paper job – so a save still queued on an
+    // offline computer can never bring it back. Older copies in one admin's own account are moved in once (and kept there).
     const isOffice = id => /^eq-paper-/.test(id) || id === 'paper-ut' || id === 'backup';
     const officeCol = () => F.collection(fs, 'office');
-    let gone = null;   // { 'eq-paper-…': deletedAt }
-    const loadGone = async () => { try { const s = await F.getDoc(F.doc(officeCol(), 'paper-deleted')); gone = (s.exists() && s.data().ids) || {}; } catch (e) { gone = gone || {}; } return gone; };
-    const isGone = id => !!(gone && gone[id]);
-    api.paperGone = () => Object.assign({}, gone || {});
+    const TOMB = 'paper-deleted';
+    let gone = {};   // { 'eq-paper-…': deletedAt } – last known
+    const within = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(Object.assign(new Error('slow'), { code: 'unavailable' })), ms))]);
+    // the deleted list: from the server when possible (fresh), else the copy on this computer
+    const loadGone = async () => { const ref = F.doc(officeCol(), TOMB);
+      try { const s = await within(F.getDocFromServer(ref), 5000); gone = (s.exists() && s.data().ids) || {}; return { gone, fresh: true }; }
+      catch (e) { try { const s = await F.getDocFromCache(ref); gone = Object.assign({}, gone, (s.exists() && s.data().ids) || {}); } catch (_) {} return { gone, fresh: false, code: (e && e.code) || 'error' }; } };
+    const isGone = id => !!gone[id];
+    api.paperGone = () => Object.assign({}, gone);
+    const officeGet = async id => {
+      if (/^eq-paper-/.test(id)) { await loadGone(); if (isGone(id)) return null; }
+      const ref = F.doc(officeCol(), id); let s = null;
+      try { s = await F.getDoc(ref); } catch (e) { try { s = await F.getDocFromCache(ref); } catch (_) {} }
+      if (s && s.exists()) return s.data();
+      // not in the office copy yet: an older copy in this admin's own account is moved in
+      let o = null; try { o = await F.getDoc(F.doc(itemsCol(), id)); } catch (e) {}
+      if (o && o.exists()) { const d = o.data(); officeWrite(id, JSON.parse(JSON.stringify(d))).catch(() => {}); return d; }
+      return null; };
+    // one write at a time per document; a paper job on the deleted list is never written (true = written, false = skipped)
+    const officeWrite = (id, data) => { const ref = F.doc(officeCol(), id), key = 'office/' + id;
+      const run = async () => {
+        if (/^eq-paper-/.test(id)) { await loadGone(); if (isGone(id)) return false; }
+        let body = data;
+        if (data && data.kind === 'paper' && Array.isArray(data.rows)) {
+          let cur = null; try { const c = await F.getDocFromCache(ref); if (c.exists()) cur = c.data(); } catch (e) {}
+          if (!cur) { try { const c = await within(F.getDoc(ref), 5000); if (c.exists()) cur = c.data(); } catch (e) {} }
+          body = cur && window.BC && window.BC.mergeList ? Object.assign(window.BC.mergeList(cur, data), { kind: 'paper' }) : data; }
+        try { await track(F.setDoc(ref, JSON.parse(JSON.stringify(body)))); return true; }
+        catch (e) {
+          // refused because another admin deleted it meanwhile: not an error for this person
+          if (e && e.code === 'permission-denied' && /^eq-paper-/.test(id)) { await loadGone(); if (isGone(id)) { sync.error = null; emit(); return false; } }
+          throw e; } };
+      const p = (chains[key] || Promise.resolve()).then(run, run); chains[key] = p.catch(() => {}); return p; };
+    const officeDelete = async id => { gone = Object.assign({}, gone, { [id]: Date.now() });
+      const b = F.writeBatch(fs); b.set(F.doc(officeCol(), TOMB), { ids: { [id]: Date.now() } }, { merge: true }); b.delete(F.doc(officeCol(), id));
+      await (chains['office/' + id] || Promise.resolve()); await track(b.commit()); };
+    // all paper jobs, plus how sharing went: Cloud.paperStatus = { state, at, toMove, moved, waiting, failed:[{id,code}] }
+    //   state: 'ok' (everything confirmed on the server) · 'offline' (no connection: this computer's copy) · 'waiting' · 'failed'
+    api.paperStatus = { state: 'unknown' };
+    // copy a paper job into the office and confirm it on the server ('ok' | 'waiting' | 'failed:<code>' | 'deleted')
+    const shareConfirmed = async (id, data) => {
+      try { const w = await within(officeWrite(id, data), 15000); if (w === false) return 'deleted';
+        const c = await within(F.getDocFromServer(F.doc(officeCol(), id)), 8000); return c.exists() && c.data().kind === 'paper' ? 'ok' : 'failed:not-found'; }
+      catch (e) { const code = (e && e.code) || 'error'; return code === 'unavailable' || code === 'deadline-exceeded' ? 'waiting' : 'failed:' + code; } };
+    api.sharePaper = (id, data) => shareConfirmed(id, Object.assign({}, JSON.parse(JSON.stringify(data)), { kind: 'paper' }));
+    const officePapers = async () => {
+      const st = { state: 'ok', at: Date.now(), toMove: 0, moved: 0, waiting: 0, failed: [] };
+      const g = await loadGone();
+      const q = F.query(officeCol(), F.where('kind', '==', 'paper')); let s, online = true, refused = '';
+      try { s = await within(F.getDocsFromServer(q), 8000); }
+      catch (e) { const c = (e && e.code) || 'error';
+        if (c === 'unavailable' || c === 'deadline-exceeded') online = false; else refused = c;   // refused (e.g. the rules): online, but the office copy can't be used
+        try { s = await F.getDocsFromCache(q); } catch (_) { s = { docs: [] }; } }
+      if (!online || (!g.fresh && (g.code === 'unavailable' || g.code === 'deadline-exceeded'))) { online = false; st.state = 'offline'; }
+      if (refused) { st.state = 'failed'; st.failed.push({ id: '', code: refused }); }
+      const out = {}; s.docs.forEach(d => { if (!isGone(d.id)) out[d.id] = d.data(); });
+      // older paper jobs still only in this admin's own account: copied into the office copy, each one confirmed
+      let mine = [];
+      try { mine = (online ? await within(F.getDocs(F.query(itemsCol(), F.where('kind', '==', 'paper'))), 8000) : await F.getDocsFromCache(F.query(itemsCol(), F.where('kind', '==', 'paper')))).docs; } catch (e) {}
+      for (const d of mine) {
+        if (isGone(d.id)) continue; const m = d.data(), have = out[d.id];
+        if (have && (m.savedAt || 0) <= (have.savedAt || 0)) continue;
+        st.toMove++; out[d.id] = have && window.BC && window.BC.mergeList ? Object.assign(window.BC.mergeList(have, m), { kind: 'paper' }) : m;
+        if (!online) { st.waiting++; continue; }
+        const r = await shareConfirmed(d.id, JSON.parse(JSON.stringify(Object.assign({}, m, { kind: 'paper' }))));
+        if (r === 'ok') st.moved++; else if (r === 'deleted') delete out[d.id]; else if (r === 'waiting') st.waiting++; else st.failed.push({ id: d.id, code: r.slice(7) });
+      }
+      if (st.failed.length) st.state = 'failed'; else if (st.state === 'ok' && st.waiting) st.state = 'waiting';
+      if (st.failed.length || st.waiting) console.warn('paper jobs not shared yet', st);
+      api.paperStatus = st;
+      return Object.entries(out).map(([id, data]) => ({ id, data: JSON.parse(JSON.stringify(data)) }));   // copies: callers change them
+    };
     // one document, e.g. the profile (server when online, phone cache when not)
     api.getItem = async id => {
-      if (isOffice(id)) { await loadGone(); if (isGone(id)) return null;
-        const ref = F.doc(officeCol(), id); let s = null;
-        try { s = await F.getDoc(ref); } catch (e) { try { s = await F.getDocFromCache(ref); } catch (_) {} }
-        if (s && s.exists()) return s.data();
-        // not in the office copy yet: an older copy in this admin's own account is moved in
-        let o = null; try { o = await F.getDoc(F.doc(itemsCol(), id)); } catch (e) {}
-        if (o && o.exists()) { const d = o.data(); api.putItem(id, JSON.parse(JSON.stringify(d))); return d; }
-        return null; }
+      if (isOffice(id)) return officeGet(id);
       const ref = F.doc(itemsCol(), id); let s;
       try { s = await F.getDoc(ref); } catch (e) { try { s = await F.getDocFromCache(ref); } catch (_) { return null; } }
       return s.exists() ? s.data() : null;
     };
     // wait for the server for important saves (profile); falls back to "saved on phone" after a few seconds
     api.setItem = (id, data) => {
-      if (isOffice(id) && isGone(id)) return Promise.resolve();
-      const p = track(F.setDoc(F.doc(isOffice(id) ? officeCol() : itemsCol(), id), data));
+      if (isOffice(id)) return Promise.race([officeWrite(id, data), new Promise(r => setTimeout(r, 6000))]);
+      const p = track(F.setDoc(F.doc(itemsCol(), id), data));
       return Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
     };
     api.deleteItem = id => {
-      if (/^eq-paper-/.test(id)) { gone = Object.assign(gone || {}, { [id]: Date.now() });
-        track(F.setDoc(F.doc(officeCol(), 'paper-deleted'), { ids: { [id]: Date.now() } }, { merge: true })).catch(report);
-        track(F.deleteDoc(F.doc(officeCol(), id))).catch(report); }
+      if (/^eq-paper-/.test(id)) officeDelete(id).catch(report);
       track(F.deleteDoc(F.doc(itemsCol(), id))).catch(report); return Promise.resolve(); };
-    api.putItem = (id, data) => { if (isOffice(id) && isGone(id)) return Promise.resolve();
-      const ref = F.doc(isOffice(id) ? officeCol() : itemsCol(), id);
-      (data && (data.kind === 'equipment' || data.kind === 'paper') && Array.isArray(data.rows) ? putList(ref, (isOffice(id) ? 'office' : auth.currentUser.uid) + '/' + id, data) : track(F.setDoc(ref, data))).catch(report); return Promise.resolve(); };
+    api.putItem = (id, data) => { if (isOffice(id)) { officeWrite(id, data).catch(report); return Promise.resolve(); }
+      const ref = F.doc(itemsCol(), id);
+      (data && (data.kind === 'equipment' || data.kind === 'paper') && Array.isArray(data.rows) ? putList(ref, auth.currentUser.uid + '/' + id, data) : track(F.setDoc(ref, data))).catch(report); return Promise.resolve(); };
     // all documents of one kind, e.g. 'forklift'
     api.listKind = async kind => {
-      if (kind === 'paper') {
-        await loadGone();
-        const q = F.query(officeCol(), F.where('kind', '==', 'paper')); let s;
-        try { s = await F.getDocs(q); } catch (e) { s = await F.getDocsFromCache(q); }
-        const out = {}; s.docs.forEach(d => { if (!isGone(d.id)) out[d.id] = d.data(); });
-        // older paper jobs still in this admin's own account: moved into the office copy (merged if both exist)
-        try { (await F.getDocs(F.query(itemsCol(), F.where('kind', '==', 'paper')))).docs.forEach(d => {
-          if (isGone(d.id)) return; const mine = d.data(), have = out[d.id];
-          if (!have || (mine.savedAt || 0) > (have.savedAt || 0)) { api.putItem(d.id, JSON.parse(JSON.stringify(Object.assign({}, mine, { kind:'paper' })))); out[d.id] = have && window.BC && window.BC.mergeList ? Object.assign(window.BC.mergeList(have, mine), { kind:'paper' }) : mine; } }); } catch (e) {}
-        return Object.entries(out).map(([id, data]) => ({ id, data: JSON.parse(JSON.stringify(data)) }));   // copies: callers change them
-      }
+      if (kind === 'paper') return officePapers();
       const q = F.query(itemsCol(), F.where('kind', '==', kind)); let s;
       try { s = await F.getDocs(q); } catch (e) { s = await F.getDocsFromCache(q); }
       return s.docs.map(d => ({ id: d.id, data: d.data() }));

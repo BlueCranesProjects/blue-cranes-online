@@ -1256,23 +1256,48 @@
   async function loadPapers(){
     S.pjBusy = true; if (S.tab === 'paper') render();
     if (!S.users.length) await refreshUsers();
-    const m = paperLocal();
-    // the office copy is shared by all admins; this computer's copy only fills in what was made offline here
+    const m = paperLocal(); let unshared = {}; try { unshared = JSON.parse(localStorage.getItem('bco-paper-unshared') || '{}') || {}; } catch(e){}
+    // the office copy is shared by all admins and is what everyone sees; this computer's copy only adds what was made
+    // here and is not confirmed on the server yet (kept until it is – never thrown away unconfirmed)
+    let st = { state:'failed', failed:[{ code:'error' }], waiting:0, moved:0, toMove:0 };
     try { const cloud = await window.Cloud.listKind('paper'), ids = new Set(), gone = (window.Cloud.paperGone && window.Cloud.paperGone()) || {}, last = Number(localStorage.getItem('bco-paper-sync') || 0);
-      cloud.forEach(d => { const l = d.data || d; if (!l || !l.id) return; delete l.kind; ids.add(l.id); if (!m[l.id] || (l.savedAt || 0) >= (m[l.id].savedAt || 0)) m[l.id] = l; });
-      Object.keys(m).forEach(id => { if (ids.has(id)) return;
-        if (gone[paperDoc(id)] || (m[id].savedAt || 0) <= last) delete m[id];   // deleted by another admin, or gone from the office copy
-        else window.Cloud.putItem(paperDoc(id), Object.assign({ kind:'paper' }, JSON.parse(JSON.stringify(m[id])))); });   // made here while offline: shared now
-      try { localStorage.setItem('bco-paper-sync', String(Date.now())); } catch(e){} } catch(e){}
+      st = Object.assign({}, window.Cloud.paperStatus || { state:'ok' }); st.failed = (st.failed || []).slice(); const online = st.state !== 'offline';
+      cloud.forEach(d => { const l = d.data || d; if (!l || !l.id) return; delete l.kind; ids.add(l.id); delete unshared[l.id]; if (!m[l.id] || (l.savedAt || 0) >= (m[l.id].savedAt || 0)) m[l.id] = l; });
+      for (const id of Object.keys(m)){ if (ids.has(id)) continue;
+        if (gone[paperDoc(id)]){ delete m[id]; delete unshared[id]; continue; }                       // deleted by an admin
+        if (online && !unshared[id] && (m[id].savedAt || 0) <= last){ delete m[id]; continue; }      // was shared, no longer in the office copy
+        st.toMove = (st.toMove || 0) + 1;
+        if (!online){ unshared[id] = 1; st.waiting = (st.waiting || 0) + 1; continue; }
+        const r = window.Cloud.sharePaper ? await window.Cloud.sharePaper(paperDoc(id), m[id]) : 'waiting';                                   // made here: shared now, and confirmed
+        if (r === 'ok'){ delete unshared[id]; st.moved = (st.moved || 0) + 1; }
+        else if (r === 'deleted'){ delete m[id]; delete unshared[id]; }
+        else { unshared[id] = 1; if (r === 'waiting') st.waiting = (st.waiting || 0) + 1; else st.failed.push({ id, code:r.slice(7) }); } }
+      if (st.failed.length) st.state = 'failed'; else if (st.state === 'ok' && st.waiting) st.state = 'waiting';
+      if (st.state === 'ok') try { localStorage.setItem('bco-paper-sync', String(Date.now())); } catch(e){}
+    } catch(e){ console.error('paper jobs', e); st = { state:'failed', failed:[{ code:(e && e.code) || 'error' }], waiting:0 }; }
+    try { localStorage.setItem('bco-paper-unshared', JSON.stringify(unshared)); } catch(e){}
+    S.paperSt = Object.assign(st, { at:new Date() });
     paperKeep(m); S.papers = Object.values(m).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.savedAt || 0) - (a.savedAt || 0));
     S.pjBusy = false; if (S.tab === 'paper') render();
   }
+  // how sharing went – shown at the top of Paper jobs; "shared" is only said once the server confirmed everything
+  function paperShareCard(){ const st = S.paperSt; if (!st || S.pjBusy) return '';
+    const box = (col, html) => `<section class="card" style="border:2px solid ${col};gap:6px"><span style="font-size:14px;line-height:1.5">${html}</span></section>`;
+    const again = '<button class="x" id="pjShareRetry" style="border-color:var(--navy);color:var(--navyDeep)">↻ Check again</button>';
+    const n = (st.waiting || 0) + (st.failed || []).filter(f => f.id).length, t = st.at ? st.at.toTimeString().slice(0, 5) : '';
+    const why = c => ({ 'permission-denied':'Firebase refused it – are the new Firebase rules pasted?', unavailable:'no connection', 'not-found':'saved, but not found when checked' })[c] || c;
+    if (st.state === 'ok') return box('var(--ok)', `<b style="color:var(--ok)">✓ Paper jobs are shared with all admins</b> – checked with Firebase at ${t}${st.moved ? ` (${st.moved} moved in from this computer / account)` : ''}.`);
+    if (st.state === 'offline') return box('var(--warn)', `<b style="color:var(--warn)">⚠ No connection</b> – showing the paper jobs saved on this computer.${n ? ` <b>${n} ${n === 1 ? 'is' : 'are'} not shared with the other admins yet.</b> They are kept here and shared when you are back online.` : ''} ${again}`);
+    if (st.state === 'waiting') return box('var(--warn)', `<b style="color:var(--warn)">⏳ ${n} paper job${n === 1 ? ' is' : 's are'} on the way</b> – not confirmed by Firebase yet. They are kept on this computer. ${again}`);
+    return box('var(--bad)', `<b style="color:var(--bad)">✕ ${n || 'Some'} paper job${n === 1 ? '' : 's'} could not be shared</b> – ${esc(why(((st.failed || [])[0] || {}).code || 'error'))}. Nothing is lost: ${n === 1 ? 'it is' : 'they are'} kept on this computer and in your account, but the other admins can't see ${n === 1 ? 'it' : 'them'} yet. ${again}`); }
+
   function vPaper(){
     const n = S.pj || (S.pj = { tech:'', job:'', customer:'', site:'', date:'', type:'' }), list = S.papers || [];
     const ready = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type;
     const stat = l => { const rs = (l.rows || []).filter(r => r.serial || r.desc), un = rs.filter(r => r.status === 'UNSAFE').length, dn = rs.filter(r => r.status).length;
       return rs.length + (rs.length === 1 ? ' item' : ' items') + ' · ' + dn + ' marked' + (un ? ` · <span style="color:var(--bad);font-weight:700">${un} unsafe</span>` : ''); };
     return `<main><div class="steps">
+      ${paperShareCard()}
       <section class="card"><h2>📝 New paper job</h2>
         <span class="hint" style="font-size:14px;line-height:1.5">For a job that was done on paper. You fill in the client's inventory like the technician does, and the app makes the <b>inventory list</b>, the <b>certificates</b> and the <b>equipment for quote</b> in the normal layout.
           The certificates carry the <b>technician's name and signature</b> and the <b>date of the paper job</b>. Paper jobs are not in the print run or the exports – download them here when needed.</span>
@@ -1321,6 +1346,7 @@
     } finally { t.done(); }
     return files; }
   function wirePaper($){
+    { const r = $('pjShareRetry'); if (r) r.onclick = () => loadPapers(); }
     if (S.tab !== 'paper') return;
     app.querySelectorAll('[data-pjdl]').forEach(b => b.onclick = async () => { const l = paperLocal()[b.dataset.pjdl] || (S.papers || []).find(x => x.id === b.dataset.pjdl); if (!l) return;
       const w = b.dataset.w, old = b.textContent; b.disabled = true; b.textContent = 'Working…';

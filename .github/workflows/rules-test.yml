@@ -1,10 +1,11 @@
-# Checks firestore.rules in the Firebase emulator whenever the rules or their tests change. Nothing is deployed.
+# Checks firestore.rules in the Firebase emulator, the email script, and the two-admin shared-office browser tests
+# whenever the rules, the shared code or the tests change. Nothing is deployed.
 name: Firestore rules check
 on:
   push:
-    paths: ['firestore.rules', 'tests/**', 'shared/tech-emails.js', 'admin/email-script.gs', '.github/workflows/rules-test.yml']
+    paths: ['firestore.rules', 'tests/**', 'shared/**', 'admin/**', 'equipment/**', '.github/workflows/rules-test.yml']
   pull_request:
-    paths: ['firestore.rules', 'tests/**', 'shared/tech-emails.js', 'admin/email-script.gs', '.github/workflows/rules-test.yml']
+    paths: ['firestore.rules', 'tests/**', 'shared/**', 'admin/**', 'equipment/**', '.github/workflows/rules-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,3 +22,16 @@ jobs:
       - run: npx firebase emulators:exec --only firestore --project demo-bc "node --test tests/rules/"
       - run: node tests/email-script-check.js
       - run: node tests/tech-emails-check.js
+
+  # two admins on two PCs: real shared/cloud.js + Admin + inventory page on a fake Firestore (tests/browser/fake-firebase)
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm i --no-save playwright@1.49.1
+      - run: npx playwright install --with-deps chromium
+      - run: nohup python3 -m http.server 8786 >/dev/null 2>&1 &
+      - run: sleep 2 && node tests/browser/shared-office.test.js
+      - run: node tests/browser/office-sync.test.js
