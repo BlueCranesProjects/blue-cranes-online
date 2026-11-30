@@ -1370,7 +1370,7 @@
   function censusItems(l){
     const rows = (l.rows || []).filter(r => r.serial || r.desc);
     const items = rows.map(r => { const make = String(r.make || '').trim(); const desc = String(r.desc || '').trim();
-      return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, desc).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl), len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(r.loc || '').toUpperCase(), unsafe:r.status === 'UNSAFE', refurb:r.status === 'REFURB', report:repNo(r) || (r.status === 'REFURB' ? 'REFURBISH' : '') }; });
+      return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, desc).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl), len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(r.loc || '').toUpperCase(), unsafe:r.status === 'UNSAFE', refurb:r.status === 'REFURB', report:repNo(r) || (r.status === 'UNSAFE' ? (String(r.reason || '').trim().toUpperCase() || 'UNSAFE') : r.status === 'REFURB' ? 'REFURBISH' : '') }; });   // no report (tackle, harnesses…): why it is unsafe
     // grouped by type (all eye bolts together…), each group with its heading
     let n = 0; return groupRows(rows.map((r, k) => [r, k])).map(([g, rs]) => Object.assign(rs.map(([, k]) => Object.assign(items[k], { no:++n })), { title:gname(l, g).toUpperCase() }));
   }
