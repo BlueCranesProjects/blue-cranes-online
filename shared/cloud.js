@@ -77,22 +77,56 @@ window.Cloud = api;
       };
     };
     const itemsCol = () => { const u = auth.currentUser; if (!u) throw new Error('Not signed in'); return F.collection(fs, 'users', u.uid, 'items'); };
+    // ---- the office's shared work (collection 'office', admins only): paper jobs (eq-paper-…), the paper understudies
+    // (paper-ut) and the last backup. Every admin sees and changes the same copy. Older copies kept in one admin's own
+    // account are moved in once (never deleted); a paper job deleted by any admin is remembered so no old copy brings it back.
+    const isOffice = id => /^eq-paper-/.test(id) || id === 'paper-ut' || id === 'backup';
+    const officeCol = () => F.collection(fs, 'office');
+    let gone = null;   // { 'eq-paper-…': deletedAt }
+    const loadGone = async () => { try { const s = await F.getDoc(F.doc(officeCol(), 'paper-deleted')); gone = (s.exists() && s.data().ids) || {}; } catch (e) { gone = gone || {}; } return gone; };
+    const isGone = id => !!(gone && gone[id]);
+    api.paperGone = () => Object.assign({}, gone || {});
     // one document, e.g. the profile (server when online, phone cache when not)
     api.getItem = async id => {
+      if (isOffice(id)) { await loadGone(); if (isGone(id)) return null;
+        const ref = F.doc(officeCol(), id); let s = null;
+        try { s = await F.getDoc(ref); } catch (e) { try { s = await F.getDocFromCache(ref); } catch (_) {} }
+        if (s && s.exists()) return s.data();
+        // not in the office copy yet: an older copy in this admin's own account is moved in
+        let o = null; try { o = await F.getDoc(F.doc(itemsCol(), id)); } catch (e) {}
+        if (o && o.exists()) { const d = o.data(); api.putItem(id, JSON.parse(JSON.stringify(d))); return d; }
+        return null; }
       const ref = F.doc(itemsCol(), id); let s;
       try { s = await F.getDoc(ref); } catch (e) { try { s = await F.getDocFromCache(ref); } catch (_) { return null; } }
       return s.exists() ? s.data() : null;
     };
     // wait for the server for important saves (profile); falls back to "saved on phone" after a few seconds
     api.setItem = (id, data) => {
-      const p = track(F.setDoc(F.doc(itemsCol(), id), data));
+      if (isOffice(id) && isGone(id)) return Promise.resolve();
+      const p = track(F.setDoc(F.doc(isOffice(id) ? officeCol() : itemsCol(), id), data));
       return Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
     };
-    api.deleteItem = id => { track(F.deleteDoc(F.doc(itemsCol(), id))).catch(report); return Promise.resolve(); };
-    api.putItem = (id, data) => { const ref = F.doc(itemsCol(), id);
-      (data && (data.kind === 'equipment' || data.kind === 'paper') && Array.isArray(data.rows) ? putList(ref, auth.currentUser.uid + '/' + id, data) : track(F.setDoc(ref, data))).catch(report); return Promise.resolve(); };
+    api.deleteItem = id => {
+      if (/^eq-paper-/.test(id)) { gone = Object.assign(gone || {}, { [id]: Date.now() });
+        track(F.setDoc(F.doc(officeCol(), 'paper-deleted'), { ids: { [id]: Date.now() } }, { merge: true })).catch(report);
+        track(F.deleteDoc(F.doc(officeCol(), id))).catch(report); }
+      track(F.deleteDoc(F.doc(itemsCol(), id))).catch(report); return Promise.resolve(); };
+    api.putItem = (id, data) => { if (isOffice(id) && isGone(id)) return Promise.resolve();
+      const ref = F.doc(isOffice(id) ? officeCol() : itemsCol(), id);
+      (data && (data.kind === 'equipment' || data.kind === 'paper') && Array.isArray(data.rows) ? putList(ref, (isOffice(id) ? 'office' : auth.currentUser.uid) + '/' + id, data) : track(F.setDoc(ref, data))).catch(report); return Promise.resolve(); };
     // all documents of one kind, e.g. 'forklift'
     api.listKind = async kind => {
+      if (kind === 'paper') {
+        await loadGone();
+        const q = F.query(officeCol(), F.where('kind', '==', 'paper')); let s;
+        try { s = await F.getDocs(q); } catch (e) { s = await F.getDocsFromCache(q); }
+        const out = {}; s.docs.forEach(d => { if (!isGone(d.id)) out[d.id] = d.data(); });
+        // older paper jobs still in this admin's own account: moved into the office copy (merged if both exist)
+        try { (await F.getDocs(F.query(itemsCol(), F.where('kind', '==', 'paper')))).docs.forEach(d => {
+          if (isGone(d.id)) return; const mine = d.data(), have = out[d.id];
+          if (!have || (mine.savedAt || 0) > (have.savedAt || 0)) { api.putItem(d.id, JSON.parse(JSON.stringify(Object.assign({}, mine, { kind:'paper' })))); out[d.id] = have && window.BC && window.BC.mergeList ? Object.assign(window.BC.mergeList(have, mine), { kind:'paper' }) : mine; } }); } catch (e) {}
+        return Object.entries(out).map(([id, data]) => ({ id, data: JSON.parse(JSON.stringify(data)) }));   // copies: callers change them
+      }
       const q = F.query(itemsCol(), F.where('kind', '==', kind)); let s;
       try { s = await F.getDocs(q); } catch (e) { s = await F.getDocsFromCache(q); }
       return s.docs.map(d => ({ id: d.id, data: d.data() }));

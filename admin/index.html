@@ -1247,7 +1247,7 @@
       } catch(e){ console.error(e); toast('Could not send'); } finally { b.disabled = false; b.textContent = old; } });
   }
   // ---------- paper jobs: the office types in a job that was done on paper, in the technician's name ----------
-  // Kept in the admin's own account (kind 'paper', id eq-paper-…) and on this computer (bco-paper). Opened in the inventory page (equipment/?paper=<id>).
+  // Kept in the office's shared copy (collection 'office', kind 'paper', id eq-paper-…) – every admin sees the same paper jobs – and on this computer (bco-paper). Opened in the inventory page (equipment/?paper=<id>).
   // Inventory list, certificates (the technician's signature, the paper job's date) and equipment for quote – no time card, no reports, not in the print run or exports.
   const PKEY = 'bco-paper';
   const paperDoc = id => 'eq-' + String(id).replace(/\//g, '_');
@@ -1257,7 +1257,13 @@
     S.pjBusy = true; if (S.tab === 'paper') render();
     if (!S.users.length) await refreshUsers();
     const m = paperLocal();
-    try { (await window.Cloud.listKind('paper')).forEach(d => { const l = d.data || d; if (!l || !l.id) return; delete l.kind; if (!m[l.id] || (l.savedAt || 0) >= (m[l.id].savedAt || 0)) m[l.id] = l; }); } catch(e){}
+    // the office copy is shared by all admins; this computer's copy only fills in what was made offline here
+    try { const cloud = await window.Cloud.listKind('paper'), ids = new Set(), gone = (window.Cloud.paperGone && window.Cloud.paperGone()) || {}, last = Number(localStorage.getItem('bco-paper-sync') || 0);
+      cloud.forEach(d => { const l = d.data || d; if (!l || !l.id) return; delete l.kind; ids.add(l.id); if (!m[l.id] || (l.savedAt || 0) >= (m[l.id].savedAt || 0)) m[l.id] = l; });
+      Object.keys(m).forEach(id => { if (ids.has(id)) return;
+        if (gone[paperDoc(id)] || (m[id].savedAt || 0) <= last) delete m[id];   // deleted by another admin, or gone from the office copy
+        else window.Cloud.putItem(paperDoc(id), Object.assign({ kind:'paper' }, JSON.parse(JSON.stringify(m[id])))); });   // made here while offline: shared now
+      try { localStorage.setItem('bco-paper-sync', String(Date.now())); } catch(e){} } catch(e){}
     paperKeep(m); S.papers = Object.values(m).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.savedAt || 0) - (a.savedAt || 0));
     S.pjBusy = false; if (S.tab === 'paper') render();
   }

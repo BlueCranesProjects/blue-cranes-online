@@ -37,6 +37,11 @@ service cloud.firestore {
       allow delete: if isOwner() && email != myEmail();
     }
 
+    // the office's shared work: paper jobs, paper understudies, the last backup – every admin reads and changes the same copy
+    match /office/{id} {
+      allow read, write: if isAdmin();
+    }
+
     // shared settings: settings/email (the address of the Google script that sends the client emails – no secret key)
     // and settings/technicians (names, emails, LMI numbers, signatures). Read by staff only; changed by admins only.
     match /settings/{id} {

@@ -168,3 +168,20 @@ test('unchanged: admins and the owner', async () => {
   await assertFails(setDoc(doc(as('owner'), 'admins/new3@bc.co.za'), { owner: true }));
   await assertFails(deleteDoc(doc(as('owner'), 'admins/bluecranesprojects@gmail.com')));
 });
+
+// ---- the office's shared work (paper jobs, paper understudies, last backup): every admin, nobody else
+test('office: every admin reads and changes the same paper job', async () => {
+  await assertSucceeds(setDoc(doc(as('admin'), 'office/eq-paper-P1'), { kind: 'paper', id: 'paper-P1', rows: [] }));
+  await assertSucceeds(read('owner', 'office/eq-paper-P1'));
+  await assertSucceeds(setDoc(doc(as('owner'), 'office/eq-paper-P1'), { kind: 'paper', id: 'paper-P1', rows: [{ id: 'r1' }] }));
+  await assertSucceeds(setDoc(doc(as('owner'), 'office/paper-deleted'), { ids: { 'eq-paper-X': 1 } }, { merge: true }));
+  await assertSucceeds(deleteDoc(doc(as('admin'), 'office/eq-paper-P1')));
+});
+test('office: technicians (listed or not), strangers and signed-out users cannot read or change it', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'office/eq-paper-P2'), { kind: 'paper' }));
+  for (const k of ['tech', 'unlisted', 'stranger', 'unconf', 'anon']) await assertFails(read(k, 'office/eq-paper-P2'));
+  for (const k of ['tech', 'unlisted', 'stranger', 'unconf']) {
+    await assertFails(setDoc(doc(as(k), 'office/eq-paper-P2'), { kind: 'paper', rows: [] }));
+    await assertFails(deleteDoc(doc(as(k), 'office/eq-paper-P2')));
+  }
+});
