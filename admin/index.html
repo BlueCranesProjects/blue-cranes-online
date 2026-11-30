@@ -630,16 +630,33 @@
     try {
       say('Collecting…'); const groups = pre || await collectGroups(from, to);
       if (!groups.length){ end(); if (box) box.remove(); toast('Nothing found for those dates'); return; }
-      say('Loading tools…');
-      eq = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
-      if (groups.some(g => g.reps.some(r => r._mc))) mz = await hiddenTool('../mancage/?embed=1', w => w.BCM && w.jspdf && w.BCM);
-      if (groups.some(g => g.reps.some(r => !r._cr && !r._mc))) fk = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
-      if (groups.some(g => g.reps.some(r => r._cr))) cz = await hiddenTool('../crane/?embed=1', w => w.BCC && w.jspdf && w.BCC);
+      // the tools that make the PDFs; closed and opened again between parts, so their memory is given back
+      const tools = async () => { say('Loading tools…'); for (const t of [eq, fk, cz, mz]) if (t) t.done(); eq = fk = cz = mz = null;
+        eq = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
+        if (groups.some(g => g.reps.some(r => r._mc))) mz = await hiddenTool('../mancage/?embed=1', w => w.BCM && w.jspdf && w.BCM);
+        if (groups.some(g => g.reps.some(r => !r._cr && !r._mc))) fk = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
+        if (groups.some(g => g.reps.some(r => r._cr))) cz = await hiddenTool('../crane/?embed=1', w => w.BCC && w.jspdf && w.BCC); };
+      await tools();
       for (let i = 0; i < 50 && !window.JSZip; i++){ if (!document.getElementById('jszipS')){ const sc = document.createElement('script'); sc.id = 'jszipS'; sc.src = '../vendor/jszip.min.js'; document.head.appendChild(sc); } await new Promise(r => setTimeout(r, 100)); }
-      const top = label || `Blue Cranes ${from} to ${to}`, zip = new JSZip(), root = zip; const own = async b => new Uint8Array(await b.arrayBuffer());
-      const usedDir = {}; let nFiles = 0;   // job folders straight in the zip, short names (Windows can't unzip paths over 260 characters)
+      // A long period is split into parts (a few jobs per zip): each part is saved, then let go, so a phone or PC never holds
+      // everything in memory at once (that made the page restart half-way). One part = one zip, exactly as before.
+      const PER = isPhone() ? 4 : 8, CAP = (isPhone() ? 40 : 120) * 1048576, nParts = Math.ceil(groups.length / PER);
+      const top = label || `Blue Cranes ${from} to ${to}`; let zip = new JSZip(), root = zip, bytes = 0, part = 1, inPart = 0, saved = [];
+      const own = async b => { const u = new Uint8Array(await b.arrayBuffer()); bytes += u.length; return u; };
+      let usedDir = {}; let nFiles = 0;   // job folders straight in the zip, short names (Windows can't unzip paths over 260 characters)
+      const partName = last => (last && part === 1) ? top : `${top} part ${part}`;
+      // pack this part and wait for the tap that saves it (a fresh tap, so the browser never blocks the download)
+      const savePart = async last => { say(last && part === 1 ? 'Packing the zip…' : `Packing part ${part}…`);
+        const blob = await zip.generateAsync({ type:'blob', streamFiles:true }); zip = root = null;
+        const name = partName(last) + '.zip';
+        if (!last){ await new Promise(res => { const m = exportBox(`<h2>Part ${part} ready</h2><div style="font-size:14px;line-height:1.5"><b>${inPart} ${inPart === 1 ? 'job' : 'jobs'}</b> · ${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB<br>Save it, then the next part is made. ${groups.length} jobs in about ${nParts} parts.</div>
+            <button class="btn primary" id="xbSave">⬇ Save part ${part} and go on</button>`);
+            m.querySelector('#xbSave').onclick = () => { dlFile({ blob, name }); saved.push(name); toast('Part ' + part + ' saved to Downloads'); m.remove(); res(); }; });
+          zip = root = new JSZip(); bytes = 0; inPart = 0; usedDir = {}; part++; await tools(); return null; }
+        return { blob, name }; };
       for (let gi = 0; gi < groups.length; gi++){
-        const g = groups[gi], l = JSON.parse(JSON.stringify(g.l)); say(`Job ${gi + 1} of ${groups.length}…`);
+        if (inPart && (inPart >= PER || bytes > CAP)) await savePart(false);
+        const g = groups[gi], l = JSON.parse(JSON.stringify(g.l)); say(`Job ${gi + 1} of ${groups.length}…${part > 1 || nParts > 1 ? ` (part ${part})` : ''}`); inPart++;
         let dn = BC.zipDir(l.job, l.customer, l.date); if (usedDir[dn]) dn += ' (' + (++usedDir[dn]) + ')'; else usedDir[dn] = 1;
         const dir = root.folder(dn); const usedF = {}; const put = async (f) => { let n = BC.zipFile(f.name); if (usedF[n]) n = n.replace(/(\.\w+)$/, ' (' + (++usedF[n]) + ')$1'); else usedF[n] = 1; dir.file(n, await own(f.blob)); nFiles++; };
         const tech = { name:g.prof.name || g.u.name || '', signature:g.prof.signature || '', lmi:lmiFor(g.u.email) }; l.techLmi = tech.lmi; let jut; const parts = [], flp = [], crp = [], tcp = [], mcp = [], mtp = [];
@@ -661,12 +678,11 @@
           if (l.date){ const ts = await sheetFileOf(g.u.uid, l.date, { card:l.job, customer:l.customer }); if (ts) await put(ts); }
         } catch(e){ console.error(e); dir.file('PROBLEM.txt', 'Some files of this job could not be made: ' + (e && e.message || e)); }
       }
-      say('Packing the zip…');
-      const blob = await zip.generateAsync({ type:'blob', streamFiles:true }); end();
+      const { blob, name } = await savePart(true); end();
       // a fresh tap saves the file, so the browser never blocks it or leaves the page
-      const m = exportBox(`<h2>Export ready</h2><div style="font-size:14px;line-height:1.5"><b>${groups.length} ${groups.length === 1 ? 'job' : 'jobs'}, ${nFiles} files</b><br>${esc(top)}.zip · ${(blob.size / 1048576).toFixed(1)} MB</div>
-        <button class="btn primary" id="xbSave">⬇ Save the zip folder</button><button class="btn secondary" id="xbClose">Close</button>`);
-      m.querySelector('#xbSave').onclick = () => { dlFile({ blob, name:top + '.zip' }); toast('Saved to Downloads');
+      const m = exportBox(`<h2>Export ready</h2><div style="font-size:14px;line-height:1.5"><b>${groups.length} ${groups.length === 1 ? 'job' : 'jobs'}, ${nFiles} files</b><br>${part > 1 ? `Last part: ${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB (parts 1–${part - 1} are already in Downloads)` : `${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB`}</div>
+        <button class="btn primary" id="xbSave">⬇ Save ${part > 1 ? 'the last part' : 'the zip folder'}</button><button class="btn secondary" id="xbClose">Close</button>`);
+      m.querySelector('#xbSave').onclick = () => { dlFile({ blob, name }); toast(part > 1 ? 'All ' + part + ' parts saved to Downloads' : 'Saved to Downloads');
         // a backup counts once the zip is saved
         if (opts.backup){ S.backup = { kind:'backup', at:Date.now(), from, to, jobs:groups.length, by:window.Cloud.email() }; try { window.Cloud.putItem('backup', S.backup); } catch(e){} render(); } };
       m.querySelector('#xbClose').onclick = () => m.remove();
