@@ -1004,9 +1004,9 @@
       if (!l.signoff.email){ setTimeout(leave, 400); return; }
       // email the client straight away; no signal → it goes the next time the inventory is opened
       (async () => { const say = t => { const b = busy(t); const h = b.querySelector('.modal > div'); if (h) h.textContent = 'Emailing the client'; };
-        let r = 'failed'; try { say('Making the PDFs…'); r = await mailJob(l, say); } catch(e){ console.error(e); }
+        let r = 'failed'; try { say('Making the PDFs…'); r = await mailJob(l, say); } catch(e){ console.error(e); try { l.signoff.mailErr = 'stopped: ' + String(e && e.message || e).slice(0, 80); saveList(l, true); } catch(_){} }
         const bb = document.getElementById('busyBox'); if (bb) bb.remove();
-        toast(r === 'sent' ? '✓ Reports emailed to ' + l.signoff.email : r === 'nocfg' ? 'Signed – the office still has to set up email; it will be sent later' : r === 'offline' ? 'Signed – no signal, the email goes when you have signal' : 'Signed – the email could not be sent yet, it will be tried again');
+        toast(r === 'sent' ? '✓ Reports emailed to ' + l.signoff.email : r === 'nocfg' ? 'Signed – email not sent: ' + (l.signoff.mailErr || 'email is not set up') + '. The office can send it.' : r === 'offline' ? 'Signed – no signal, the email goes when you have signal' : 'Signed – the email could not be sent yet, it will be tried again');
         setTimeout(leave, r === 'sent' ? 900 : 1800); })(); };
     const sk = $('soSkip'); if (sk) sk.onclick = leave;
   }
@@ -1037,11 +1037,18 @@
     const html = lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('');
     return { subject:sub, text:lines.join('\n'), html:`<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">${html}</div>` };
   }
-  let mailCfgP = null; const mailCfg = () => mailCfgP || (mailCfgP = (cloudOK() && Cloud.getSetting ? Cloud.getSetting('email') : Promise.resolve(null)).catch(() => null));
+  // the email settings; a failed or empty read is not remembered, so the next try asks again
+  let mailCfgP = null; const mailCfg = () => mailCfgP || (mailCfgP = (cloudOK() && Cloud.getSetting ? Cloud.getSetting('email') : Promise.resolve(null)).catch(() => null)
+    .then(c => { if (!c || !c.url) mailCfgP = null; return c; }));
   async function mailJob(l, say){
     const so = l && l.signoff; if (!so || !so.email || so.mail === 'sent') return 'skip';
-    const cfg = await mailCfg(); if (!cfg || !cfg.url){ return 'nocfg'; }
-    const files = await clientFiles(l, say); const m = mailText(l, files); say && say('Sending to ' + so.email + '…');
+    const why = t => { so.mailErr = t; so.mailTry = new Date().toISOString(); saveList(l, true); };
+    if (!cloudOK()){ why('not signed in on this phone'); return 'failed'; }
+    const cfg = await mailCfg();
+    if (!cfg || !cfg.url){ const st = (Cloud.settingStatus || {}).email || {};
+      why(st.code === 'permission-denied' ? 'this technician is not on Admin → Technicians (with the app email)' : st.ok === false ? 'no connection to read the email settings' : 'email is not set up in Admin → Email'); return 'nocfg'; }
+    let files; try { files = await clientFiles(l, say); } catch(e){ console.error(e); why('the reports could not be made on this phone (' + String(e && e.message || e).slice(0, 80) + ')'); return 'failed'; }
+    const m = mailText(l, files); say && say('Sending to ' + so.email + '…');
     const r = await BC.sendMail(cfg, Object.assign({ to:so.email, files, ref:'so:' + (so.at || l.id), job:l.job || '', jobId:/^A_/.test(l.sched || '') ? l.sched.slice(2) : '' }, m));
     if (r.ok){ so.mail = 'sent'; so.mailAt = new Date().toISOString(); delete so.mailErr; saveList(l, true); return 'sent'; }
     so.mailErr = r.error || 'failed'; so.mailTry = new Date().toISOString(); saveList(l, true); return /offline|no connection|timeout/.test(r.error || '') ? 'offline' : 'failed';
