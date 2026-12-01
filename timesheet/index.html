@@ -1346,8 +1346,8 @@
       <div class="card" style="display:flex;flex-direction:column;gap:8px">
         <div class="hint">Odometer ${fmtKm(s.firstOdo)} → ${fmtKm(last)} km${s.clockIn?` · ${esc(s.clockIn)}–${esc(s.clockOut||'')}`:''}</div>
         ${(s.jobs||[]).map((j,i)=>`<div style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:8px"><span class="num-badge" style="width:26px;height:26px;font-size:12px">${i+1}</span><span style="flex:1;font-size:14px">${esc([j.card,j.customer||j.desc].filter(Boolean).join(' · '))}<br><span class="hint">${j.done?'<b style="color:var(--A)">✓ Completed</b> · ':'Not finished · '}${j.contact?'Contact: '+esc(j.contact)+' · ':''}odo ${fmtKm(j.odo)} km${jobSplit(s, i)?' · '+esc(jobSplit(s, i)):''}${j.notes?' · '+esc(j.notes):''}</span></span><b>${fmtHM(jobTotal(s, i))}</b></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;padding-left:36px"><button type="button" class="pastbtn" data-past="${i}" data-type="EQUIPMENT">📋 Client's inventory</button><button type="button" class="pastbtn" data-past="${i}" data-type="INSPECTION">🔍 Forklift reports</button></div>`).join('') || '<div class="hint">No jobs</div>'}
-        ${(s.jobs||[]).length ? '<div class="hint">Open a job\'s inventory or forklift reports to make changes. Certificates are made again from the changes.</div>' : ''}
+          ${(() => { const iv = invLeft(k, i); return j.card || j.sched || iv.total ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding-left:36px"><button type="button" class="pastbtn" data-past="${i}" data-type="EQUIPMENT">📋 Client's inventory${iv.total ? ' (' + iv.total + ')' : ''}</button><button type="button" class="pastbtn" data-past="${i}" data-type="INSPECTION">🔍 Reports</button></div>` : ''; })()}`).join('') || '<div class="hint">No jobs</div>'}
+        ${(s.jobs||[]).length ? '<div class="hint">Open a job\'s inventory or reports to make changes. Certificates are made again from the changes.</div>' : ''}
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:6px">
         <div class="k">Vehicle condition</div>
@@ -1365,7 +1365,7 @@
         <pre class="summary" id="waPreview" aria-label="Message preview" style="margin:0"></pre>
         <a class="btn" style="background:#128C4A;color:#fff;text-decoration:none" id="waSend" data-wa="${k}" href="#" target="_blank" rel="noopener">${ICON.wa} Send on WhatsApp</a>
         <span class="hint" id="waHint">Opens WhatsApp with this message ready – pick the chat or group to send it to.</span>
-        <span class="hint">App version 20 Nov (J)</span>
+        <span class="hint">App version 1 Dec (E)</span>
       </section>` : ''}
       <button class="btn primary" data-pdf="${k}">${ICON.pdf} Download PDF time sheet</button>
       <button class="btn secondary" data-reopen="${k}">✎ Edit this day – time sheet and job hours</button>
