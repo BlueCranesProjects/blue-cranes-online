@@ -67,7 +67,8 @@
 (function(){
   'use strict';
   // after signing in: the page they came from (e.g. ?next=admin from the office computer), otherwise the time sheet
-  const NEXT = (function(){ const m = /[?&]next=([a-z]+)(?:&|$)/.exec(location.search); return (m ? m[1] : 'timesheet') + '/'; })();
+  const NEXT = (function(){ const m = /[?&]next=([a-z]+)(?:&|$)/.exec(location.search), q = /[?&]q=(printrun|backup)-auto(?:&|$)/.exec(location.search);
+    return (m ? m[1] : 'timesheet') + '/' + (m && q ? '?' + q[1] + '=auto' : ''); })();   // e.g. admin/?backup=auto from the office PC's daily backup
   // ---------- the tools on the home screen: add new ones here ----------
   const TOOLS = [
     { href:'timesheet/', name:'Daily Time Sheet', text:'Vehicle check, jobs, km and hours. PDF and WhatsApp.',
