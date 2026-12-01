@@ -196,3 +196,15 @@ test('office: a deleted paper job can never be written again (a save waiting off
   await assertSucceeds(setDoc(doc(as('admin'), 'office/backup'), { kind: 'backup', at: 1 }));
   await assertSucceeds(setDoc(doc(as('admin'), 'office/paper-ut'), { kind: 'paperut', map: {} }));
 });
+test('client inventories register: admins and listed technicians can read it', async () => {
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'register/c-SPIER-1'), { kind: 'register', key: 'SPIER', items: [] }); });
+  for (const k of ['owner', 'admin', 'tech']) await assertSucceeds(read(k, 'register/c-SPIER-1'));
+  for (const k of ['unlisted', 'stranger', 'unconf', 'anon']) await assertFails(read(k, 'register/c-SPIER-1'));
+});
+test('client inventories register: only admins change it – technicians read only', async () => {
+  await assertSucceeds(setDoc(doc(as('admin'), 'register/c-NEW-1'), { kind: 'register', key: 'NEW', items: [] }));
+  await assertSucceeds(deleteDoc(doc(as('owner'), 'register/c-NEW-1')));
+  for (const k of ['tech', 'unlisted', 'stranger', 'unconf']) await assertFails(setDoc(doc(as(k), 'register/c-X-1'), { kind: 'register', key: 'X', items: [] }));
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'register/c-SPIER-1'), { kind: 'register', key: 'SPIER', items: [] }); });
+  await assertFails(deleteDoc(doc(as('tech'), 'register/c-SPIER-1')));
+});

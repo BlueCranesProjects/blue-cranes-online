@@ -248,7 +248,7 @@
   const docId = id => 'eq-' + String(id).replace(/\//g, '_');
   let saveT;
   // coming back to the app / "Sync now": fetch the inventories again (combined item by item) – not while typing
-  window.addEventListener('bc-sync', async () => { if (cloudOK() && S.lists && !(window.BC && BC.busyTyping())){ try { await syncCloud(); } catch(e){} setTimeout(retryMail, 20000); } if (window.BC) BC.syncDone(); }); if (window.BC) BC._syncHandled = true;
+  window.addEventListener('bc-sync', async () => { S.regTried = false; if (cloudOK() && S.lists && !(window.BC && BC.busyTyping())){ try { await syncCloud(); } catch(e){} setTimeout(retryMail, 20000); } if (window.BC) BC.syncDone(); }); if (window.BC) BC._syncHandled = true;
   function saveList(l, now){
     stampList(l); l.savedAt = Date.now(); S.lists[l.id] = l; lsSave();
     clearTimeout(saveT); const push = () => { pending = null; if (cloudOK()) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); };
@@ -326,7 +326,7 @@
         let k = norm(ser), rep = 0; if (!k){ const d = norm(desc); nth[d] = (nth[d] || 0) + 1; k = 'D:' + d + '#' + nth[d]; }
         else { rep = nth['S:' + k] = (nth['S:' + k] || 0) + 1; if (rep > 1) k = k + '#' + rep; }   // the same item no twice in a census: keep both
         if (pre.has(k)) return; pre.add(k); if (norm(ser) && rep === 1 && have.has(norm(ser))) return;
-        l.rows.push({ id:rowId(), serial:ser, desc, make:it.make ? addMake(it.make) : '', swl:String(it.swl == null ? '' : it.swl).trim(), status:'', loc:it.loc ? addLoc(l, it.loc) : '', office:true, note:String(it.note || '').trim() }); n++; });
+        l.rows.push({ id:rowId(), serial:ser, desc, make:it.make ? addMake(it.make) : '', swl:String(it.swl == null ? '' : it.swl).trim(), status:'', loc:it.loc ? addLoc(l, it.loc) : '', office:true, note:String(it.note || '').trim(), ...(it.len ? { len:String(it.len) } : {}), ...(it.hol ? { hol:String(it.hol) } : {}), ...(it.size ? { size:String(it.size) } : {}) }); n++; });
       if (pre.size === (l.pre || []).length) return;
       l.pre = [...pre];
       if (n){ l.rows = l.rows.filter(r => r.office || r.serial || r.desc || r.make || r.swl || r.status); if (!l.location && job.invSite) l.location = job.invSite; }
@@ -670,8 +670,24 @@
       (l.rows || []).forEach(r => { if (!r.serial && !r.desc) return; const k = norm(r.serial) || ('#' + l.id + r.desc);
         c.items[k] = Object.assign({}, r, { location: r.loc || l.location || '', loc: r.loc || '', job: l.job || '', date: l.date }); });
     });
+    // the office's shared register (rule: README "Client inventories register"): other technicians' jobs, paper jobs and the
+    // office's lists – read-only here. An item I listed on the same day or later keeps my own copy.
+    (PAPER ? [] : S.reg || []).forEach(rc => {
+      let ck = Object.keys(by).find(k => BC.custKey(by[k].name) === rc.key);
+      if (!ck){ ck = norm(rc.name) || '(NO CUSTOMER)'; by[ck] = by[ck] || { name: rc.name, items:{}, lists:0, last:'' }; }
+      const c = by[ck]; c.shared = true; if (String(rc.last || '') > c.last) c.last = String(rc.last || '');
+      (rc.items || []).forEach(it => { if (!it.serial && !it.desc) return;
+        const k = norm(it.serial) || ('R#' + it.k), mine = c.items[k];
+        if (mine && !mine.shared && String(mine.date || '') >= String(it.date || '')) return;
+        if (!it.serial && Object.values(c.items).some(m => !m.serial && !m.shared && norm(m.desc) === norm(it.desc) && norm(m.loc) === norm(it.loc) && norm(m.make) === norm(it.make))) return;
+        c.items[k] = { serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', len:it.len || '', hol:it.hol || '', size:it.size || '', status:it.status || '', reason:it.reason || '',
+          report:it.report ? { no:it.report } : undefined, location:it.loc || it.site || '', loc:it.loc || '', job:it.job || '', date:it.date || '', tech:it.tech || '', shared:true }; });
+    });
     return by;
   }
+  // the shared register is read when the client inventories are opened (and again after the app comes back to the front)
+  async function loadReg(){ if (PAPER || !cloudOK() || !Cloud.listRegister) return; S.regTried = true;
+    try { const r = await Cloud.listRegister(); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer') render(); } catch(e){} }
   function refreshSuggestions(){
     const d = new Set(['Chain block','Lever hoist','Electric chain hoist','Wire rope hoist','Beam trolley','Beam clamp','Shackle','Web sling','Round sling','Chain sling','Wire rope sling','Spreader beam','Lifting clamp','Eye bolt','Gantry crane','Overhead crane','Jib crane','Pallet jack','Engine crane',
       /* fall protection & working-at-height equipment (FP-01 … FP-08) */ 'Full-body fall-arrest harness','Work-positioning harness','Rescue harness','Confined-space harness','Rope-access harness','Sit harness','Work-positioning belt','Suspension trauma relief straps','Single-leg fall-arrest lanyard','Double-leg / twin lanyard','Shock-absorbing lanyard','Restraint lanyard','Adjustable work-positioning lanyard','Rope-adjustment lanyard','Webbing retractable block','Steel-wire retractable block','Leading-edge SRL','Twin-leg SRL','Rescue / retrieval SRL','Confined-space retrieval winch','Temporary webbing anchor sling','Permanent roof anchor','Anchor plate','Anchor eye / bolt','Temporary horizontal lifeline','Permanent horizontal cable lifeline','Horizontal rope lifeline','Vertical rope lifeline','Vertical cable lifeline','Rigid rail fall-arrest system','Guided-type fall arrester','Rope grab','Travelling cable anchor','Travelling beam anchor','Static rope','Semi-static rope','Dynamic rope','Rope protector','Descender','Ascender','Back-up device','Rope clamp','Pulley system','Rope adjustment device','Rope-access positioning device','Rope bag','Rescue tripod','Rescue davit arm','Retrieval winch','Rescue descender','Evacuation device','Rescue kit','Rescue rope','Rescue stretcher','Confined-space retrieval system','Casualty lifting and lowering equipment']);
@@ -857,7 +873,7 @@
       <input type="search" id="q" placeholder="Search customer or serial nr…" value="${esc(S.q)}">
       <div class="custs">${keys.length ? keys.map(k => { const c = inv[k]; const n = Object.keys(c.items).length;
         return `<button class="cust" data-cust="${esc(k)}"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px">${esc(c.name)}</div>
-          <div class="hint">${n} ${n === 1 ? 'item' : 'items'} · last listed ${esc(niceDate(c.last))}</div></div><span class="pill">${n}</span></button>`; }).join('')
+          <div class="hint">${n} ${n === 1 ? 'item' : 'items'} · ${c.last ? 'last listed ' + esc(niceDate(c.last)) : 'not done yet'}</div></div><span class="pill">${n}</span></button>`; }).join('')
         : `<div class="empty">${q ? 'Nothing matches “' + esc(S.q) + '”.' : 'No inventories yet.<br>Client\'s inventories made on jobs build up each customer\'s register here.'}</div>`}</div>
     </main>`;
   }
@@ -868,10 +884,11 @@
     return head('Inventory', c.name, `<button class="ib" id="toInv" aria-label="Back to inventory">${ICON.back}</button>`) + `<main>
       <section class="card" style="gap:6px;padding:10px 12px">
         <table class="inv"><thead><tr><th>Serial nr</th><th>Description</th><th>Make</th><th>SWL</th></tr></thead><tbody>
-          ${items.map(r => `<tr><td style="font-weight:700">${esc(r.serial) || '–'}</td><td>${esc(r.desc)}${r.location ? `<div class="hint">${esc(r.location)}</div>` : ''}${repText(r) ? `<div class="hint">Report ${esc(repText(r))}</div>` : ''}</td><td>${esc(r.make)}</td><td style="white-space:nowrap">${esc(swlText(r.swl))}${r.status ? `<div><span class="pill ${r.status === 'SAFE' ? 'ok' : 'bad'}">${r.status === 'SAFE' ? 'Safe' : 'Unsafe'}</span></div>` : ''}</td></tr>
+          ${items.map(r => `<tr><td style="font-weight:700">${esc(r.serial) || '–'}</td><td>${esc(r.desc)}${r.location ? `<div class="hint">${esc(r.location)}</div>` : ''}${repText(r) ? `<div class="hint">Report ${esc(repText(r))}</div>` : ''}${r.shared && r.job ? `<div class="hint">Job ${esc(r.job)}${r.tech ? ' · ' + esc(r.tech) : ''}</div>` : ''}</td><td>${esc(r.make)}</td><td style="white-space:nowrap">${esc(swlText(r.swl))}${r.status ? `<div><span class="pill ${r.status === 'SAFE' ? 'ok' : 'bad'}">${r.status === 'SAFE' ? 'Safe' : 'Unsafe'}</span></div>` : ''}</td></tr>
             ${r.status === 'UNSAFE' && r.reason ? `<tr><td colspan="4" style="color:var(--bad);font-size:12.5px;padding-top:0">Unsafe: ${esc(r.reason)}</td></tr>` : ''}`).join('')}
         </tbody></table>
       </section>
+      ${c.shared ? `<div class="hint" style="padding:2px">Includes the office's shared list (all technicians' jobs, paper jobs and the office's lists)${S.regAt ? ', updated ' + esc(niceDate(new Date(S.regAt).toISOString().slice(0, 10))) : ''}. Read-only here.</div>` : ''}
       <h2 style="padding:2px">Inventory per job</h2>
       ${lists.map(l => `<div class="cust" style="cursor:default"><div style="flex:1;min-width:0"><div style="font-weight:700">Job ${esc(l.job || '–')}</div>
           <div class="hint">${esc(niceDate(l.date))}${l.location ? ' · ' + esc(l.location) : ''} · ${(l.rows||[]).length} items${l.tech ? ' · ' + esc(l.tech) : ''}</div></div>
@@ -1156,6 +1173,7 @@
     if (!NAVON && S.view){ NAVON = true; NAV.start(); }
     const same = lastView === S.view, y = window.scrollY;
     if (!same) savePos();
+    if ((S.view === 'inventory' || S.view === 'customer') && !S.regTried && cloudOK()) loadReg();
     app.innerHTML = S.view === 'signoff' && S.cur ? vSignoff(S.cur) : S.view === 'inventory' ? vInventory() : S.view === 'customer' ? vCustomer() : S.view === 'gate' ? vGate() : vList();
     let to = 0;
     if (same) to = y; else { try { to = Number(sessionStorage.getItem(posKey(S.view))) || 0; } catch(e){} }
