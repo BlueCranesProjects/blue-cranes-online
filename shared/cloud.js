@@ -34,9 +34,11 @@ window.Cloud = api;
       import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')
     ]);
     const app = initializeApp(cfg);
-    const auth = A.getAuth(app);
-    // hidden helper pages (used by Admin to make PDFs) must not touch the sign-in storage: that can sign the main page out for a moment
-    if (!/[?&]embed=1/.test(location.search)) await A.setPersistence(auth, A.browserLocalPersistence).catch(() => {});
+    // Every page (also Admin's hidden helper pages that make the PDFs) keeps the sign-in in the same place: localStorage first.
+    // getAuth() would prefer IndexedDB and MOVE the sign-in out of localStorage – the open Admin page then saw itself signed out
+    // in the middle of an export or print run and jumped to the start page ("the page restarted while the export was busy").
+    // A sign-in still found only in IndexedDB (from before this fix) is moved back to localStorage.
+    let auth; try { auth = A.initializeAuth(app, { persistence:[A.browserLocalPersistence, A.indexedDBLocalPersistence] }); } catch(e){ auth = A.getAuth(app); }
     let fs;
     try { fs = F.initializeFirestore(app, { ignoreUndefinedProperties: true, localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
     catch (e) { fs = F.getFirestore(app); }
