@@ -428,6 +428,20 @@
     if (wd === 6){ z.ot = tot; return z; }
     const norm = Math.max(0, Math.min(b, NORMAL_TO) - Math.max(a, NORMAL_FROM)) / 60, early = Math.max(0, Math.min(b, NORMAL_FROM) - a) / 60;
     z.normal = norm + (EARLY_IS_OT ? 0 : early); z.ot = tot - z.normal; return z; }
+  // Blue Cranes pay dates (from finance's PAY DATES lists): per month the pay day, the closing date (last day of the hours) and the day the hours are needed
+  const PAY_DATES = {
+    '2025-01':[24,20,21], '2025-02':[25,20,21], '2025-03':[25,20,21], '2025-04':[25,22,23], '2025-05':[23,21,22], '2025-06':[25,19,20],
+    '2025-07':[25,22,23], '2025-08':[23,21,22], '2025-09':[25,21,22], '2025-10':[24,21,22], '2025-11':[25,20,21], '2025-12':[20,18,19],
+    '2026-01':[24,21,22], '2026-02':[25,22,23], '2026-03':[25,21,23], '2026-04':[25,22,23], '2026-05':[22,20,21], '2026-06':[25,22,23],
+    '2026-07':[25,21,22], '2026-08':[25,20,21], '2026-09':[25,22,23], '2026-10':[24,21,22], '2026-11':[25,22,23], '2026-12':[22,17,18] };
+  const ymAdd = (ym, n) => { const d = new Date(ym + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
+  // the pay period of pay month ym: from the day after last month's closing date up to this month's closing date
+  function payPeriod(ym){ const pd = PAY_DATES[ym], prev = PAY_DATES[ymAdd(ym, -1)]; if (!pd) return null;
+    const dk = (m, d) => m + '-' + p2(d); const pm = ymAdd(ym, -1);
+    const from = prev ? (() => { const d = new Date(dk(pm, prev[1]) + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); })() : dk(pm, 21);
+    return { ym, from, to:dk(ym, pd[1]), need:dk(ym, pd[2]), pay:dk(ym, pd[0]) }; }
+  // the pay month a day belongs to (the first month whose closing date is on or after the day)
+  function payMonthOf(k){ let ym = k.slice(0, 7); const pp = payPeriod(ym); if (pp && k > pp.to) ym = ymAdd(ym, 1); return ym; }
   const payLine = z => [z.normal ? fmtHM(z.normal) + ' normal' : '', z.ot ? fmtHM(z.ot) + ' OT 1.5×' : '', z.dbl ? fmtHM(z.dbl) + ' double 2×' : ''].filter(Boolean).join(' · ');
   function condFlags(sh){ const c = sh.condition || {}; const w = [], x = [];
     ['Tyres','Windows','Water','Oil','Body'].forEach(k => { if (c[k]==='W') w.push(k); if (c[k]==='X') x.push(k); }); return { w, x }; }
@@ -1272,12 +1286,27 @@
     const pay = keys.reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, { normal:0, ot:0, dbl:0 });
     const mDate = new Date(ym + '-15T12:00:00'), shift = n => { const d = new Date(mDate); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
     const nowYm = now.getFullYear()+'-'+p2(now.getMonth()+1);
+    const tk = todayKey(), pym = state.payYm || payMonthOf(tk), pp = payPeriod(pym);
+    const ppay = pp ? all.filter(k => k >= pp.from && k <= pp.to).reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; t.n++; return t; }, { normal:0, ot:0, dbl:0, n:0 }) : null;
+    const dShort = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' });
+    const daysTo = k => Math.round((new Date(k + 'T12:00:00') - new Date(tk + 'T12:00:00')) / 864e5);
+    const needTxt = pp ? (() => { const n = daysTo(pp.need); return n > 1 ? 'in ' + n + ' days' : n === 1 ? 'tomorrow' : n === 0 ? 'today' : 'done'; })() : '';
     const mKm = month.reduce((a,s)=>a+((s.lastOdo? Number(s.lastOdo):lastOdo(s)) - Number(s.firstOdo) || 0),0);
     const mH = month.reduce((a,s)=>a+jobHours(s),0);
     return headerMain(mDate.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}), 'HISTORY', '') + `<main class="two">
       <div class="span"><div class="monthbar"><button type="button" data-hm="${shift(-1)}" aria-label="Previous month">‹ ${esc(new Date(shift(-1) + '-15').toLocaleDateString('en-ZA', { month:'short' }))}</button>
         <b>${esc(mDate.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}))}</b>
         <button type="button" data-hm="${shift(1)}" ${ym >= nowYm ? 'disabled' : ''} aria-label="Next month">${esc(new Date(shift(1) + '-15').toLocaleDateString('en-ZA', { month:'short' }))} ›</button></div>
+      ${pp ? `<section class="card paybox" style="border-left:5px solid var(--yellow)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2>PAY PERIOD ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }).toUpperCase())}</h2>
+          <span style="display:flex;gap:6px"><button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" ${payPeriod(ymAdd(pym, -1)) ? '' : 'disabled'} aria-label="Previous pay period">‹</button><button type="button" class="pastbtn" data-pym="${ymAdd(pym, 1)}" ${payPeriod(ymAdd(pym, 1)) ? '' : 'disabled'} aria-label="Next pay period">›</button></span></div>
+        <div style="font-size:14px">${esc(dShort(pp.from))} – <b>${esc(dShort(pp.to))}</b> (closing date) · ${ppay.n} ${ppay.n === 1 ? 'sheet' : 'sheets'}</div>
+        <div class="grid3" style="gap:8px">
+          <div><div class="k">Normal</div><div class="big" style="font-size:22px">${fmtHMs(ppay.normal)}</div></div>
+          <div><div class="k">Overtime 1.5×</div><div class="big" style="font-size:22px">${fmtHMs(ppay.ot)}</div></div>
+          <div><div class="k">Double 2×</div><div class="big" style="font-size:22px">${fmtHMs(ppay.dbl)}</div></div></div>
+        <div style="font-size:14px;font-weight:700;color:var(--navyDeep)">Hours needed on ${esc(dShort(pp.need))}${needTxt !== 'done' ? ' – ' + esc(needTxt) : ''} · Pay day ${esc(dShort(pp.pay))}</div>
+      </section>` : `<section class="card paybox"><h2>PAY PERIOD</h2><span class="hint">The pay dates for ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }))} are not in the app yet – send the new PAY DATES list.</span>${PAY_DATES[ymAdd(pym, -1)] ? `<button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" style="align-self:flex-start">‹ Previous pay period</button>` : ''}</section>`}
       <section class="card paybox"><h2>HOURS THIS MONTH</h2>
         <div class="grid3" style="gap:8px">
           <div><div class="k">Normal</div><div class="big" style="font-size:22px">${fmtHMs(pay.normal)}</div></div>
@@ -1739,6 +1768,7 @@
       confirmBox(left.open + ' of ' + left.total + ' inventory items are not marked Safe or Unsafe yet. Finish the job anyway?', 'Finish anyway', fin); });
     app.querySelectorAll('[data-finishk]').forEach(b => b.onclick = () => { const k = b.dataset.finishk; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.finishi), _finishing:true, schedId:null }); });
     app.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => go('detail', { detailKey:b.dataset.detail }));
+    app.querySelectorAll('[data-pym]').forEach(b => b.onclick = () => { state.payYm = b.dataset.pym; render(); });
     app.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { state.histMonth = b.dataset.hm; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-pjk]').forEach(b => b.onclick = () => go('pastjob', { pjKey:b.dataset.pjk, pjIdx:Number(b.dataset.pji) }));
     app.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => openReport(state.pjKey, Number(b.dataset.pj), b.dataset.type, true));
