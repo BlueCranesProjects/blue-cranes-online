@@ -57,6 +57,13 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // client inventories register: one master list per client, built and shared by Admin; admins and technicians on
+    // the Technicians list can read it (read-only for technicians)
+    match /register/{id} {
+      allow read: if isAdmin() || isTech();
+      allow write: if isAdmin();
+    }
+
     match /jobs/{jobId} {
       allow read, write: if isAdmin();
       allow read: if verified() && resource.data.tech == myEmail();

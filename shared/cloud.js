@@ -184,6 +184,37 @@ window.Cloud = api;
       try { s = await F.getDocs(q); } catch (e) { s = await F.getDocsFromCache(q); }
       return s.docs.map(d => ({ id: d.id, data: d.data() }));
     };
+    // ---- client inventories register (register/{id}): Admin writes it, admins and listed technicians read it ----
+    // A client with many items is split over several documents (part 0, 1 …) so no document gets too big.
+    // Cloud.registerStatus = { ok, code, from:'server'|'cache', at }
+    api.registerStatus = {};
+    api.listRegister = async () => {
+      const col = F.collection(fs, 'register'); let s, from = 'server';
+      try { s = await within(F.getDocsFromServer(col), 8000); api.registerStatus = { ok:true, from, at:Date.now() }; }
+      catch (e) { from = 'cache'; api.registerStatus = { ok:false, code:(e && e.code) || 'error', from, at:Date.now() };
+        try { s = await F.getDocsFromCache(col); } catch (_) { return []; } }
+      const by = {};
+      s.docs.forEach(d => { const x = d.data(); if (!x || x.kind !== 'register' || !x.key) return; const c = by[x.key] = by[x.key] || { key:x.key, name:x.name, last:x.last || '', sites:x.sites || [], jobs:x.jobs || 0, builtAt:x.builtAt || 0, items:[], parts:{} };
+        c.parts[x.part || 0] = x.items || []; if ((x.builtAt || 0) > c.builtAt) c.builtAt = x.builtAt; });
+      return Object.values(by).map(c => { c.items = Object.keys(c.parts).sort((a, b) => a - b).reduce((a, k) => a.concat(c.parts[k]), []); delete c.parts; return c; });
+    };
+    // replaces the shared copy with a new build: writes every client (in parts), removes documents no longer in it
+    api.putRegister = async (clients, by) => {
+      const col = F.collection(fs, 'register'), at = Date.now(), keep = new Set(), writes = [];
+      clients.forEach(c => { const id = window.BC.regDocId(c.key); const PART = 700;
+        for (let p = 0, i = 0; i === 0 || i < c.items.length; p++, i += PART){ const did = p ? id + '~' + p : id; keep.add(did);
+          writes.push(['set', did, JSON.parse(JSON.stringify({ kind:'register', key:c.key, name:c.name, last:c.last, sites:c.sites, jobs:c.jobs, part:p, items:c.items.slice(i, i + PART), builtAt:at, builtBy:by || '' }))]); } });
+      let old = []; try { old = (await within(F.getDocsFromServer(col), 8000)).docs.map(d => d.id); } catch (e) {}
+      old.filter(id => !keep.has(id)).forEach(id => writes.push(['del', id]));
+      // batches of at most 200 writes and about 3 MB (Firestore's limits are 500 writes and 10 MB)
+      const groups = []; let g = [], size = 0;
+      writes.forEach(w => { const n = w[2] ? JSON.stringify(w[2]).length : 100; if (g.length && (g.length >= 200 || size + n > 3e6)){ groups.push(g); g = []; size = 0; } g.push(w); size += n; });
+      if (g.length) groups.push(g);
+      for (const grp of groups){ const b = F.writeBatch(fs);
+        grp.forEach(([op, id, data]) => op === 'del' ? b.delete(F.doc(col, id)) : b.set(F.doc(col, id), data));
+        await within(track(b.commit()), 30000); }
+      return { docs:keep.size, at };
+    };
     // ---- shared: jobs loaded by the office, admin role, user directory ----
     // the sign-in pass the email script checks with Google (instead of a secret key on every phone)
     api.idToken = async () => { try { return auth.currentUser ? await auth.currentUser.getIdToken() : null; } catch (e) { return null; } };

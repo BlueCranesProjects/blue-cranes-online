@@ -298,6 +298,51 @@
     return out;
   };
 
+  // ---------- client inventories register (rule: README "Client inventories register") ----------
+  // One master list per client, built from every inventory the technicians saved, the paper jobs and the items the
+  // office loaded on jobs. Newest result per item wins; a newer job that has the item but no result yet keeps the last result.
+  // Admin builds it and shares a copy (Firestore register/…) that technicians can read; nothing in the jobs is changed.
+  const RFP = [/harness|positioning\s*belt|work[\s-]*belt|suspension\s*trauma|trauma\s*(relief\s*)?straps?/i, /lanyard/i,
+    /self[\s-]*retract|\bsrls?\b|retractable|inertia|retrieval\s*srl|confined[\s-]*space\s*retrieval\s*winch|fall[\s-]*arrest(?!er|\s*system)/i,
+    /life\s*-?\s*line|rigid\s*rail|guided[\s-]*type|fall[\s-]*arrester|rope\s*grab|travel+ing\s*(cable|beam)?\s*anchor/i,
+    /rescue|evacuation|retrieval|stretcher|casualty|confined[\s-]*space/i,
+    /static\s*rope|dynamic\s*rope|kernmantle|rope\s*protector|descender|ascender|back[\s-]*up\s*device|rope\s*clamp|pulley\s*system|rope[\s-]*adjust|rope[\s-]*access|rope\s*bag/i, /anchor/i];
+  const RNOREPAIR = /shackle|\bbow\b|eye\s*-?\s*bolt|eye\s*-?\s*nut|round\s*sling|endless|web\s*-?\s*sling|webbing|flat\s*sling|wire\s*rope\s*sling|^(?!.*chain).*\bslings?\b|harness|lanyard|fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i;
+  const rUp = s => String(s == null ? '' : s).trim().toUpperCase().replace(/\s+/g, ' ');
+  BC.custKey = s => rUp(s).replace(/[.,'’]/g, '').replace(/\s*\((PTY|EDMS)\)\s*/g, ' ').replace(/\b(PTY|LTD|EDMS|BPK|CC)\b/g, '').replace(/\s+/g, ' ').trim();
+  BC.regItemKey = r => { const s = rUp(r.serial); return s ? 'S:' + s : 'D:' + [rUp(r.desc), rUp(r.loc), rUp(r.make), rUp(r.swl)].join('|'); };
+  // same rule as the certificates: unsafe lifting tackle and fall protection can't be repaired → condemned
+  BC.isCondemnedRow = r => !!r && r.status === 'UNSAFE' && (RFP.some(x => x.test(String(r.desc || ''))) || RNOREPAIR.test(String(r.desc || '')));
+  BC.regDocId = key => { let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) | 0; return 'c-' + (key.replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'x') + '-' + (h >>> 0).toString(36); };
+  // sources: [{ list, tech, src:'tech'|'paper'|'office' }] – list = { customer, location, date, savedAt, job, rows }
+  BC.buildRegister = sources => {
+    const by = new Map(); const FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'size'];
+    const order = s => (s.src === 'office' ? '0' : '1') + String(s.list.date || '') + String(s.list.savedAt || 0).padStart(15, '0');
+    sources.filter(s => s && s.list && (s.list.rows || []).length).sort((a, b) => order(a).localeCompare(order(b))).forEach(s => {
+      const l = s.list, name = String(l.customer || '').trim(), ck = BC.custKey(name); if (!ck) return;
+      const c = by.get(ck) || { key:ck, name, last:'', sites:new Set(), jobs:new Set(), items:new Map() }; by.set(ck, c);
+      // the name as last written, but a properly written one ("Spier Wines") beats one typed in capitals ("SPIER WINES")
+      const mixed = x => /[a-z]/.test(x) && /[A-Z]/.test(x);
+      if (name && (!c.name || ((s.src !== 'office' || !c.name) && (mixed(name) || !mixed(c.name))))) c.name = name;
+      const site = String(l.location || l.site || '').trim(); if (site) c.sites.add(site);
+      if (s.src !== 'office'){ if (String(l.date || '') > c.last) c.last = String(l.date || ''); if (l.job) c.jobs.add(String(l.job)); }
+      (l.rows || []).forEach(r => { if (!r || (!String(r.serial || '').trim() && !String(r.desc || '').trim())) return;
+        const k = BC.regItemKey(r), prev = c.items.get(k);
+        if (prev && s.src === 'office') return;   // the office's imported lists only add items nobody has listed yet
+        const it = Object.assign({ k }, prev || {});
+        FIELDS.forEach(f => { const v = r[f] == null ? '' : String(r[f]).trim(); if (v) it[f] = v; else if (it[f] == null) it[f] = ''; });
+        if (site) it.site = site; else if (it.site == null) it.site = '';
+        if (s.src !== 'office'){ it.job = String(l.job || ''); it.date = String(l.date || ''); it.tech = String(s.tech || l.tech || ''); it.src = s.src; }
+        else if (!prev){ it.job = ''; it.date = ''; it.tech = ''; it.src = 'office'; }
+        if (s.src !== 'office' && r.status){ it.status = r.status; it.reason = r.status === 'UNSAFE' ? String(r.reason || '') : '';
+          it.report = String((r.report && r.report.no) || ''); it.condemned = BC.isCondemnedRow(r); it.resDate = String(l.date || ''); }
+        else if (it.status == null){ it.status = ''; it.reason = ''; it.report = ''; it.condemned = false; it.resDate = ''; }
+        c.items.set(k, it); });
+    });
+    return [...by.values()].filter(c => c.items.size).map(c => ({ key:c.key, name:c.name, last:c.last, sites:[...c.sites].sort(), jobs:c.jobs.size, items:[...c.items.values()] }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  };
+
   // ---------- time sheet days: two devices can't undo each other ----------
   // A day keeps when each of its fields last changed (ft) and each job carries t; jobs are matched by jid.
   // Combining two copies of the same day takes the newest value per field and per job; deleted jobs (del) stay deleted.
