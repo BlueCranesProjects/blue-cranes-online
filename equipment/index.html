@@ -655,7 +655,7 @@
       const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null');
       if (a.sched){   // opened from a scheduled job of today (before or without starting it)
         const x = ts && ts.schedule && ts.schedule[a.sched]; if (ts && (!x || x.date !== a.date)) return null;
-        const done = ts && Object.values(ts.sheets || {}).some(sh => (sh.jobs || []).some(j => j.sched === a.sched && j.done)); return done ? null : a; }
+        const done = ts && Object.values(ts.sheets || {}).some(sh => (sh.jobs || []).some(j => j.sched === a.sched && j.done && !j.cont)); return done ? null : a; }
       const j = ts && ts.sheets && ts.sheets[a.date] && ts.sheets[a.date].jobs && ts.sheets[a.date].jobs[a.idx];
       if (ts && (!j || (j.done && !a.edit) || ((j.card || '') !== (a.card || '') && (j.customer || j.desc || '') !== (a.customer || '')))) return null; return a; } catch(e){ return null; }   // a.edit: a past or finished job opened from History to make changes
   }

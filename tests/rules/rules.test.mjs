@@ -159,6 +159,8 @@ test('unchanged: technician reads and updates only the progress of his own job',
   await assertSucceeds(read('tech', 'jobs/J1'));
   await assertSucceeds(updateDoc(doc(as('tech'), 'jobs/J1'), { status: 'busy', updatedAt: 'x' }));
   await assertFails(updateDoc(doc(as('tech'), 'jobs/J1'), { card: 'C999' }));
+  await assertSucceeds(updateDoc(doc(as('tech'), 'jobs/J1'), { cont: true, parts: ['2026-12-01'] }));   // multi-day job: paused, days worked
+  await assertFails(updateDoc(doc(as('tech'), 'jobs/J1'), { days: 9 }));                                 // only the office plans the days
   await assertFails(read('unconf', 'jobs/J1'));
 });
 test('unchanged: admins and the owner', async () => {
