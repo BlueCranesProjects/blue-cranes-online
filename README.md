@@ -12,7 +12,7 @@ Live: https://bluecranesprojects.github.io/blue-cranes-online/
 | `forklift/` | Forklift Inspection / Load Test report and load test certificate |
 | `mancage/` | Man cage (work platform) inspection report to SANS 583:2015 – MC<job>.1 numbers, opens from a man cage on the client's inventory or the job's Man cage tab; W / X items take up to 3 photos (camera or gallery), printed on a PHOTOS page after the report |
 | `equipment/` | Client's inventory per job (location, serial nr, description, manufacturer, SWL, safe/unsafe) and all client inventories |
-| `admin/` | Admin: schedule jobs (with client inventories from Excel), change/remove jobs, download per job the inventory PDF/Excel, certificates and forklift reports, export client inventories |
+| `admin/` | Admin: schedule jobs (with client inventories from Excel or from the Client inventories register), change/remove jobs, Client inventories (one list per client), download per job the inventory PDF/Excel, certificates and forklift reports, export client inventories |
 
 ## Adding a new tool
 
@@ -66,7 +66,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Admin layout (rule)
 
-- Main tabs: **Jobs** (schedule, ＋ New job, ⬆ New job from client's file, ⬆ Add inventory per job), **Paper jobs**, **Print run**, **Export** (backup reminder only here; a red dot on Export when a backup is due), and **⚙ Settings** with Technicians, Email and Admins (owner only).
+- Main tabs: **Jobs** (schedule, ＋ New job, ⬆ New job from client's file, ⬆ Add inventory per job), **Client inventories**, **Paper jobs**, **Print run**, **Export** (backup reminder only here; a red dot on Export when a backup is due), and **⚙ Settings** with Technicians, Email and Admins (owner only).
 - Admin opens on Jobs.
 
 ## Technicians and LMI numbers (rule)
@@ -96,6 +96,13 @@ Everything for a person is under `users/{uid}/items/`:
 - Android may restart the Admin page when a PDF is opened or shared. Admin keeps the files it just made for 30 minutes (IndexedDB `bc-admin-files`) and shows the **Files ready** box again after the restart ("Still here"); Close removes them.
 - After a restart Admin shows the same tab, technician filter, period and open days, with this tab's last copy of the jobs straight away (sessionStorage `bco-admin-cache`, `bco-admin-view`), then the latest.
 - After any download or share the app does not redraw the page when you come back (`BC.justDownloaded`, 2 minutes).
+
+## Client inventories register (rule)
+
+- Admin → **Client inventories**: one master list per client, built (`BC.buildRegister` in shared/app.js) from every technician's saved inventories (`users/*/items`, kind equipment), the paper jobs (`office/eq-paper-…`) and the items the office loaded on jobs (`job.inv`). Client names are matched loosely (`BC.custKey`: capitals, punctuation and Pty / Ltd / CC ignored), so "SPIER WINES" and "Spier Wines (Pty) Ltd" are one client; the properly written name is shown.
+- Items match by item no (`BC.regItemKey`; without a number: description, location, make and SWL). The newest result per item wins; a newer job that lists the item without a result keeps the last result; the office's imported lists only add items nobody has listed yet. Each item shows its last result (Safe / Unsafe + reason / Condemned – `BC.isCondemnedRow`, the same rule as the certificates), report number, and the last job, date and technician. Sites (the inventory's Site) are kept per item; a client with several sites gets site buttons.
+- Per client: search, **⬇ Census Excel** (REPORT column as on the inventory: report nr, else the unsafe reason), **＋ New job with this inventory**, and **Add to a scheduled job** for that client. **New job from the client's file** and **⬆ Add inventory** also have **📋 Or load from Client inventories** (client, site, include condemned). Items go onto the job (`job.inv`, with length / HOL / thread size) **without results**; condemned items are left out unless ticked. The technician's phone picks them up as before (`loadOffice`).
+- Shared copy for the technicians: Admin writes the build to Firestore `register/{id}` (split in parts of 700 items; old documents removed) when Client inventories opens, on ↻ Refresh and in the background at most every 6 hours (not in the auto print / backup runs). Rules: admins and technicians on Admin → Technicians read it, only admins write it. The technician's **All client inventories** merges it with their own jobs (read-only; their own same-day or newer item wins) and notes "Includes the office's shared list". Nothing in the jobs or the technicians' inventories is changed. Test: tests/browser/client-register.test.js.
 
 ## Import the inventory afterwards (rule)
 
