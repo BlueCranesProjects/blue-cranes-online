@@ -203,11 +203,14 @@
     lsWrite();
     const ax = state.schedule[id];
     if (ax && ax.assigned){   // loaded by the office: only send the progress back
-      const status = ax.done ? 'done' : ax.addedTo ? 'busy' : 'planned';
-      if (ax._sent !== status && window.Cloud && window.Cloud.updateJob){
-        const now = new Date().toISOString(); const f = { status, sheetDate:ax.addedTo || '', updatedAt:now };
+      const parts = ax.parts || [], status = ax.done ? 'done' : ax.addedTo || ax.cont || parts.length ? 'busy' : 'planned';
+      const sent = status + (parts.length ? '|' + parts.length + (ax.cont ? 'c' : '') : '');
+      if (ax._sent !== sent && window.Cloud && window.Cloud.updateJob){
+        const now = new Date().toISOString(); const f = { status, sheetDate:ax.addedTo || (parts[parts.length - 1] || ''), updatedAt:now };
         if (status === 'busy' && !ax._startedSent) f.startedAt = now; if (status === 'done') f.doneAt = now;
-        window.Cloud.updateJob(ax.jobId, f); ax._sent = status; if (status === 'busy') ax._startedSent = true; lsWrite();
+        window.Cloud.updateJob(ax.jobId, f); ax._sent = sent; if (status === 'busy') ax._startedSent = true; lsWrite();
+        // the days worked go in their own update, so the status still reaches the office with older Firebase rules
+        if (parts.length || ax.cont){ try { Promise.resolve(window.Cloud.updateJob(ax.jobId, { cont:!!ax.cont, parts:parts.slice() })).catch(() => {}); } catch(e){} }
       }
       return;
     }
@@ -223,10 +226,13 @@
     if (!list) return;
     const seen = {};
     list.forEach(j => { const id = 'A_' + j.id; seen[id] = 1; const old = state.schedule[id] || {};
-      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
+      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
       if (old._sent == null) x._sent = j.status || 'planned';
+      // a job continued on another phone / tablet: the days worked and the pause come from the office copy
+      if (Array.isArray(j.parts) && j.parts.length){ x.parts = [...new Set([...(old.parts || []), ...j.parts])].sort(); }
+      if (j.cont && j.status !== 'done' && !(x.addedTo && x.addedTo > (x.parts || []).slice(-1)[0])){ x.cont = true; delete x.addedTo; }
       // already started or finished (on this or another phone / tablet): it is on a time sheet, so no second "Start"
-      if (!x.addedTo && (j.status === 'busy' || j.status === 'done')){ x.addedTo = j.sheetDate || j.date; x._sent = j.status; if (j.status === 'done') x.done = true; }
+      if (!x.addedTo && !x.cont && (j.status === 'busy' || j.status === 'done')){ x.addedTo = j.sheetDate || j.date; x._sent = j.status; if (j.status === 'done') x.done = true; }
       state.schedule[id] = x; });
     Object.keys(state.schedule).forEach(id => { const x = state.schedule[id]; if (x.assigned && !seen[id] && !x.addedTo) delete state.schedule[id]; });
     lsWrite(); render();
@@ -333,7 +339,19 @@
   function keyOf(dt){ return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0'); }
   function addDays(key, n){ const [y,m,d] = key.split('-').map(Number); return keyOf(new Date(y, m-1, d + n)); }
   function weekStart(key){ const [y,m,d] = key.split('-').map(Number); const dt = new Date(y, m-1, d); return addDays(key, -((dt.getDay() + 6) % 7)); }
-  function schedFor(key){ return Object.values(state.schedule).filter(x => x.date === key).sort((a,b) => (a.time || '99:99').localeCompare(b.time || '99:99') || String(a.created||'').localeCompare(String(b.created||''))); }
+  // multi-day jobs (rule: README "Multi-day jobs"): a job the office plans for several days shows on each working day (Mon–Fri)
+  // from its date; a job that was continued (Continue tomorrow) shows on today – and its other planned days – until it is finished.
+  // Days already worked are on their own time sheets (x.parts), so they never show it as "to do" again.
+  function workDays(x){ const n = Math.min(30, Math.max(1, Number(x && x.days) || 1)); const out = [x.date]; let k = x.date;
+    while (out.length < n){ k = addDays(k, 1); const wd = new Date(k + 'T12:00:00').getDay(); if (wd !== 0 && wd !== 6) out.push(k); } return out; }
+  function onDay(x, key){ if (!x || !x.date) return false; if (x.done) return x.date === key || (x.parts || []).includes(key);
+    const parts = x.parts || [], last = parts[parts.length - 1] || '';
+    if (parts.includes(key) || (last && key <= last)) return false;
+    if (x.cont && key === todayKey()) return true;
+    return x.date === key || ((Number(x.days) || 1) > 1 && workDays(x).includes(key)); }
+  const dayNo = x => (x && (x.parts || []).length) ? x.parts.length + 1 : 1;
+  const daysText = x => { const d = Number(x && x.days) || 1, n = dayNo(x); return n > 1 || d > 1 ? 'Day ' + n + (d > 1 ? ' of ' + d : '') : ''; };
+  function schedFor(key){ return Object.values(state.schedule).filter(x => onDay(x, key)).sort((a,b) => (a.time || '99:99').localeCompare(b.time || '99:99') || String(a.created||'').localeCompare(String(b.created||''))); }
   function newId(){ return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
   function niceDate(key, long){
     const [y,m,d] = key.split('-').map(Number); const dt = new Date(y, m-1, d);
@@ -649,7 +667,7 @@
       if (!j && x.card) j = jobs.find(j => !j.sched && cn(j.card) && cn(j.card) === cn(x.card));
       if (!j) return;
       if (!j.sched){ j.sched = x.id; if (!j.contact && x.contact) j.contact = x.contact; saveSheet(key); }
-      x.addedTo = key; if (j.done) x.done = true; saveSched(x.id); });
+      x.addedTo = key; if (j.done && !j.cont) x.done = true; saveSched(x.id); });
   }
   function viewJobs(){
     const key = curKey(); const sh = state.sheets[key]; const jobs = sh.jobs || [];
@@ -659,16 +677,16 @@
     const km = lastOdo(sh) - Number(sh.firstOdo);
     let next;
     if (busyIdx >= 0){ const j = jobs[busyIdx]; next = `<button class="next" data-editjob="${busyIdx}"><div style="flex:1"><div class="t">Next</div><div class="b">Open busy job</div><div class="c">${esc([j.card, j.customer || j.desc].filter(Boolean).join(' · '))}</div></div><span style="font-size:30px">›</span></button>`; }
-    else if (todo.length){ const x = todo[0]; next = `<button class="next" data-schedto="${esc(x.id)}"><div style="flex:1"><div class="t">Next</div><div class="b">Start next job</div><div class="c">${esc(schedLabel(x))}${x.time ? ' · ' + esc(x.time) : ''}</div></div><span style="font-size:30px">›</span></button>`; }
+    else if (todo.length){ const x = todo[0]; next = `<button class="next" data-schedto="${esc(x.id)}"><div style="flex:1"><div class="t">Next</div><div class="b">${dayNo(x) > 1 ? 'Continue job – day ' + dayNo(x) : 'Start next job'}</div><div class="c">${esc(schedLabel(x))}${x.time ? ' · ' + esc(x.time) : ''}${daysText(x) && dayNo(x) === 1 ? ' · ' + esc(daysText(x)) : ''}</div></div><span style="font-size:30px">›</span></button>`; }
     else if (jobs.length){ next = `<button class="next" data-go="end"><div style="flex:1"><div class="t">All jobs done</div><div class="b">End day</div><div class="c">Last odometer and clock times</div></div><span style="font-size:30px">›</span></button>`; }
     else next = `<button class="next" data-addjob><div style="flex:1"><div class="t">No jobs for today</div><div class="b">Start an unplanned job</div></div><span style="font-size:30px">›</span></button>`;
     const svc = kmToService(sh); const tv = travelInfo(sh, key);
     const trav = i => tv.before[i] != null ? `<div class="trav">🚚 Travel to this job: ${fmtHM(tv.before[i] / 60)}</div>` : '';
     const span = j => [hhmm(j.startedAt, key), hhmm(j.doneAt, key)].filter(Boolean).join('–');
     const cards = jobs.map((j, i) => trav(i) + (j.done
-        ? `<div class="jc done"><button class="who" data-jobedit="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', span(j), fmtHM(jobTotal(sh, i)) + (jobSplit(sh, i) ? ' (' + jobSplit(sh, i) + ')' : '')].filter(Boolean).join(' · ')}</span></button><span class="chip done">✓ Done</span></div>`
-        : `<div class="jc busy"><button class="who" data-editjob="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', esc(j.contact || ''), j.startedAt ? 'arrived ' + (hhmm(j.startedAt, key) || new Date(j.startedAt).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' })) : ''].filter(Boolean).join(' · ')}</span></button><button class="go n" data-editjob="${i}">Open</button></div>`))
-      .concat(todo.map(x => `<div class="jc"><button class="who" data-schedopen="${esc(x.id)}"><span class="n">${esc(x.customer || x.card || 'Job')}</span><span class="h">${[x.card ? 'Job ' + esc(x.card) : '', x.time ? esc(x.time) : '', esc(x.contact || '')].filter(Boolean).join(' · ')}</span></button><button class="go y" data-schedto="${esc(x.id)}">Start</button></div>`));
+        ? `<div class="jc done"><button class="who" data-jobedit="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', span(j), fmtHM(jobTotal(sh, i)) + (jobSplit(sh, i) ? ' (' + jobSplit(sh, i) + ')' : '')].filter(Boolean).join(' · ')}</span></button>${j.cont ? `<span class="chip" style="background:#FFF4CC;color:#6B5200">Day ${esc(j.day || 1)} – continues</span>` : '<span class="chip done">✓ Done</span>'}</div>`
+        : `<div class="jc busy"><button class="who" data-editjob="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', j.day ? 'Day ' + esc(j.day) : '', esc(j.contact || ''), j.startedAt ? 'arrived ' + (hhmm(j.startedAt, key) || new Date(j.startedAt).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' })) : ''].filter(Boolean).join(' · ')}</span></button><button class="go n" data-editjob="${i}">Open</button></div>`))
+      .concat(todo.map(x => `<div class="jc"><button class="who" data-schedopen="${esc(x.id)}"><span class="n">${esc(x.customer || x.card || 'Job')}</span><span class="h">${[x.card ? 'Job ' + esc(x.card) : '', daysText(x) ? '<b>' + esc(daysText(x)) + '</b>' : '', x.time ? esc(x.time) : '', esc(x.contact || '')].filter(Boolean).join(' · ')}</span></button><button class="go y" data-schedto="${esc(x.id)}">${dayNo(x) > 1 ? 'Continue' : 'Start'}</button></div>`));
     const nDone = jobs.filter(j => j.done).length, nBusy = jobs.length - nDone;
     return headerSteps(niceDate(key,true), 'Jobs', sh) + `<main class="two" style="gap:12px"><div class="col">
       ${next}
@@ -711,7 +729,7 @@
           <span class="num-badge" style="${j.done ? 'background:var(--A)' : ''}">${i+1}</span>
           <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">${esc(j.card||'')}${j.card&&(j.customer||j.desc)?' · ':''}${esc(j.customer||j.desc||'')}</span>
           <span class="hint">${j.contact ? 'Contact: ' + esc(j.contact) : ''}${j.done || (j.odo !== '' && j.odo != null) ? (j.contact ? ' · ' : '') + 'Odometer ' + fmtKm(j.odo) + ' km' : ''}</span>
-          ${j.done ? '<span class="pill ok" style="align-self:flex-start">Completed</span>' : '<span class="pill prog" style="align-self:flex-start">Busy – tap to open</span>'}</span>
+          ${j.done && j.cont ? `<span class="pill warn" style="align-self:flex-start">Day ${esc(j.day || 1)} done – continues</span>` : j.done ? '<span class="pill ok" style="align-self:flex-start">Completed</span>' : `<span class="pill prog" style="align-self:flex-start">Busy${j.day ? ' · day ' + esc(j.day) : ''} – tap to open</span>`}</span>
           <span class="big" style="font-size:16px;white-space:nowrap">${fmtHM(jobTotal(sh, i))}</span></button>
         <button type="button" data-done="${i}" aria-pressed="${!!j.done}" aria-label="${j.done ? 'Completed – tap to undo' : 'Mark job ' + (i+1) + ' completed'}"
           style="width:64px;flex-shrink:0;border-radius:12px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;${j.done ? 'background:var(--A);color:#fff;border:2px solid var(--A)' : 'background:#fff;color:var(--navyDeep);border:2px dashed var(--field)'}">
@@ -750,11 +768,12 @@
     if (!sheetReady(k)){ toast('Do the vehicle inspection and start the sheet first'); state.activeDate = null; go('today', { schedId:null }); return; }
     const had = (sh.jobs || []).findIndex(j => j.sched === id);
     if (had >= 0){ state.activeDate = null; go('jobpage', { jobIdx:had, schedId:null }); return; }
-    askOdo(k, 'Start ' + ([x.card, x.customer].filter(Boolean).join(' · ') || 'job'), odo => {
+    askOdo(k, (dayNo(x) > 1 ? 'Continue ' : 'Start ') + ([x.card, x.customer].filter(Boolean).join(' · ') || 'job') + (dayNo(x) > 1 ? ' – day ' + dayNo(x) : ''), odo => {
       sh.jobs = sh.jobs || [];
-      sh.jobs.push({ sched:id, card:x.card || '', customer:x.customer || '', contact:x.contact || '', order:x.order || '', site:x.site || '', odo, arrOdo:odo, hrs:0, notes:x.notes || '', done:false, startedAt:new Date().toISOString() });
-      x.addedTo = k; saveSched(id); saveSheet(k);
-      state.activeDate = null; toast('Job started'); go('jobpage', { jobIdx:sh.jobs.length - 1, schedId:null, prefill:null }); });
+      const day = dayNo(x);
+      sh.jobs.push(Object.assign({ sched:id, card:x.card || '', customer:x.customer || '', contact:x.contact || '', order:x.order || '', site:x.site || '', odo, arrOdo:odo, hrs:0, notes:x.notes || '', done:false, startedAt:new Date().toISOString() }, day > 1 ? { day } : {}));
+      x.addedTo = k; delete x.cont; saveSched(id); saveSheet(k);
+      state.activeDate = null; toast(day > 1 ? 'Job continued – day ' + day : 'Job started'); go('jobpage', { jobIdx:sh.jobs.length - 1, schedId:null, prefill:null }); });
   }
   // a started job: only the report sheets, plus finish
   function viewJobPage(){
@@ -763,7 +782,7 @@
     const t = Date.parse(j.startedAt || ''); const since = isNaN(t) ? '' : new Date(t).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' });
     return headerBack('JOB ' + (state.jobIdx + 1), 'today') + `<main class="two"><div class="col">
       <section class="card" style="display:flex;flex-direction:column;gap:6px">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill prog">Busy</span>${since ? `<span class="hint">Started ${esc(since)}</span>` : ''}</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill prog">Busy${(() => { const t = daysText(Object.assign({}, state.schedule[j.sched] || {}, { parts:((state.schedule[j.sched] || {}).parts || []) })); return t ? ' · ' + esc(t) : ''; })()}</span>${since ? `<span class="hint">Started ${esc(since)}</span>` : ''}</div>
         <div style="font-size:19px;font-weight:700">${esc([j.card, j.customer || j.desc].filter(Boolean).join(' · '))}</div>
         ${j.contact ? `<div class="hint" style="font-size:14px;color:var(--label)">Contact: <b>${esc(j.contact)}</b></div>` : ''}
         ${(() => { const so = invLeft(curKey(), state.jobIdx), site = so.loc || j.site || ''; return j.order || site ? `<div class="hint" style="font-size:14px;color:var(--label)">${[j.order ? 'Order nr: <b>' + esc(j.order) + '</b>' : '', site ? 'Site: <b>' + esc(site) + '</b>' : ''].filter(Boolean).join(' · ')}</div>` : ''; })()}
@@ -774,6 +793,8 @@
       </div><div class="col">
       <div id="thisJob"></div>
       <button class="btn primary" style="margin-top:10px;height:60px;font-size:18px" data-jobfinish="${state.jobIdx}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Finish job</button>
+      <button class="btn secondary" style="margin-top:8px;height:52px;font-size:16px" data-jobcont="${state.jobIdx}">Continue tomorrow</button>
+      <span class="hint" style="text-align:center">Job takes more than a day? Save today's hours – no client signature yet. The job comes back on your next day.</span>
       <button type="button" data-jobedit="${state.jobIdx}" style="border:0;background:none;color:var(--muted);font-weight:600;font-size:14px;font-family:inherit;padding:10px;cursor:pointer">⋯ Edit job details</button>
     </div></main>`;
   }
@@ -797,8 +818,10 @@
     const tArr0 = hhmm(j.startedAt, key), tFin0 = j.done ? hhmm(j.doneAt, key) : finishing ? nowHM() : '';
     if (finishing && !(Number(j.hrs) > 0)){ const a = minsOf(tArr0), f = minsOf(tFin0); state._hrs = a != null && f != null && f > a ? Math.round((f - a) / 5) * 5 / 60 : hoursSince(j.startedAt); }
     const hide = quick ? 'style="display:none"' : '';
-    return headerBack((finishing ? 'FINISH JOB ' : editing ? 'JOB ' : 'START JOB ') + n, state._jobBack || (editing && !j.done ? 'jobpage' : 'today')) + `<main>
-      ${finishing ? `<div class="card" style="padding:12px 14px"><div style="font-weight:700;font-size:16px">${esc(j.customer || j.desc || '')}</div><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.contact].filter(Boolean).join(' · '))}</div></div>` : ''}
+    const cont = finishing && !!state._cont;
+    return headerBack((cont ? 'END OF DAY · JOB ' : finishing ? 'FINISH JOB ' : editing ? 'JOB ' : 'START JOB ') + n, state._jobBack || (editing && !j.done ? 'jobpage' : 'today')) + `<main>
+      ${finishing ? `<div class="card" style="padding:12px 14px"><div style="font-weight:700;font-size:16px">${esc(j.customer || j.desc || '')}</div><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.contact, j.day ? 'Day ' + j.day : ''].filter(Boolean).join(' · '))}</div></div>` : ''}
+      ${cont ? `<div class="card" style="padding:12px 14px;border-left:5px solid var(--yellow);font-size:14px"><b>The job carries on.</b> Today's travel and hours go on today's time sheet. No client signature, email or printing yet – that happens when you tap <b>Finish job</b> on the last day.</div>` : ''}
       <form id="jobForm" style="display:flex;flex-direction:column;gap:18px">
         <div ${finishing ? 'style="display:none"' : ''} style="display:flex;flex-direction:column;gap:18px">
         ${locked ? `<div class="hint" style="display:flex;gap:8px;align-items:center;color:var(--label)">${ICON.cal}<span>From your schedule. Job card no., customer and contact can only be changed on the Schedule tab.</span></div>` : ''}
@@ -837,7 +860,7 @@
           </div></div>
         <div class="field" ${hide}><label for="notes">Notes (optional)</label><textarea id="notes" rows="3">${esc(j.notes)}</textarea></div>
         <div id="jobErr" class="warn" role="alert"></div>
-        <button class="btn primary" type="button" data-submit>${quick ? 'Start job' : finishing ? '✓ Finish job' : 'Save changes'}</button>
+        <button class="btn primary" type="button" data-submit>${quick ? 'Start job' : cont ? 'Save today – continue tomorrow' : finishing ? '✓ Finish job' : 'Save changes'}</button>
         ${editing?`<button class="btn ghost" type="button" id="delJob">Delete this job</button>`:''}
       </form></main>`;
   }
@@ -887,10 +910,23 @@
   // a scheduled job shows "Completed" once its time-sheet job is ticked off
   function syncSchedDone(job){
     const x = job && job.sched && state.schedule[job.sched]; if (!x) return;
+    if (job.cont) return;   // a day of a multi-day job: the job goes on (pauseJob)
     if (!!x.done === !!job.done) return;
     if (job.done) x.done = true; else delete x.done;
     saveSched(job.sched);
   }
+  // Continue tomorrow: today's part of the job is saved on today's sheet (done, cont) and the job waits for the next day
+  function pauseJob(k, job){
+    let x = job.sched && state.schedule[job.sched];
+    if (!x){   // an unplanned job: it gets its own schedule entry, so it can come back tomorrow
+      const id = newId(); x = state.schedule[id] = { id, date:k, time:'', card:job.card || '', customer:job.customer || '', contact:job.contact || '', order:job.order || '', site:job.site || '', notes:job.notes || '', days:1 };
+      job.sched = id; }
+    x.parts = [...new Set([...(x.parts || []), k])].sort(); x.cont = true; delete x.done; if (x.addedTo === k || (x.addedTo && x.addedTo <= k)) delete x.addedTo;
+    if (!job.day) job.day = x.parts.length;
+    saveSched(x.id); }
+  // a continued day changed back to "not finished": the job is busy on that day again
+  function unpauseJob(k, job){ const x = job.sched && state.schedule[job.sched]; if (!x) return;
+    x.parts = (x.parts || []).filter(d => d !== k); delete x.cont; x.addedTo = k; saveSched(x.id); }
   function schedLabel(x){ return [x.card, x.customer].filter(Boolean).join(' · ') || 'Job'; }
   function schedNote(key){
     const n = schedFor(key).filter(x => !x.addedTo).length; if (!n) return '';
@@ -901,8 +937,8 @@
     return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:4px 2px 0"><h2>JOB SCHEDULE</h2><span class="hint">${due.length} to do</span></div>
       ${due.map(x => `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-left:5px solid var(--yellow)">
         <button type="button" data-schedopen="${esc(x.id)}" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;border:0;background:none;padding:4px 0;text-align:left;font-family:inherit;color:inherit;cursor:pointer"><span style="font-size:15px;font-weight:600">${esc(schedLabel(x))}</span>
-        <span class="hint">${x.time ? esc(x.time) : 'Any time'}${x.contact ? ' · ' + esc(x.contact) : ''}${x.notes ? ' · ' + esc(x.notes) : ''}</span></button>
-        <button class="btn primary" style="width:auto;height:44px;font-size:14px" data-schedto="${esc(x.id)}">${ICON.plus} Start job</button></div>`).join('')}`;
+        <span class="hint">${daysText(x) ? '<b style="color:var(--navy)">' + esc(daysText(x)) + '</b> · ' : ''}${x.time ? esc(x.time) : 'Any time'}${x.contact ? ' · ' + esc(x.contact) : ''}${x.notes ? ' · ' + esc(x.notes) : ''}</span></button>
+        <button class="btn primary" style="width:auto;height:44px;font-size:14px" data-schedto="${esc(x.id)}">${dayNo(x) > 1 ? '▶ Continue · day ' + dayNo(x) : ICON.plus + ' Start job'}</button></div>`).join('')}`;
   }
   function dayOpen(k, tk){ const o = state._dayOpen || (state._dayOpen = (() => { try { return JSON.parse(sessionStorage.getItem('bco-sched-open') || '{}'); } catch(e){ return {}; } })());
     return !!o[k]; }
@@ -937,8 +973,9 @@
               <span class="num-badge" style="width:auto;min-width:52px;padding:0 6px;font-size:13px;${x.addedTo ? 'background:#15703D' : ''}">${x.time ? esc(x.time) : '–'}</span>
               <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">${esc(schedLabel(x))}</span>
               ${x.contact ? `<span class="hint" style="color:var(--label)">Contact: ${esc(x.contact)}</span>` : ''}
-              ${x.notes ? `<span class="hint">${esc(x.notes)}</span>` : ''}</span>
-              ${x.done ? '<span class="pill ok">✓ Completed</span>' : x.addedTo ? '<span class="pill warn">On sheet</span>' : x.assigned ? '<span class="pill" style="background:#E3EAF5;color:#0B3575">From office</span>' : ''}</button>`).join('')
+              ${x.notes ? `<span class="hint">${esc(x.notes)}</span>` : ''}
+              ${daysText(x) ? `<span class="hint" style="color:var(--navy);font-weight:700">${esc(daysText(x))}</span>` : ''}</span>
+              ${x.done ? '<span class="pill ok">✓ Completed</span>' : x.addedTo ? '<span class="pill warn">On sheet</span>' : x.cont ? '<span class="pill warn">Continue</span>' : x.assigned ? '<span class="pill" style="background:#E3EAF5;color:#0B3575">From office</span>' : ''}</button>`).join('')
             : '<span class="hint" style="padding:0 0 6px 18px">Nothing planned</span>'}
         </section>`; }).join('')}
       </div>
@@ -1055,18 +1092,18 @@
   }
   // today's scheduled jobs, shown first so the technician sees the day's work; tap one to open it (and its inventory)
   // scheduled jobs after a day (next 14 days), so tomorrow's jobs and their inventories can be opened already
-  function upcoming(after){ const end = addDays(after, 14); return Object.values(state.schedule || {}).filter(x => x && x.date > after && x.date <= end && !x.addedTo).sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'))); }
+  function upcoming(after){ const end = addDays(after, 14); return Object.values(state.schedule || {}).filter(x => x && x.date > after && x.date <= end && !x.addedTo && !x.cont).sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'))); }
   function jobRow(x, withDate){ const sj = sheetJobFor(x.id); const done = sj && sj.j.done;
     return `<button type="button" data-todayjob="${esc(x.id)}" style="display:flex;align-items:center;gap:10px;text-align:left;width:100%;border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:10px;font-family:inherit;cursor:pointer;color:var(--ink)">
       <span style="background:var(--navyDeep);color:#fff;border-radius:8px;padding:6px 8px;font-weight:800;font-size:13px;min-width:58px;text-align:center;line-height:1.2">${withDate ? esc(niceDate(x.date).replace(/,? \d{4}$/, '')) + '<br>' : ''}${esc(x.time || '–')}</span>
       <span style="flex:1;min-width:0"><b style="font-size:15px">${esc([x.card, x.customer].filter(Boolean).join(' · ') || 'Job')}</b>
-        <span class="hint" style="display:block">${esc([x.contact ? 'Contact: ' + x.contact : '', x.invCount ? x.invCount + ' inventory items' : ''].filter(Boolean).join(' · '))}</span></span>
-      ${done ? '<span class="pill ok">✓ Done</span>' : sj ? '<span class="pill prog">Busy</span>' : '<span style="font-size:22px;color:var(--navy)">›</span>'}</button>`; }
+        <span class="hint" style="display:block">${esc([daysText(x), x.contact ? 'Contact: ' + x.contact : '', x.invCount ? x.invCount + ' inventory items' : ''].filter(Boolean).join(' · '))}</span></span>
+      ${done ? '<span class="pill ok">✓ Done</span>' : sj ? '<span class="pill prog">Busy</span>' : x.cont ? '<span class="pill warn">Continue</span>' : '<span style="font-size:22px;color:var(--navy)">›</span>'}</button>`; }
   function comingUp(after){ const list = upcoming(after); if (!list.length) return '';
     return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><h2>COMING UP</h2>${list.map(x => jobRow(x, true)).join('')}
       <span class="hint">Tap a job to see it and open its client's inventory.</span></section>`; }
   function todaysJobs(){
-    const tk = todayKey(); const list = Object.values(state.schedule || {}).filter(x => x && x.date === tk).sort((a, b) => String(a.time || '99').localeCompare(String(b.time || '99')));
+    const tk = todayKey(); const list = Object.values(state.schedule || {}).filter(x => onDay(x, tk) || (x && x.addedTo === tk && x.date !== tk)).sort((a, b) => String(a.time || '99').localeCompare(String(b.time || '99')));
     if (!list.length) return comingUp(tk);
     return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><h2>TODAY'S JOBS</h2>
       ${list.map(x => jobRow(x, false)).join('')}
@@ -1086,8 +1123,9 @@
     if (sj && sj.j.done) return box('<div style="display:flex;align-items:center;gap:8px"><span class="pill ok">✓ Completed</span><span class="hint">This job is finished.</span></div>');
     if (sj) return box(`<div style="display:flex;align-items:center;gap:8px"><span class="pill prog">Busy</span><span class="hint">Started ${esc(niceDate(sj.k))}</span></div>${reportButtons(`data-flk="${sj.k}" data-fli="${sj.i}"`)}
       <button class="btn secondary" type="button" data-finishk="${sj.k}" data-finishi="${sj.i}">✓ Finish job</button>`);
-    if (x.date !== tk) return box(`${invButton(x)}<span class="hint">You can open the inventory now. The job itself can be started on ${esc(niceDate(x.date))}.</span>`);
-    return box(`${invButton(x)}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${ICON.plus} Start job</button>
+    if (!onDay(x, tk) && !x.cont) return box(`${invButton(x)}<span class="hint">You can open the inventory now. The job itself can be started on ${esc(niceDate(x.date))}.</span>`);
+    const dn = dayNo(x);
+    return box(`${dn > 1 ? `<div style="display:flex;align-items:center;gap:8px"><span class="pill warn">${esc(daysText(x))}</span><span class="hint">Worked ${esc((x.parts || []).map(d => niceDate(d).replace(/,? \d{4}$/, '')).join(', '))}</span></div>` : ''}${invButton(x)}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${dn > 1 ? '▶ Continue job – day ' + dn : ICON.plus + ' Start job'}</button>
       <span class="hint">${sheetReady(tk) ? 'Forklift inspection and load test open once the job is started.' : 'Do the vehicle inspection and start today\'s sheet first.'}</span>`);
   }
   function viewSchedJob(){
@@ -1479,7 +1517,7 @@
 
   // ---------- render & wire ----------
   // every screen is a step in the browser history: the phone's back button and the on-screen ‹ go to the previous screen
-  const NAVKEYS = ['view', 'jobIdx', 'activeDate', 'detailKey', 'schedId', 'schedDate', 'schedWeek', 'pjKey', 'pjIdx', '_finishing', '_schedBack', '_jobBack', 'prefill'];
+  const NAVKEYS = ['view', 'jobIdx', 'activeDate', 'detailKey', 'schedId', 'schedDate', 'schedWeek', 'pjKey', 'pjIdx', '_finishing', '_cont', '_schedBack', '_jobBack', 'prefill'];
   let NAVON = false;
   const NAV = BC.viewHistory({
     snap: () => { const o = {}; NAVKEYS.forEach(k => { o[k] = state[k] == null ? null : state[k]; }); return o; },
@@ -1504,7 +1542,7 @@
     app.querySelectorAll('a[href^="../equipment/"], a[href^="../forklift/"], a[href^="../crane/"]').forEach(x => x.addEventListener('click', keepPlace));
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (b.classList.contains('back') && NAV.canBack()){ history.back(); return; }   // ‹ = the previous screen
       if (state._jobBack){ state.activeDate = null; state._jobBack = null; }   // leaving a job opened from History: back to today's date
-      b.dataset.go === 'jobpage' ? go('jobpage', { _finishing:false }) : go(b.dataset.go, { jobIdx:null, prefill:null, schedId:null, _finishing:false, _editDay:false }); });
+      b.dataset.go === 'jobpage' ? go('jobpage', { _finishing:false }) : go(b.dataset.go, { jobIdx:null, prefill:null, schedId:null, _finishing:false, _cont:false, _editDay:false }); });
     app.querySelectorAll('[data-addjob]').forEach(b => b.onclick = () => go('job', { jobIdx:null, prefill:null, _finishing:false }));
     // account, backup, install
     const so = document.getElementById('signOut');
@@ -1548,6 +1586,7 @@
       const k = curKey(); const sh = state.sheets[k]; const j = sh && sh.jobs[Number(b.dataset.done)]; if (!j) return;
       if (!j.done){ go('job', { jobIdx:Number(b.dataset.done), _finishing:true }); return; }
       j.done = !j.done; if (j.done) j.doneAt = new Date().toISOString(); else delete j.doneAt;
+      if (!j.done && j.cont){ delete j.cont; unpauseJob(k, j); }   // a continued day opened again: the job is busy on this day
       syncSchedDone(j); saveSheet(k); toast(j.done ? 'Job ' + (Number(b.dataset.done) + 1) + ' completed' : 'Marked as not finished'); render();
     });
     const stO = document.getElementById('stOpen'), stD = document.getElementById('stDone');
@@ -1602,7 +1641,8 @@
       if (j && !j.done) go('jobpage', { jobIdx:i, _finishing:false }); else go('job', { jobIdx:i, _finishing:false }); });
     app.querySelectorAll('[data-jobedit]').forEach(b => b.onclick = () => go('job', { jobIdx:Number(b.dataset.jobedit), _finishing:false, _jobBack:null }));
     // Finish job: the client signs off first (once per job), then the finish form
-    app.querySelectorAll('[data-jobfinish]').forEach(b => b.onclick = () => { const i = Number(b.dataset.jobfinish); const fin = () => invLeft(curKey(), i).so ? go('job', { jobIdx:i, _finishing:true }) : openReport(curKey(), i, 'SIGNOFF-FIN');
+    app.querySelectorAll('[data-jobcont]').forEach(b => b.onclick = () => go('job', { jobIdx:Number(b.dataset.jobcont), _finishing:true, _cont:true }));
+    app.querySelectorAll('[data-jobfinish]').forEach(b => b.onclick = () => { state._cont = false; const i = Number(b.dataset.jobfinish); const fin = () => invLeft(curKey(), i).so ? go('job', { jobIdx:i, _finishing:true }) : openReport(curKey(), i, 'SIGNOFF-FIN');
       const left = invLeft(curKey(), i); if (!left.total || !left.open) return fin();
       confirmBox(left.open + ' of ' + left.total + ' inventory items are not marked Safe or Unsafe yet. Finish the job anyway?', 'Finish anyway', fin); });
     app.querySelectorAll('[data-finishk]').forEach(b => b.onclick = () => { const k = b.dataset.finishk; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.finishi), _finishing:true, schedId:null }); });
@@ -1807,6 +1847,7 @@
         const job = { card: jf.card.value.trim(), customer: jf.customer.value.trim(), contact: cIn ? cIn.value.trim() : '', order: oIn ? oIn.value.trim() : '', site: sIn ? sIn.value.trim() : '', odo: needOdo ? odo : '', hrs: state._hrs, notes: jf.notes.value.trim(), done: !!state._done };
         if (state.jobIdx != null){ const was = sh.jobs[state.jobIdx]; if (was && was.jid) job.jid = was.jid; if (was && was.startedAt) job.startedAt = was.startedAt; if (was && was.arrOdo != null) job.arrOdo = was.arrOdo;
           if (was && was.sched){ Object.assign(job, { sched: was.sched, card: was.card || '', customer: was.customer || '', contact: was.contact || '' }); }
+          if (was && was.day) job.day = was.day; if (was && was.cont && job.done) job.cont = true;
           if (was && was.done && job.done) job.doneAt = was.doneAt;
           sh.jobs[state.jobIdx] = job; }
         else {
@@ -1822,10 +1863,12 @@
         if (state.jobIdx != null && state._travSet) job.travel = state._trav; else delete job.travel;
         if (job.done && !job.doneAt) job.doneAt = new Date().toISOString();
         if (!job.done) delete job.doneAt;
-        syncSchedDone(job);
-        saveSheet(k); toast(finishing ? 'Job finished' : 'Job saved');
+        const pausing = finishing && !!state._cont;
+        if (pausing){ job.cont = true; job.done = true; }
+        if (pausing) pauseJob(k, job); else if (!job.cont){ if (job.sched && state.schedule[job.sched] && (state.schedule[job.sched].parts || []).includes(k)) unpauseJob(k, job); syncSchedDone(job); }
+        saveSheet(k); toast(pausing ? 'Day saved – the job continues on your next day' : finishing ? 'Job finished' : 'Job saved');
         if (state._jobBack){ state.activeDate = null; state._jobBack = null; go('pastjob', { jobIdx:null, prefill:null, _finishing:false }); return; }
-        go('today', { jobIdx:null, prefill:null, _finishing:false });
+        go('today', { jobIdx:null, prefill:null, _finishing:false, _cont:false });
       };
     }
 

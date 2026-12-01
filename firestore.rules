@@ -64,11 +64,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // technicians change only the progress fields; cont / parts = a multi-day job's pause and the days worked
     match /jobs/{jobId} {
       allow read, write: if isAdmin();
       allow read: if verified() && resource.data.tech == myEmail();
       allow update: if verified() && resource.data.tech == myEmail()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sheetDate', 'startedAt', 'doneAt', 'updatedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sheetDate', 'startedAt', 'doneAt', 'updatedAt', 'cont', 'parts']);
     }
   }
 }
