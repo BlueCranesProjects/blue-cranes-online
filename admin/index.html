@@ -1114,7 +1114,7 @@
           <div class="field" style="flex:2"><label for="xaQ">Search – client's name, technician or job number</label><input id="xaQ" type="search" value="${esc(S.xaQ || '')}" placeholder="e.g. Goosebumps, Tiaan or 124688 (empty = everything)"></div>
           <button class="btn primary" id="xaSearch" style="width:auto;align-self:flex-end">🔍 Search</button></div>
         ${exportResults()}
-        <span class="hint">Each job exports as a folder with the client's inventory (PDF and Excel, census layout), all certificates in one PDF (load test, harness and forklift) and every forklift inspection and load test report. Jobs the technicians did themselves are included too.</span></section>
+        <span class="hint">Each job exports as a folder with the client's inventory (PDF and Excel, census layout), all certificates in one PDF and every lifting machinery report (crane / hoist, forklift, man cage – inspection and load test). Jobs the technicians did themselves are included too.</span></section>
       <section class="card"><h2>Client inventories</h2>
         <span class="hint">One sheet per customer in the census layout: <b>ITEM NO · DESCRIPTION · MANUFACTURER · TONNAGE · ITEM LOCATION · REPORT</b>, grouped by location, unsafe items in red. The newest record per item nr.</span>
         <button class="btn navy" id="expCen">⬇ Export to Excel</button>
