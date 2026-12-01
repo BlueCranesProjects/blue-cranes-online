@@ -35,7 +35,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   // backup marker shared
   await A.p.evaluate(() => window.Cloud.putItem('backup', { kind:'backup', at:Date.now(), by:'a@bc.co.za' })); await A.p.waitForTimeout(500);
   // A schedules a job with the client's inventory (Jobs tab saves it in the shared jobs list)
-  await A.p.evaluate(() => window.Cloud.putJobs([{ id:'J-C9001', card:'C9001', customer:'SPIER WINES', site:'Stellenbosch', tech:'tiaan@bc.co.za', date:'2026-11-30', status:'new',
+  await A.p.evaluate(() => window.Cloud.putJobs([{ id:'J-C9001', card:'C9001', customer:'SPIER WINES', site:'Stellenbosch', tech:'tiaan@bc.co.za', date:new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10), status:'new',   /* today (SA): only today's day is open on the Jobs tab */
     inv:[{ serial:'SP1', desc:'Chain block 1T', swl:'1000' }, { serial:'SP2', desc:'Web sling 2m', swl:'2000', len:'2' }], invAt:new Date().toISOString() }]));
   await A.p.waitForTimeout(800);
   // PC 2: admin B
