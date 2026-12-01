@@ -1690,9 +1690,13 @@
         <div class="row"><button class="btn primary" id="teSave">Save technician</button><button class="btn secondary" id="teCancel">Cancel</button></div></section>` : '';
     return `<main><div class="steps">${form}
       <section class="card"><h2>👷 Technicians</h2>
-        <span class="hint" style="font-size:14px;line-height:1.5;display:block;margin-bottom:6px">🔒 <b>Only technicians on this list (with their app email) can use the shared parts of the app</b> – the client emails and the technicians' details. Being on this list does <b>not</b> give Admin; that is only under Admins.</span>
+        ${(() => { const a = S.techAcc || {}, ok = a.state === 'ok' && (a.want || []).length;
+          // folded to one line while everything is fine; the full explanation and the access check open with ⓘ (problems always show)
+          if (ok && !S.teInfo) return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;margin:2px 0 6px"><span><b style="color:var(--ok)">✓ Access OK</b> · ${(a.want || []).length} with the app · ${(a.noEmail || []).length} paper only</span><button class="x" id="teInfo" style="border-color:var(--navy);color:var(--navyDeep)">ⓘ More</button></div>`;
+          return `        <span class="hint" style="font-size:14px;line-height:1.5;display:block;margin-bottom:6px">🔒 <b>Only technicians on this list (with their app email) can use the shared parts of the app</b> – the client emails and the technicians' details. Being on this list does <b>not</b> give Admin; that is only under Admins.</span>
         ${techAccCard()}
         <span class="hint" style="font-size:14px;line-height:1.5">The office's list of technicians, for <b>paper jobs</b> (also people who don't use the app) and for <b>LMI numbers</b>. A technician with their <b>own LMI number</b> gets it under their name on load test certificates (also forklift) and needs <b>no understudy</b> – on paper jobs and on their own jobs in the app.</span>
+` + (ok ? '<button class="x" id="teInfo" style="border-color:var(--navy);color:var(--navyDeep);margin-bottom:6px">▴ Less</button>' : ''); })()}
         ${list.length ? list.map(t => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
             ${t.sig ? `<img src="${esc(t.sig)}" alt="" style="width:90px;height:40px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px">` : '<span class="hint" style="width:90px">No signature</span>'}
             <span style="flex:1;min-width:200px"><b>${esc(t.name)}</b><div class="hint">${t.lmi ? '<b style="color:var(--ok)">LMI ' + esc(t.lmi) + '</b> – no understudy' : 'No LMI – needs an understudy'} · ${t.email ? esc(t.email) : 'no app account'}</div></span>
@@ -1706,6 +1710,7 @@
     const rt = $('teAccRetry'); if (rt) rt.onclick = () => checkTechAccess(true);
     const open = t => { S.te = Object.assign({ id:'', name:'', email:'', lmi:'', sig:'' }, t || {}); render(); window.scrollTo(0, 0); };
     const nw = $('teNew'); if (nw) nw.onclick = () => open();
+    { const ti = $('teInfo'); if (ti) ti.onclick = () => { S.teInfo = !S.teInfo; render(); }; }
     app.querySelectorAll('[data-teed]').forEach(b => b.onclick = () => open((S.techs || []).find(t => t.id === b.dataset.teed)));
     app.querySelectorAll('[data-tefrom]').forEach(b => b.onclick = async () => { const u = S.users.find(x => x.uid === b.dataset.tefrom); if (!u) return; const p = await profOf(u.uid); open({ name:p.name || u.name || '', email:u.email, sig:p.signature || '' }); });
     app.querySelectorAll('[data-tedel]').forEach(b => b.onclick = () => { const t = (S.techs || []).find(x => x.id === b.dataset.tedel); if (!t) return;
