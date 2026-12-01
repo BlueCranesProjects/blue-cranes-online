@@ -53,7 +53,9 @@
       if (!u && done){   // already signed in on this page: a short sign-in hiccup (e.g. another frame starting up) is not a sign-out
         await new Promise(r => setTimeout(r, 3000)); if (window.Cloud.user && window.Cloud.user()) return; }
       if (!u){ BC.cacheProfile(null); const f = location.href.startsWith(BC.home) ? location.href.slice(BC.home.length).split(/[?#]/)[0].replace(/index\.html$/, '') : '';
-        BC.goHome(/^[a-z]+\/$/.test(f) ? '?next=' + f.slice(0, -1) : ''); return; }   // come back here after signing in
+        // the office PC's automatic runs (?printrun=auto, ?backup=auto) keep their setting through the sign-in page
+        const q = /^\?(printrun|backup)=auto$/.test(location.search) ? '&q=' + location.search.slice(1).replace('=', '-') : '';
+        BC.goHome(/^[a-z]+\/$/.test(f) ? '?next=' + f.slice(0, -1) + q : ''); return; }   // come back here after signing in
       if (done) return; done = true;
       if (u.verified === false && window.Cloud.checkVerified){ BC.goHome(); return; }
       let p = null; try { p = await window.Cloud.getItem('profile'); } catch(e){}
