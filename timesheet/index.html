@@ -108,6 +108,11 @@
   .trav{align-self:center;font-size:13px;font-weight:700;color:var(--label);background:#EEF2F7;border-radius:999px;padding:4px 12px;margin:-4px 0}
   .jc .who{flex:1;min-width:0;border:0;background:none;padding:2px 0;text-align:left;font-family:inherit;color:inherit;cursor:pointer}
   .jc .n{font-weight:700;font-size:16px;display:block}.jc .h{font-size:13px;color:var(--muted);display:block;margin-top:2px}
+  .monthbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .monthbar button{border:1.5px solid var(--navy);background:#fff;color:var(--navyDeep);border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;min-width:84px}
+  .monthbar button:disabled{opacity:.35;cursor:default}
+  .monthbar b{font-size:17px}
+  .paybox{display:flex;flex-direction:column;gap:8px}
   .chip.int{background:#E6E9EF;color:#3D4656}
   .intq{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
   .intq button{border:1.5px solid var(--line);background:#fff;color:var(--navyDeep);border-radius:999px;padding:8px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
@@ -399,6 +404,45 @@
     const m = s => { const r = /^(\d{1,2})[:h.]?(\d{2})$/.exec(String(s||'').trim()); if (!r) return NaN; return Number(r[1])*60+Number(r[2]); };
     const x = m(a), y = m(b); if (isNaN(x)||isNaN(y)) return NaN; let d = y - x; if (d < 0) d += 1440; return d/60;
   }
+  // ---------- pay hours: normal / overtime 1.5× / double 2× (from the clock times) ----------
+  // Weekdays 07:30–15:30 normal, after 15:30 overtime 1.5×; Saturday all 1.5×; Sunday and public holidays all 2×. No lunch taken off.
+  const NORMAL_FROM = 7 * 60 + 30, NORMAL_TO = 15 * 60 + 30;
+  const EARLY_IS_OT = false;   // time before 07:30 on a weekday: counted as normal for now (to be confirmed by the office)
+  // South African public holidays (a holiday on a Sunday moves to the Monday)
+  const holCache = {};
+  function holidays(y){ if (holCache[y]) return holCache[y];
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const em = Math.floor((h + l - 7 * m + 114) / 31), ed = ((h + l - 7 * m + 114) % 31) + 1;   // Easter Sunday
+    const key = dt => dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate());
+    const out = {}; const add = (dt, n) => { out[key(dt)] = n; if (dt.getDay() === 0){ const mo = new Date(dt); mo.setDate(mo.getDate() + 1); out[key(mo)] = n + ' (observed)'; } };
+    [[1,1,"New Year's Day"],[3,21,'Human Rights Day'],[4,27,'Freedom Day'],[5,1,"Workers' Day"],[6,16,'Youth Day'],[8,9,"National Women's Day"],[9,24,'Heritage Day'],[12,16,'Day of Reconciliation'],[12,25,'Christmas Day'],[12,26,'Day of Goodwill']].forEach(([mo, d, n]) => add(new Date(y, mo - 1, d), n));
+    const es = new Date(y, em - 1, ed); const gf = new Date(es); gf.setDate(es.getDate() - 2); const fd = new Date(es); fd.setDate(es.getDate() + 1);
+    out[key(gf)] = 'Good Friday'; out[key(fd)] = 'Family Day';
+    return holCache[y] = out; }
+  const holidayName = k => holidays(Number(k.slice(0, 4)))[k] || '';
+  // one day's clock time split into { normal, ot, dbl } in hours
+  function payHours(sh, k){ const z = { normal:0, ot:0, dbl:0 }; if (!sh) return z;
+    const a = minsOf(sh.clockIn), b0 = minsOf(sh.clockOut); if (a == null || b0 == null) return z; const b = b0 < a ? b0 + 1440 : b0; const tot = (b - a) / 60;
+    const wd = new Date(k + 'T12:00:00').getDay();
+    if (wd === 0 || holidayName(k)){ z.dbl = tot; return z; }
+    if (wd === 6){ z.ot = tot; return z; }
+    const norm = Math.max(0, Math.min(b, NORMAL_TO) - Math.max(a, NORMAL_FROM)) / 60, early = Math.max(0, Math.min(b, NORMAL_FROM) - a) / 60;
+    z.normal = norm + (EARLY_IS_OT ? 0 : early); z.ot = tot - z.normal; return z; }
+  // Blue Cranes pay dates (from finance's PAY DATES lists): per month the pay day, the closing date (last day of the hours) and the day the hours are needed
+  const PAY_DATES = {
+    '2025-01':[24,20,21], '2025-02':[25,20,21], '2025-03':[25,20,21], '2025-04':[25,22,23], '2025-05':[23,21,22], '2025-06':[25,19,20],
+    '2025-07':[25,22,23], '2025-08':[23,21,22], '2025-09':[25,21,22], '2025-10':[24,21,22], '2025-11':[25,20,21], '2025-12':[20,18,19],
+    '2026-01':[24,21,22], '2026-02':[25,22,23], '2026-03':[25,21,23], '2026-04':[25,22,23], '2026-05':[22,20,21], '2026-06':[25,22,23],
+    '2026-07':[25,21,22], '2026-08':[25,20,21], '2026-09':[25,22,23], '2026-10':[24,21,22], '2026-11':[25,22,23], '2026-12':[22,17,18] };
+  const ymAdd = (ym, n) => { const d = new Date(ym + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
+  // the pay period of pay month ym: from the day after last month's closing date up to this month's closing date
+  function payPeriod(ym){ const pd = PAY_DATES[ym], prev = PAY_DATES[ymAdd(ym, -1)]; if (!pd) return null;
+    const dk = (m, d) => m + '-' + p2(d); const pm = ymAdd(ym, -1);
+    const from = prev ? (() => { const d = new Date(dk(pm, prev[1]) + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); })() : dk(pm, 21);
+    return { ym, from, to:dk(ym, pd[1]), need:dk(ym, pd[2]), pay:dk(ym, pd[0]) }; }
+  // the pay month a day belongs to (the first month whose closing date is on or after the day)
+  function payMonthOf(k){ let ym = k.slice(0, 7); const pp = payPeriod(ym); if (pp && k > pp.to) ym = ymAdd(ym, 1); return ym; }
+  const payLine = z => [z.normal ? fmtHM(z.normal) + ' normal' : '', z.ot ? fmtHM(z.ot) + ' OT 1.5×' : '', z.dbl ? fmtHM(z.dbl) + ' double 2×' : ''].filter(Boolean).join(' · ');
   function condFlags(sh){ const c = sh.condition || {}; const w = [], x = [];
     ['Tyres','Windows','Water','Oil','Body'].forEach(k => { if (c[k]==='W') w.push(k); if (c[k]==='X') x.push(k); }); return { w, x }; }
   const ICON = {
@@ -1235,17 +1279,45 @@
   }
 
   function viewHistory(){
-    const keys = Object.keys(state.sheets).sort().reverse();
-    const now = new Date(); const ym = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
-    const month = keys.filter(k=>k.startsWith(ym)).map(k=>state.sheets[k]);
+    const all = Object.keys(state.sheets).sort().reverse();
+    const now = new Date(); const ym = state.histMonth || (now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'));
+    const keys = all.filter(k=>k.startsWith(ym));
+    const month = keys.map(k=>state.sheets[k]);
+    const pay = keys.reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, { normal:0, ot:0, dbl:0 });
+    const mDate = new Date(ym + '-15T12:00:00'), shift = n => { const d = new Date(mDate); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
+    const nowYm = now.getFullYear()+'-'+p2(now.getMonth()+1);
+    const tk = todayKey(), pym = state.payYm || payMonthOf(tk), pp = payPeriod(pym);
+    const ppay = pp ? all.filter(k => k >= pp.from && k <= pp.to).reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; t.n++; return t; }, { normal:0, ot:0, dbl:0, n:0 }) : null;
+    const dShort = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' });
+    const daysTo = k => Math.round((new Date(k + 'T12:00:00') - new Date(tk + 'T12:00:00')) / 864e5);
+    const needTxt = pp ? (() => { const n = daysTo(pp.need); return n > 1 ? 'in ' + n + ' days' : n === 1 ? 'tomorrow' : n === 0 ? 'today' : 'done'; })() : '';
     const mKm = month.reduce((a,s)=>a+((s.lastOdo? Number(s.lastOdo):lastOdo(s)) - Number(s.firstOdo) || 0),0);
     const mH = month.reduce((a,s)=>a+jobHours(s),0);
-    return headerMain(now.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}), 'HISTORY', '') + `<main class="two">
-      <div class="grid3 span">
+    return headerMain(mDate.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}), 'HISTORY', '') + `<main class="two">
+      <div class="span"><div class="monthbar"><button type="button" data-hm="${shift(-1)}" aria-label="Previous month">‹ ${esc(new Date(shift(-1) + '-15').toLocaleDateString('en-ZA', { month:'short' }))}</button>
+        <b>${esc(mDate.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}))}</b>
+        <button type="button" data-hm="${shift(1)}" ${ym >= nowYm ? 'disabled' : ''} aria-label="Next month">${esc(new Date(shift(1) + '-15').toLocaleDateString('en-ZA', { month:'short' }))} ›</button></div>
+      ${pp ? `<section class="card paybox" style="border-left:5px solid var(--yellow)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2>PAY PERIOD ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }).toUpperCase())}</h2>
+          <span style="display:flex;gap:6px"><button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" ${payPeriod(ymAdd(pym, -1)) ? '' : 'disabled'} aria-label="Previous pay period">‹</button><button type="button" class="pastbtn" data-pym="${ymAdd(pym, 1)}" ${payPeriod(ymAdd(pym, 1)) ? '' : 'disabled'} aria-label="Next pay period">›</button></span></div>
+        <div style="font-size:14px">${esc(dShort(pp.from))} – <b>${esc(dShort(pp.to))}</b> (closing date) · ${ppay.n} ${ppay.n === 1 ? 'sheet' : 'sheets'}</div>
+        <div class="grid3" style="gap:8px">
+          <div><div class="k">Normal</div><div class="big" style="font-size:22px">${fmtHMs(ppay.normal)}</div></div>
+          <div><div class="k">Overtime 1.5×</div><div class="big" style="font-size:22px">${fmtHMs(ppay.ot)}</div></div>
+          <div><div class="k">Double 2×</div><div class="big" style="font-size:22px">${fmtHMs(ppay.dbl)}</div></div></div>
+        <div style="font-size:14px;font-weight:700;color:var(--navyDeep)">Hours needed on ${esc(dShort(pp.need))}${needTxt !== 'done' ? ' – ' + esc(needTxt) : ''} · Pay day ${esc(dShort(pp.pay))}</div>
+      </section>` : `<section class="card paybox"><h2>PAY PERIOD</h2><span class="hint">The pay dates for ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }))} are not in the app yet – send the new PAY DATES list.</span>${PAY_DATES[ymAdd(pym, -1)] ? `<button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" style="align-self:flex-start">‹ Previous pay period</button>` : ''}</section>`}
+      <section class="card paybox"><h2>HOURS THIS MONTH</h2>
+        <div class="grid3" style="gap:8px">
+          <div><div class="k">Normal</div><div class="big" style="font-size:22px">${fmtHMs(pay.normal)}</div></div>
+          <div><div class="k">Overtime 1.5×</div><div class="big" style="font-size:22px">${fmtHMs(pay.ot)}</div></div>
+          <div><div class="k">Double 2×</div><div class="big" style="font-size:22px">${fmtHMs(pay.dbl)}</div></div></div>
+        <span class="hint">From the clock times. Weekdays 07:30–15:30 normal, after 15:30 overtime 1.5× · Saturday 1.5× · Sunday and public holidays 2×.</span></section>
+      <div class="grid3" style="gap:8px">
         <div class="card" style="padding:10px 12px"><div class="k">Sheets</div><div class="big" style="font-size:24px">${month.length}</div></div>
         <div class="card" style="padding:10px 12px"><div class="k">Km</div><div class="big" style="font-size:24px">${fmtKm(mKm)}</div></div>
         <div class="card" style="padding:10px 12px"><div class="k">Job hrs</div><div class="big" style="font-size:22px;white-space:nowrap">${fmtHMs(mH)}</div></div>
-      </div>
+      </div></div>
       <div class="col">${historyJobs(keys)}</div><div class="col">
       <h2 style="padding:6px 2px 0">TIME SHEETS</h2>
       ${keys.length ? keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
@@ -1253,8 +1325,9 @@
         let pill = s.status!=='submitted' ? '<span class="pill prog">In progress</span>' : f.x.length ? `<span class="pill bad">X · ${esc(f.x.join(', '))}</span>` : f.w.length ? `<span class="pill warn">W · ${esc(f.w.join(', '))}</span>` : '<span class="pill ok">All A</span>';
         return `<button class="job" data-detail="${k}" style="flex-direction:column;align-items:stretch;gap:8px">
           <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">${esc(niceDate(k))}</span>${pill}</span>
-          <span class="hint" style="display:flex;gap:14px;color:var(--label)"><span>${(s.jobs||[]).length} jobs</span><span>${fmtHM(jobHours(s))} job card</span><span>${fmtKm(km)} km</span></span></button>`; }).join('')
-        : `<div class="empty">No time sheets yet.</div>`}
+          <span class="hint" style="display:flex;gap:14px;color:var(--label)"><span>${(s.jobs||[]).length} jobs</span><span>${fmtHM(jobHours(s))} job card</span><span>${fmtKm(km)} km</span></span>
+          ${(() => { const z = payHours(s, k), h = holidayName(k); return payLine(z) ? `<span class="hint" style="color:var(--navyDeep);font-weight:600">${s.clockIn ? esc(s.clockIn) + '–' + esc(s.clockOut || '') + ' · ' : ''}${esc(payLine(z))}${h ? ' · ' + esc(h) : ''}</span>` : ''; })()}</button>`; }).join('')
+        : `<div class="empty">No time sheets in this month.</div>`}
       </div><div class="span">${accountCard()}
       ${storeLine()}</div></main>` + tabs('history');
   }
@@ -1382,6 +1455,7 @@
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:8px">
         <div class="hint">Odometer ${fmtKm(s.firstOdo)} → ${fmtKm(last)} km${s.clockIn?` · ${esc(s.clockIn)}–${esc(s.clockOut||'')}`:''}</div>
+        ${payLine(payHours(s, k)) ? `<div style="font-size:14px;font-weight:700;color:var(--navyDeep)">Hours: ${esc(payLine(payHours(s, k)))}${holidayName(k) ? ' · ' + esc(holidayName(k)) : ''}</div>` : ''}
         ${(s.jobs||[]).map((j,i)=>{ const iv = invLeft(k, i), has = !!(j.card || j.sched || iv.total), open = has && dayFolds(k).includes(i);
           // a client job folds: tap it to show its Client's inventory and Reports; the line shows how many items and reports it has
           const head = `<span class="num-badge" style="width:26px;height:26px;font-size:12px">${i+1}</span><span style="flex:1;font-size:14px;text-align:left">${esc([j.card,j.customer||j.desc].filter(Boolean).join(' · '))}${j.internal ? ' <span class="chip int">Internal</span>' : ''}<br><span class="hint">${j.done?'<b style="color:var(--A)">✓ Completed</b> · ':'Not finished · '}${j.contact?'Contact: '+esc(j.contact)+' · ':''}odo ${fmtKm(j.odo)} km${jobSplit(s, i)?' · '+esc(jobSplit(s, i)):''}${j.notes?' · '+esc(j.notes):''}</span>${has ? `<br><span class="dcnt">📋 ${iv.total ? iv.total + (iv.total === 1 ? ' item' : ' items') : 'Inventory'} · 🔍 <span data-drep="${i}">Reports</span></span>` : ''}</span><b>${fmtHM(jobTotal(s, i))}</b>${has ? `<span class="dch" aria-hidden="true">${open ? '▾' : '▸'}</span>` : ''}`;
@@ -1694,6 +1768,8 @@
       confirmBox(left.open + ' of ' + left.total + ' inventory items are not marked Safe or Unsafe yet. Finish the job anyway?', 'Finish anyway', fin); });
     app.querySelectorAll('[data-finishk]').forEach(b => b.onclick = () => { const k = b.dataset.finishk; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.finishi), _finishing:true, schedId:null }); });
     app.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => go('detail', { detailKey:b.dataset.detail }));
+    app.querySelectorAll('[data-pym]').forEach(b => b.onclick = () => { state.payYm = b.dataset.pym; render(); });
+    app.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { state.histMonth = b.dataset.hm; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-pjk]').forEach(b => b.onclick = () => go('pastjob', { pjKey:b.dataset.pjk, pjIdx:Number(b.dataset.pji) }));
     app.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => openReport(state.pjKey, Number(b.dataset.pj), b.dataset.type, true));
     app.querySelectorAll('[data-pjedit]').forEach(b => b.onclick = () => { const k = state.pjKey; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.pjedit), _finishing:false, _jobBack:'pastjob' }); });
