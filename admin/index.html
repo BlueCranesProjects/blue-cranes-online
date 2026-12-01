@@ -88,8 +88,10 @@
   const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','inv','export','print','paper','admins','mail','techs'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
   // ?printrun=auto: opened by the office computer's 6:00 print program – go straight to Print run and make the files
   const AUTOPRINT = (() => { try { return new URLSearchParams(location.search).get('printrun') === 'auto'; } catch(e){ return false; } })();
+  // ?backup=auto: opened by the office computer's daily backup program (05:45) – save yesterday's jobs as a zip in Downloads
+  const AUTOBACKUP = (() => { try { return new URLSearchParams(location.search).get('backup') === 'auto'; } catch(e){ return false; } })();
   const VIEWK = 'bco-admin-view'; const savedView = (() => { try { return JSON.parse(sessionStorage.getItem(VIEWK) || '{}') || {}; } catch(e){ return {}; } })();
-  const S = { tab:AUTOPRINT ? 'print' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invJob:'', invSite:'', invCust:'', invSkip:[], nj:{}, invProg:{} };
+  const S = { tab:AUTOPRINT ? 'print' : AUTOBACKUP ? 'export' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invJob:'', invSite:'', invCust:'', invSkip:[], nj:{}, invProg:{} };
   const nameOf = email => { const u = S.users.find(x => x.email === email); return u ? (u.name || email) : ''; };
 
   // ---------- Excel helpers ----------
@@ -629,17 +631,35 @@
     let eq = null, fk = null, cz = null, mz = null;
     try {
       say('Collecting…'); const groups = pre || await collectGroups(from, to);
-      if (!groups.length){ end(); if (box) box.remove(); toast('Nothing found for those dates'); return; }
-      say('Loading tools…');
-      eq = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
-      if (groups.some(g => g.reps.some(r => r._mc))) mz = await hiddenTool('../mancage/?embed=1', w => w.BCM && w.jspdf && w.BCM);
-      if (groups.some(g => g.reps.some(r => !r._cr && !r._mc))) fk = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
-      if (groups.some(g => g.reps.some(r => r._cr))) cz = await hiddenTool('../crane/?embed=1', w => w.BCC && w.jspdf && w.BCC);
+      if (!groups.length){ end(); if (box) box.remove(); if (opts.auto) return { jobs:0, files:0, parts:[] }; toast('Nothing found for those dates'); return; }
+      // the tools that make the PDFs; closed and opened again between parts, so their memory is given back
+      const tools = async () => { say('Loading tools…'); for (const t of [eq, fk, cz, mz]) if (t) t.done(); eq = fk = cz = mz = null;
+        eq = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
+        if (groups.some(g => g.reps.some(r => r._mc))) mz = await hiddenTool('../mancage/?embed=1', w => w.BCM && w.jspdf && w.BCM);
+        if (groups.some(g => g.reps.some(r => !r._cr && !r._mc))) fk = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
+        if (groups.some(g => g.reps.some(r => r._cr))) cz = await hiddenTool('../crane/?embed=1', w => w.BCC && w.jspdf && w.BCC); };
+      await tools();
       for (let i = 0; i < 50 && !window.JSZip; i++){ if (!document.getElementById('jszipS')){ const sc = document.createElement('script'); sc.id = 'jszipS'; sc.src = '../vendor/jszip.min.js'; document.head.appendChild(sc); } await new Promise(r => setTimeout(r, 100)); }
-      const top = label || `Blue Cranes ${from} to ${to}`, zip = new JSZip(), root = zip; const own = async b => new Uint8Array(await b.arrayBuffer());
-      const usedDir = {}; let nFiles = 0;   // job folders straight in the zip, short names (Windows can't unzip paths over 260 characters)
+      // A long period is split into parts (a few jobs per zip): each part is saved, then let go, so a phone or PC never holds
+      // everything in memory at once (that made the page restart half-way). One part = one zip, exactly as before.
+      const PER = isPhone() ? 4 : 8, CAP = (isPhone() ? 40 : 120) * 1048576, nParts = Math.ceil(groups.length / PER);
+      const top = label || `Blue Cranes ${from} to ${to}`; let zip = new JSZip(), root = zip, bytes = 0, part = 1, inPart = 0, saved = [];
+      const own = async b => { const u = new Uint8Array(await b.arrayBuffer()); bytes += u.length; return u; };
+      let usedDir = {}; let nFiles = 0;   // job folders straight in the zip, short names (Windows can't unzip paths over 260 characters)
+      const partName = last => (last && part === 1) ? top : `${top} part ${part}`;
+      // pack this part and wait for the tap that saves it (a fresh tap, so the browser never blocks the download)
+      const savePart = async last => { say(last && part === 1 ? 'Packing the zip…' : `Packing part ${part}…`);
+        const blob = await zip.generateAsync({ type:'blob', streamFiles:true }); zip = root = null;
+        const name = partName(last) + '.zip';
+        if (!last && opts.auto){ dlFile({ blob, name }); saved.push(name); await new Promise(r => setTimeout(r, 1500)); zip = root = new JSZip(); bytes = 0; inPart = 0; usedDir = {}; part++; await tools(); return null; }
+        if (!last){ await new Promise(res => { const m = exportBox(`<h2>Part ${part} ready</h2><div style="font-size:14px;line-height:1.5"><b>${inPart} ${inPart === 1 ? 'job' : 'jobs'}</b> · ${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB<br>Save it, then the next part is made. ${groups.length} jobs in about ${nParts} parts.</div>
+            <button class="btn primary" id="xbSave">⬇ Save part ${part} and go on</button>`);
+            m.querySelector('#xbSave').onclick = () => { dlFile({ blob, name }); saved.push(name); toast('Part ' + part + ' saved to Downloads'); m.remove(); res(); }; });
+          zip = root = new JSZip(); bytes = 0; inPart = 0; usedDir = {}; part++; await tools(); return null; }
+        return { blob, name }; };
       for (let gi = 0; gi < groups.length; gi++){
-        const g = groups[gi], l = JSON.parse(JSON.stringify(g.l)); say(`Job ${gi + 1} of ${groups.length}…`);
+        if (inPart && (inPart >= PER || bytes > CAP)) await savePart(false);
+        const g = groups[gi], l = JSON.parse(JSON.stringify(g.l)); say(`Job ${gi + 1} of ${groups.length}…${part > 1 || nParts > 1 ? ` (part ${part})` : ''}`); inPart++;
         let dn = BC.zipDir(l.job, l.customer, l.date); if (usedDir[dn]) dn += ' (' + (++usedDir[dn]) + ')'; else usedDir[dn] = 1;
         const dir = root.folder(dn); const usedF = {}; const put = async (f) => { let n = BC.zipFile(f.name); if (usedF[n]) n = n.replace(/(\.\w+)$/, ' (' + (++usedF[n]) + ')$1'); else usedF[n] = 1; dir.file(n, await own(f.blob)); nFiles++; };
         const tech = { name:g.prof.name || g.u.name || '', signature:g.prof.signature || '', lmi:lmiFor(g.u.email) }; l.techLmi = tech.lmi; let jut; const parts = [], flp = [], crp = [], tcp = [], mcp = [], mtp = [];
@@ -661,12 +681,12 @@
           if (l.date){ const ts = await sheetFileOf(g.u.uid, l.date, { card:l.job, customer:l.customer }); if (ts) await put(ts); }
         } catch(e){ console.error(e); dir.file('PROBLEM.txt', 'Some files of this job could not be made: ' + (e && e.message || e)); }
       }
-      say('Packing the zip…');
-      const blob = await zip.generateAsync({ type:'blob', streamFiles:true }); end();
+      const { blob, name } = await savePart(true); end();
+      if (opts.auto){ dlFile({ blob, name }); saved.push(name); if (box) box.remove(); return { jobs:groups.length, files:nFiles, parts:saved }; }
       // a fresh tap saves the file, so the browser never blocks it or leaves the page
-      const m = exportBox(`<h2>Export ready</h2><div style="font-size:14px;line-height:1.5"><b>${groups.length} ${groups.length === 1 ? 'job' : 'jobs'}, ${nFiles} files</b><br>${esc(top)}.zip · ${(blob.size / 1048576).toFixed(1)} MB</div>
-        <button class="btn primary" id="xbSave">⬇ Save the zip folder</button><button class="btn secondary" id="xbClose">Close</button>`);
-      m.querySelector('#xbSave').onclick = () => { dlFile({ blob, name:top + '.zip' }); toast('Saved to Downloads');
+      const m = exportBox(`<h2>Export ready</h2><div style="font-size:14px;line-height:1.5"><b>${groups.length} ${groups.length === 1 ? 'job' : 'jobs'}, ${nFiles} files</b><br>${part > 1 ? `Last part: ${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB (parts 1–${part - 1} are already in Downloads)` : `${esc(name)} · ${(blob.size / 1048576).toFixed(1)} MB`}</div>
+        <button class="btn primary" id="xbSave">⬇ Save ${part > 1 ? 'the last part' : 'the zip folder'}</button><button class="btn secondary" id="xbClose">Close</button>`);
+      m.querySelector('#xbSave').onclick = () => { dlFile({ blob, name }); toast(part > 1 ? 'All ' + part + ' parts saved to Downloads' : 'Saved to Downloads');
         // a backup counts once the zip is saved
         if (opts.backup){ S.backup = { kind:'backup', at:Date.now(), from, to, jobs:groups.length, by:window.Cloud.email() }; try { window.Cloud.putItem('backup', S.backup); } catch(e){} render(); } };
       m.querySelector('#xbClose').onclick = () => m.remove();
@@ -860,7 +880,7 @@
   async function printZip(btn){ const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
     try { for (let i = 0; i < 50 && !window.JSZip; i++){ if (!document.getElementById('jszipS')){ const sc = document.createElement('script'); sc.id = 'jszipS'; sc.src = '../vendor/jszip.min.js'; document.head.appendChild(sc); } await new Promise(r => setTimeout(r, 100)); }
       const zip = new JSZip(), dir = zip.folder('Blue Cranes print program');
-      for (const f of ['bc-print.ps1', 'Install print program.bat', 'Print now.bat', 'Switch on 6am print.bat', 'READ ME.txt']){ const r = await fetch('../print/' + encodeURIComponent(f), { cache:'no-store' }); if (!r.ok) throw new Error(f); dir.file(f, await r.blob()); }
+      for (const f of ['bc-print.ps1', 'Install print program.bat', 'Print now.bat', 'Switch on 6am print.bat', 'bc-backup.ps1', 'Back up now.bat', 'Switch on daily backup.bat', 'READ ME.txt']){ const r = await fetch('../print/' + encodeURIComponent(f), { cache:'no-store' }); if (!r.ok) throw new Error(f); dir.file(f, await r.blob()); }
       dlFile({ blob:await zip.generateAsync({ type:'blob' }), name:'Blue Cranes print program.zip' }); toast('Downloaded – open the zip and run Install print program'); }
     catch(e){ console.error(e); toast('Could not make the zip'); } finally { btn.disabled = false; btn.textContent = old; } }
   function wirePrint($){
@@ -909,16 +929,36 @@
       </tbody></table></div>`;
   }
   // ---------- weekly backup: a dated copy of every job, saved by the office (e.g. to Google Drive) ----------
-  const backupDays = () => S.backup && S.backup.at ? Math.floor((Date.now() - S.backup.at) / 86400000) : null;
+  const backupDays = () => { const t = Math.max((S.backup && S.backup.at) || 0, (S.daily && S.daily.ok && S.daily.at) || 0); return t ? Math.floor((Date.now() - t) / 86400000) : null; };   // the office PC's daily backup counts too
   const backupFrom = () => { if (S.backup && S.backup.to){ const d = new Date(S.backup.to + 'T12:00:00'); d.setDate(d.getDate() - 1); return keyOf(d); } return '2026-01-01'; };
   function backupBar(){ if (S.tab !== 'export') return ''; const n = backupDays(); if (n != null && n < 7) return '';
     return `<div role="status" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#FFF4CC;border:1px solid #f0dc8a;border-radius:12px;padding:10px 14px;margin:12px auto 0;max-width:1100px;color:#6B5200;font-size:14px">
       <span style="font-size:20px">🗂</span><span style="flex:1;min-width:200px"><b>${n == null ? 'No backup yet' : 'Last backup ' + n + ' days ago'}</b> – save a copy of every job (e.g. to Google Drive) once a week.</span>
       <button class="btn navy" id="bkGo" style="width:auto">Back up now</button></div>`; }
-  function backupCard(){ const n = backupDays(), when = S.backup && S.backup.at ? new Date(S.backup.at).toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '';
+  // ---------- the office PC's daily backup (print/bc-backup.ps1 opens Admin with ?backup=auto at 05:45) ----------
+  // Saves the jobs of the days since the last daily backup (at most the last 7 days, up to yesterday) as
+  // BC-BACKUP_<from>_to_<to>.zip (in parts when there are many) and BC-BACKUP_DONE_<date>.txt in Downloads; the program then
+  // moves them to the Google Drive backup folder. office/backup-daily remembers the last day backed up (shared by all admins).
+  async function autoBackup(){
+    const day = d => keyOf(d), yest = new Date(Date.now() - 864e5), to = day(yest);
+    let last = null; try { last = (await window.Cloud.getItem('backup-daily')) || null; } catch(e){}
+    const week = day(new Date(Date.now() - 7 * 864e5)); let from = last && last.to ? day(new Date(Date.parse(last.to + 'T12:00:00') + 864e5)) : to; if (from < week) from = week;
+    const stamp = day(new Date()); let note = '', res = null, ok = false;
+    if (from > to) note = 'Already backed up up to ' + (last && last.to) + ' – nothing new.';
+    else { const b = document.createElement('button'); try { res = await exportEverything(b, null, `BC-BACKUP_${from}_to_${to}`, { from, to, auto:true }); ok = !!res; } catch(e){ note = 'Problem: ' + (e && e.message || e); } }
+    if (res) note = res.jobs ? `${res.jobs} ${res.jobs === 1 ? 'job' : 'jobs'}, ${res.files} files in ${res.parts.length} zip${res.parts.length === 1 ? '' : 's'}: ${res.parts.join(', ')}` : 'No jobs on those days.';
+    if (ok || from > to){ S.daily = { kind:'backup-daily', ok:true, at:Date.now(), from: from > to ? (last && last.from) : from, to: from > to ? (last && last.to) : to, jobs:(res && res.jobs) || 0, parts:(res && res.parts) || [], by:window.Cloud.email() };
+      try { await window.Cloud.setItem('backup-daily', S.daily); } catch(e){ note += ' (could not record it in Firebase: ' + (e && e.message || e) + ')'; } }
+    dlFile({ blob:new Blob([`Blue Cranes daily backup ${stamp}\r\nDays: ${from} to ${to}\r\n${note}\r\n${ok || from > to ? 'OK' : 'NOT DONE'}\r\n`], { type:'text/plain' }), name:`BC-BACKUP_DONE_${stamp}.txt` });
+    render(); }
+  function dailyLine(){ const d = S.daily; if (!d || !d.at) return '<div class="hint" style="font-size:14px;line-height:1.5"><b>Daily backup by the office PC:</b> not switched on yet. On the office PC: <button class="btn secondary" id="bkZip" style="width:auto;padding:4px 10px">⬇ Download the office PC program</button>, open the zip, run <b>Install print program</b>, then <b>Switch on daily backup</b>. Every day at 05:45 it saves the day before\'s jobs to Google Drive → My Drive → Blue Cranes backups.</div>';
+    const n = Math.floor((Date.now() - d.at) / 864e5), w = new Date(d.at).toLocaleString('en-ZA', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+    return `<div style="font-size:14px;line-height:1.5;color:${n > 2 ? 'var(--warn)' : 'var(--ok)'}"><b>${n > 2 ? '⚠' : '✓'} Daily backup by the office PC:</b> last ran ${esc(w)}${d.to ? ` – jobs up to ${esc(d.to)}` : ''}${d.jobs ? ` (${d.jobs} ${d.jobs === 1 ? 'job' : 'jobs'})` : ''}.${n > 2 ? ' It has not run for ' + n + ' days – is the office PC on?' : ''}</div>`; }
+  function backupCard(){ const n = backupDays(), hn = S.backup && S.backup.at ? Math.floor((Date.now() - S.backup.at) / 864e5) : null, when = S.backup && S.backup.at ? new Date(S.backup.at).toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '';
     const due = n == null || n >= 7;
-    return `<section class="card wide" id="bkCard" style="border-color:${due ? '#f0dc8a' : 'var(--line)'};background:${due ? '#FFFBEA' : '#fff'}"><h2>Weekly backup</h2>
-      <div style="font-size:15px;line-height:1.5">${n == null ? '<b>No backup yet.</b>' : `Last backup: <b>${esc(when)}</b> (${n === 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'}) – jobs from ${esc(S.backup.from)} to ${esc(S.backup.to)}.`}</div>
+    return `<section class="card wide" id="bkCard" style="border-color:${due ? '#f0dc8a' : 'var(--line)'};background:${due ? '#FFFBEA' : '#fff'}"><h2>Backup</h2>
+      ${hn == null ? (n == null ? '<div style="font-size:15px;line-height:1.5"><b>No backup yet.</b></div>' : '') : `<div style="font-size:15px;line-height:1.5">Last backup by hand: <b>${esc(when)}</b> (${hn === 0 ? 'today' : hn === 1 ? 'yesterday' : hn + ' days ago'}) – jobs from ${esc(S.backup.from)} to ${esc(S.backup.to)}.</div>`}
+      ${dailyLine()}
       <button class="btn ${due ? 'primary' : 'secondary'}" id="bkNow" style="width:auto">⬇ Back up now – jobs from ${esc(backupFrom())} to today</button>
       <span class="hint">Every job, report, certificate, inventory and time sheet in one zip folder. Save it to the company's Google Drive or OneDrive. It starts one day before the last backup, so nothing is missed. The reminder comes back after 7 days.</span></section>`; }
   function vExport(){
@@ -1060,6 +1100,7 @@
       render(); };
     if (xq){ xq.onkeydown = e => { if (e.key === 'Enter') doSearch(); }; $('xaSearch').onclick = doSearch; }
     { const g = $('bkGo'); if (g) g.onclick = () => { S.tab = 'export'; render(); const c = $('bkCard'); if (c) c.scrollIntoView({ block:'start' }); }; }
+    { const bz = $('bkZip'); if (bz) bz.onclick = () => printZip(bz); }
     { const b = $('bkNow'); if (b) b.onclick = () => { const to = keyOf(new Date()), from = backupFrom(); exportEverything(b, null, 'Blue Cranes backup ' + to, { from, to, backup:true }); }; }
     const ea = $('expAll'); if (ea) ea.onclick = () => exportEverything(ea, S.xfound, `Blue Cranes ${S.xg.from} to ${S.xg.to}${S.xaQ ? ' - ' + S.xaQ.replace(/[\\/:*?"<>|]+/g, '-') : ''}`);
     app.querySelectorAll('[data-xone]').forEach(b => b.onclick = () => { const g = (S.xfound || [])[Number(b.dataset.xone)]; if (g) exportEverything(b, [g], `Blue Cranes ${g.l.date} - Job ${String(g.l.job || 'no nr').replace(/[\\/:*?"<>|]+/g, '-')} - ${String(g.l.customer || 'Customer').replace(/[\\/:*?"<>|]+/g, '-')}`); });
@@ -1561,6 +1602,7 @@
     // show the last jobs straight away (this tab's copy), then fetch the latest
     let shown = false; try { const c = JSON.parse(sessionStorage.getItem(cacheK) || 'null'); if (c && c.jobs){ S.jobs = c.jobs; S.users = c.users || []; render(); shown = true; if (savedView.y && savedView.tab === S.tab) window.scrollTo(0, savedView.y); } } catch(e){}
     try { S.backup = await window.Cloud.getItem('backup'); } catch(e){ S.backup = null; }
+    try { S.daily = await window.Cloud.getItem('backup-daily'); } catch(e){ S.daily = null; }
     try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); } catch(e){ S.owner = false; }
     await loadTechs();
     if (S.tab === 'admins' && !S.owner) S.tab = 'techs';
@@ -1571,6 +1613,7 @@
     if (S.tab === 'paper') loadPapers(); if (S.tab === 'admins' && S.owner) loadAdmins();
     if (S.tab === 'mail') prepMail();
     if (S.tab === 'print'){ await prepPrint(); if (AUTOPRINT) runPrint(null, true); }
+    if (AUTOBACKUP) autoBackup();
     try { const x = sessionStorage.getItem('bco-admin-export'); if (x){ sessionStorage.removeItem('bco-admin-export');
       exportBox(`<h2>The export stopped</h2><span class="hint" style="font-size:14px">The page restarted while the export was busy (${esc(x)}). This happens when a phone runs out of memory. Try a shorter period or one technician, or do the export on the computer.</span><button class="btn secondary" id="xbClose">Close</button>`).querySelector('#xbClose').onclick = e => e.target.closest('.xbox').remove(); } } catch(e){}
   })();

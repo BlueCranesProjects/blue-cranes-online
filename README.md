@@ -157,6 +157,8 @@ Everything for a person is under `users/{uid}/items/`:
 ## Backup (rule)
 
 - Admin shows a reminder bar when there is no backup or the last one is 7+ days old. Export jobs → Weekly backup → Back up now makes one zip of every job since a day before the last backup (first time: from 1 Jan 2026); it counts once the zip is saved. The last backup is kept per admin (users/{uid}/items/backup). Save the zip to Google Drive / OneDrive.
+- Long periods are saved in parts (8 jobs per zip on a PC, 4 on a phone; a new part also starts past 120 / 40 MB); each part is saved with a tap and the PDF tools are reloaded between parts, so the page never runs out of memory. Part names are ASCII (`… part 2.zip`): an en dash in a download name makes Chrome call the file "download".
+- Daily backup by the office PC: print/bc-backup.ps1 (Task Scheduler "Blue Cranes daily backup", every day 05:45, made by `Switch on daily backup.bat`) opens Admin with `?backup=auto`. Admin saves the jobs from the day after `office/backup-daily.to` (at most 7 days back; first time yesterday) up to yesterday as `BC-BACKUP_<from>_to_<to>[ part N].zip` without taps, then `BC-BACKUP_DONE_<date>.txt` (also when there is nothing new), and records `office/backup-daily` (shared by all admins; counts for the red dot). The program moves the zips to <Google Drive>\My Drive\Blue Cranes backups (fallback C:\BlueCranes\Backups) and the note to C:\BlueCranes\Logs. The files come with the print program zip (Admin → Print run). Test: scratchpad t214 (11 jobs → 2 parts, nothing new, PC off 2 days).
 - When the project is on the Blaze plan: also switch on Firestore daily backups and point-in-time recovery.
 
 ## Refurbish (rule)

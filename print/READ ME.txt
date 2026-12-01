@@ -15,3 +15,13 @@ Everything prints on one side only - no back to back printing
 (client's copies, technician's copies and certificates).
 After an update: download the zip again and run Install print program again.
 Daily logs: C:\BlueCranes\Logs. Printed files: C:\BlueCranes\Printed.
+
+Daily backup (05:45, before the print run)
+1. Install Google Drive for desktop and sign in (the office Google account).
+2. Run "Install print program" again, then "Switch on daily backup" in C:\BlueCranes.
+3. Test: double-click "Back up now" in C:\BlueCranes.
+Each morning it saves the jobs of the day before as a zip in
+Google Drive > My Drive > Blue Cranes backups (if Google Drive is not
+found: C:\BlueCranes\Backups). Admin > Settings > Export shows when it last ran.
+Chrome must be signed in to Admin and allowed to download several files
+(Chrome asks once - click Allow). Logs: C:\BlueCranes\Logs\backup-<date>.txt
