@@ -737,7 +737,7 @@
     const km = lastOdo(sh) - Number(sh.firstOdo);
     let next;
     if (busyIdx >= 0){ const j = jobs[busyIdx]; next = `<button class="next" data-editjob="${busyIdx}"><div style="flex:1"><div class="t">Next</div><div class="b">Open busy job</div><div class="c">${esc([j.card, j.customer || j.desc].filter(Boolean).join(' · '))}</div></div><span style="font-size:30px">›</span></button>`; }
-    else if (todo.length){ const x = todo[0]; next = `<button class="next" data-schedto="${esc(x.id)}"><div style="flex:1"><div class="t">Next</div><div class="b">${dayNo(x) > 1 ? 'Continue job – day ' + dayNo(x) : 'Start next job'}</div><div class="c">${esc(schedLabel(x))}${x.time ? ' · ' + esc(x.time) : ''}${daysText(x) && dayNo(x) === 1 ? ' · ' + esc(daysText(x)) : ''}</div></div><span style="font-size:30px">›</span></button>`; }
+    else if (todo.length){ const x = todo[0]; next = `<button class="next" data-schedto="${esc(x.id)}"><div style="flex:1"><div class="t">Next</div><div class="b">Start next job</div><div class="c">${esc(schedLabel(x))}${x.time ? ' · ' + esc(x.time) : ''}${daysText(x) ? ' · ' + esc(daysText(x)) : ''}</div></div><span style="font-size:30px">›</span></button>`; }
     else if (jobs.length){ next = `<button class="next" data-go="end"><div style="flex:1"><div class="t">All jobs done</div><div class="b">End day</div><div class="c">Last odometer and clock times</div></div><span style="font-size:30px">›</span></button>`; }
     else next = `<button class="next" data-addjob><div style="flex:1"><div class="t">No jobs for today</div><div class="b">Start an unplanned job</div></div><span style="font-size:30px">›</span></button>`;
     const svc = kmToService(sh); const tv = travelInfo(sh, key);
@@ -746,7 +746,7 @@
     const cards = jobs.map((j, i) => trav(i) + (j.done
         ? `<div class="jc done"><button class="who" data-jobedit="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}${j.internal ? ' <span class="chip int">Internal</span>' : ''}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', span(j), fmtHM(jobTotal(sh, i)) + (jobSplit(sh, i) ? ' (' + jobSplit(sh, i) + ')' : '')].filter(Boolean).join(' · ')}</span></button>${j.cont ? `<span class="chip" style="background:#FFF4CC;color:#6B5200">Day ${esc(j.day || 1)} – continues</span>` : '<span class="chip done">✓ Done</span>'}</div>`
         : `<div class="jc busy"><button class="who" data-editjob="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}${j.internal ? ' <span class="chip int">Internal</span>' : ''}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', j.day ? 'Day ' + esc(j.day) : '', esc(j.contact || ''), j.startedAt ? 'arrived ' + (hhmm(j.startedAt, key) || new Date(j.startedAt).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' })) : ''].filter(Boolean).join(' · ')}</span></button><button class="go n" data-editjob="${i}">Open</button></div>`))
-      .concat(todo.map(x => `<div class="jc"><button class="who" data-schedopen="${esc(x.id)}"><span class="n">${esc(x.customer || x.card || 'Job')}</span><span class="h">${[x.card ? 'Job ' + esc(x.card) : '', daysText(x) ? '<b>' + esc(daysText(x)) + '</b>' : '', x.time ? esc(x.time) : '', esc(x.contact || '')].filter(Boolean).join(' · ')}</span></button><button class="go y" data-schedto="${esc(x.id)}">${dayNo(x) > 1 ? 'Continue' : 'Start'}</button></div>`));
+      .concat(todo.map(x => `<div class="jc"><button class="who" data-schedopen="${esc(x.id)}"><span class="n">${esc(x.customer || x.card || 'Job')}</span><span class="h">${[x.card ? 'Job ' + esc(x.card) : '', daysText(x) ? '<b>' + esc(daysText(x)) + '</b>' : '', x.time ? esc(x.time) : '', esc(x.contact || '')].filter(Boolean).join(' · ')}</span></button><button class="go y" data-schedto="${esc(x.id)}">Start</button></div>`));
     const nDone = jobs.filter(j => j.done).length, nBusy = jobs.length - nDone;
     return headerSteps(niceDate(key,true), 'Jobs', sh) + `<main class="two" style="gap:12px"><div class="col">
       ${next}
@@ -837,7 +837,7 @@
     if (!sheetReady(k)){ toast('Do the vehicle inspection and start the sheet first'); state.activeDate = null; go('today', { schedId:null }); return; }
     const had = (sh.jobs || []).findIndex(j => j.sched === id);
     if (had >= 0){ state.activeDate = null; go('jobpage', { jobIdx:had, schedId:null }); return; }
-    askOdo(k, (dayNo(x) > 1 ? 'Continue ' : 'Start ') + ([x.card, x.customer].filter(Boolean).join(' · ') || 'job') + (dayNo(x) > 1 ? ' – day ' + dayNo(x) : ''), odo => {
+    askOdo(k, 'Start ' + ([x.card, x.customer].filter(Boolean).join(' · ') || 'job') + (daysText(x) ? ' – ' + daysText(x).toLowerCase() : ''), odo => {
       sh.jobs = sh.jobs || [];
       const day = dayNo(x);
       sh.jobs.push(Object.assign({ sched:id, card:x.card || '', customer:x.customer || '', contact:x.contact || '', order:x.order || '', site:x.site || '', odo, arrOdo:odo, hrs:0, notes:x.notes || '', done:false, startedAt:new Date().toISOString() }, day > 1 ? { day } : {}));
@@ -861,9 +861,14 @@
       <button class="tile light" data-fl="${state.jobIdx}" data-type="EQUIPMENT"><span class="ic">${ICON.list}</span><span><span class="tt" style="display:block">Client's inventory</span><span class="ss" style="display:block">Equipment per location, SWL, safe / unsafe</span></span><span class="cnt" id="cntE"></span></button>`}
       </div><div class="col">
       ${j.internal ? '' : '<div id="thisJob"></div>'}
-      <button class="btn primary" style="margin-top:10px;height:60px;font-size:18px" data-jobfinish="${state.jobIdx}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Finish job</button>
-      ${j.internal ? '' : `<button class="btn secondary" style="margin-top:8px;height:52px;font-size:16px" data-jobcont="${state.jobIdx}">Continue tomorrow</button>
-      <span class="hint" style="text-align:center">Job takes more than a day? Save today's hours – no client signature yet. The job comes back on your next day.</span>`}
+      ${(() => { const sx = j.sched && state.schedule[j.sched], planned = Math.max(1, Number(sx && sx.days) || 1), dn = Number(j.day) || (sx ? dayNo(sx) : 1);
+        // a job the office planned for several days: each day is a normal job; before the last day "Finish today" saves the day
+        // (no client signature) and the job is on the Jobs tab again the next planned day; the client signs on the last day
+        if (!j.internal && planned > 1 && dn < planned) return `<button class="btn primary" style="margin-top:10px;height:60px;font-size:18px" data-jobcont="${state.jobIdx}">✓ Finish today – day ${dn} of ${planned}</button>
+      <span class="hint" style="text-align:center">Saves today's hours. The job is on your Jobs tab again on the next planned day. The client signs on the last day.</span>
+      <button class="btn secondary" style="margin-top:8px;height:52px;font-size:16px" data-jobfinish="${state.jobIdx}">Job completed early – client signs off</button>`;
+        return `<button class="btn primary" style="margin-top:10px;height:60px;font-size:18px" data-jobfinish="${state.jobIdx}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Finish job</button>
+      ${j.internal ? '' : `<button type="button" data-jobcont="${state.jobIdx}" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:15px;font-family:inherit;padding:10px;cursor:pointer">Not finished – carry on tomorrow</button>`}`; })()}
       <button type="button" data-jobedit="${state.jobIdx}" style="border:0;background:none;color:var(--muted);font-weight:600;font-size:14px;font-family:inherit;padding:10px;cursor:pointer">⋯ Edit job details</button>
     </div></main>`;
   }
@@ -1014,7 +1019,7 @@
       ${due.map(x => `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-left:5px solid var(--yellow)">
         <button type="button" data-schedopen="${esc(x.id)}" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;border:0;background:none;padding:4px 0;text-align:left;font-family:inherit;color:inherit;cursor:pointer"><span style="font-size:15px;font-weight:600">${esc(schedLabel(x))}</span>
         <span class="hint">${daysText(x) ? '<b style="color:var(--navy)">' + esc(daysText(x)) + '</b> · ' : ''}${x.time ? esc(x.time) : 'Any time'}${x.contact ? ' · ' + esc(x.contact) : ''}${x.notes ? ' · ' + esc(x.notes) : ''}</span></button>
-        <button class="btn primary" style="width:auto;height:44px;font-size:14px" data-schedto="${esc(x.id)}">${dayNo(x) > 1 ? '▶ Continue · day ' + dayNo(x) : ICON.plus + ' Start job'}</button></div>`).join('')}`;
+        <button class="btn primary" style="width:auto;height:44px;font-size:14px" data-schedto="${esc(x.id)}">${ICON.plus + ' Start job'}</button></div>`).join('')}`;
   }
   function dayOpen(k, tk){ const o = state._dayOpen || (state._dayOpen = (() => { try { return JSON.parse(sessionStorage.getItem('bco-sched-open') || '{}'); } catch(e){ return {}; } })());
     return !!o[k]; }
@@ -1201,7 +1206,7 @@
       <button class="btn secondary" type="button" data-finishk="${sj.k}" data-finishi="${sj.i}">✓ Finish job</button>`);
     if (!onDay(x, tk) && !x.cont) return box(`${invButton(x)}<span class="hint">You can open the inventory now. The job itself can be started on ${esc(niceDate(x.date))}.</span>`);
     const dn = dayNo(x);
-    return box(`${dn > 1 ? `<div style="display:flex;align-items:center;gap:8px"><span class="pill warn">${esc(daysText(x))}</span><span class="hint">Worked ${esc((x.parts || []).map(d => niceDate(d).replace(/,? \d{4}$/, '')).join(', '))}</span></div>` : ''}${invButton(x)}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${dn > 1 ? '▶ Continue job – day ' + dn : ICON.plus + ' Start job'}</button>
+    return box(`${dn > 1 ? `<div style="display:flex;align-items:center;gap:8px"><span class="pill warn">${esc(daysText(x))}</span><span class="hint">Worked ${esc((x.parts || []).map(d => niceDate(d).replace(/,? \d{4}$/, '')).join(', '))}</span></div>` : ''}${invButton(x)}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${ICON.plus + ' Start job'}</button>
       <span class="hint">${sheetReady(tk) ? 'Reports (crane / hoist, forklift, man cage) open once the job is started.' : 'Do the vehicle inspection and start today\'s sheet first.'}</span>`);
   }
   function viewSchedJob(){

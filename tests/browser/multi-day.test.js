@@ -26,7 +26,7 @@ const sheet = (date, odo) => ({ kind:'sheet', date, tech:'Tiaan van Tonder', fir
   let t = await txt();
   check('day 1: the job shows with "Day 1 of 3"', /Distell Stellenbosch/.test(t) && /Day 1 of 3/.test(t), t.slice(0, 400));
   await p.locator('.go[data-schedto="A_J-C500"]').click(); await p.fill('#arrOdo', '1050'); await p.click('#mYes'); await p.waitForTimeout(800);
-  t = await txt(); check('job page has ⏸ Continue tomorrow', /Continue tomorrow/.test(t)); await p.screenshot({ path:'/tmp/md-jobpage.png' });
+  t = await txt(); check('day 1 of 3: job page has "Finish today – day 1 of 3" (no client sign-off yet)', /Finish today – day 1 of 3/.test(t) && /Job completed early/.test(t), t.slice(0, 500)); await p.screenshot({ path:'/tmp/md-jobpage.png' });
   check('office sees Busy', DB['jobs/J-C500'].status === 'busy');
   await at(D1 + 'T16:30:00+02:00');
   await p.click('[data-jobcont]'); await p.waitForTimeout(500); t = await txt();
@@ -40,7 +40,7 @@ const sheet = (date, odo) => ({ kind:'sheet', date, tech:'Tiaan van Tonder', fir
   await p.screenshot({ path:'/tmp/md-day1.png' });
   // ---- day 2 ----
   await at(D2 + 'T08:30:00+02:00'); await p.reload(); await p.waitForTimeout(3000); t = await txt();
-  check('day 2: "Continue job – day 2" on today', /Continue job – day 2/.test(t), t.slice(0, 500));
+  check('day 2: shows like a normal job – "Start next job · Day 2 of 3"', /Start next job/.test(t) && /Day 2 of 3/.test(t), t.slice(0, 500));
   await p.screenshot({ path:'/tmp/md-day2.png' });
   await p.locator('.go[data-schedto="A_J-C500"]').click(); await p.fill('#arrOdo', '1250'); await p.click('#mYes'); await p.waitForTimeout(800);
   const j2 = (DB['users/u-tiaanbccoza/items/sheet-' + D2].jobs || [])[0];
@@ -50,8 +50,9 @@ const sheet = (date, odo) => ({ kind:'sheet', date, tech:'Tiaan van Tonder', fir
   check('office: day 2 worked', JSON.stringify(DB['jobs/J-C500'].parts) === JSON.stringify([D1, D2]));
   // ---- day 3: finish ----
   await at(D3 + 'T08:00:00+02:00'); await p.reload(); await p.waitForTimeout(3000); t = await txt();
-  check('day 3: "Continue job – day 3"', /Continue job – day 3/.test(t));
+  check('day 3: "Start next job · Day 3 of 3"', /Start next job/.test(t) && /Day 3 of 3/.test(t));
   await p.locator('.go[data-schedto="A_J-C500"]').click(); await p.fill('#arrOdo', '1450'); await p.click('#mYes'); await p.waitForTimeout(800);
+  t = await txt(); check('day 3 of 3 (last day): the normal Finish job (client signs), no "Finish today"', /Finish job/.test(t) && !/Finish today/.test(t), t.slice(0, 400));
   check('day 1 and 2 do not show as to do on their own days', (await p.evaluate(([a, c]) => { const ts = JSON.parse(localStorage.getItem('dts-v1')); const x = ts.schedule['A_J-C500']; return !!x; }, [D1, D2])));
   // Finish job: the client signs off (the sign-off page), then the finish form – here we only check the office copy stays busy until then
   check('office: still busy before Finish job', DB['jobs/J-C500'].status === 'busy');
