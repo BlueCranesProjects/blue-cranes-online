@@ -108,6 +108,12 @@
   .trav{align-self:center;font-size:13px;font-weight:700;color:var(--label);background:#EEF2F7;border-radius:999px;padding:4px 12px;margin:-4px 0}
   .jc .who{flex:1;min-width:0;border:0;background:none;padding:2px 0;text-align:left;font-family:inherit;color:inherit;cursor:pointer}
   .jc .n{font-weight:700;font-size:16px;display:block}.jc .h{font-size:13px;color:var(--muted);display:block;margin-top:2px}
+  .chip.int{background:#E6E9EF;color:#3D4656}
+  .intq{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .intq button{border:1.5px solid var(--line);background:#fff;color:var(--navyDeep);border-radius:999px;padding:8px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  .kinds{display:flex;gap:8px;flex-wrap:wrap}
+  .kinds button{border:1.5px solid var(--line);background:#fff;color:var(--navyDeep);border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+  .kinds button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
   .chip{font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;white-space:nowrap}.chip.done{background:var(--A);color:#fff}
   .go{height:46px;padding:0 18px;border-radius:12px;border:0;font-weight:800;font-size:15px;font-family:inherit;cursor:pointer;flex-shrink:0}
   .go.y{background:var(--yellow);color:var(--navyDeep)}.go.n{background:var(--navyDeep);color:#fff}
@@ -688,8 +694,8 @@
     const trav = i => tv.before[i] != null ? `<div class="trav">🚚 Travel to this job: ${fmtHM(tv.before[i] / 60)}</div>` : '';
     const span = j => [hhmm(j.startedAt, key), hhmm(j.doneAt, key)].filter(Boolean).join('–');
     const cards = jobs.map((j, i) => trav(i) + (j.done
-        ? `<div class="jc done"><button class="who" data-jobedit="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', span(j), fmtHM(jobTotal(sh, i)) + (jobSplit(sh, i) ? ' (' + jobSplit(sh, i) + ')' : '')].filter(Boolean).join(' · ')}</span></button>${j.cont ? `<span class="chip" style="background:#FFF4CC;color:#6B5200">Day ${esc(j.day || 1)} – continues</span>` : '<span class="chip done">✓ Done</span>'}</div>`
-        : `<div class="jc busy"><button class="who" data-editjob="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', j.day ? 'Day ' + esc(j.day) : '', esc(j.contact || ''), j.startedAt ? 'arrived ' + (hhmm(j.startedAt, key) || new Date(j.startedAt).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' })) : ''].filter(Boolean).join(' · ')}</span></button><button class="go n" data-editjob="${i}">Open</button></div>`))
+        ? `<div class="jc done"><button class="who" data-jobedit="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}${j.internal ? ' <span class="chip int">Internal</span>' : ''}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', span(j), fmtHM(jobTotal(sh, i)) + (jobSplit(sh, i) ? ' (' + jobSplit(sh, i) + ')' : '')].filter(Boolean).join(' · ')}</span></button>${j.cont ? `<span class="chip" style="background:#FFF4CC;color:#6B5200">Day ${esc(j.day || 1)} – continues</span>` : '<span class="chip done">✓ Done</span>'}</div>`
+        : `<div class="jc busy"><button class="who" data-editjob="${i}"><span class="n">${esc(j.customer || j.desc || 'Job')}${j.internal ? ' <span class="chip int">Internal</span>' : ''}</span><span class="h">${[j.card ? 'Job ' + esc(j.card) : '', j.day ? 'Day ' + esc(j.day) : '', esc(j.contact || ''), j.startedAt ? 'arrived ' + (hhmm(j.startedAt, key) || new Date(j.startedAt).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' })) : ''].filter(Boolean).join(' · ')}</span></button><button class="go n" data-editjob="${i}">Open</button></div>`))
       .concat(todo.map(x => `<div class="jc"><button class="who" data-schedopen="${esc(x.id)}"><span class="n">${esc(x.customer || x.card || 'Job')}</span><span class="h">${[x.card ? 'Job ' + esc(x.card) : '', daysText(x) ? '<b>' + esc(daysText(x)) + '</b>' : '', x.time ? esc(x.time) : '', esc(x.contact || '')].filter(Boolean).join(' · ')}</span></button><button class="go y" data-schedto="${esc(x.id)}">${dayNo(x) > 1 ? 'Continue' : 'Start'}</button></div>`));
     const nDone = jobs.filter(j => j.done).length, nBusy = jobs.length - nDone;
     return headerSteps(niceDate(key,true), 'Jobs', sh) + `<main class="two" style="gap:12px"><div class="col">
@@ -698,6 +704,8 @@
       <div style="display:flex;justify-content:space-between;align-items:baseline;padding:4px 2px 0"><h2>TODAY'S JOBS</h2><span class="hint">${[nDone ? nDone + ' done' : '', nBusy ? nBusy + ' busy' : '', todo.length ? todo.length + ' to do' : ''].filter(Boolean).join(' · ') || 'none yet'}</span></div>
       ${cards.join('') || '<div class="empty">No jobs yet.</div>'}
       <button type="button" data-addjob style="border:0;background:none;color:var(--navy);font-weight:800;font-size:16px;font-family:inherit;padding:10px;cursor:pointer">+ Unplanned job</button>
+      ${busyIdx < 0 ? `<div class="intq" aria-label="Internal job – starts now">${QUICK_INT.map(x => `<button type="button" data-intq="${esc(x)}">＋ ${esc(x)}</button>`).join('')}</div>
+      <span class="hint" style="text-align:center">Internal jobs start right away – no client, no sign-off.</span>` : ''}
       </div><div class="col">
       ${comingUp(key)}
       ${jobs.length && busyIdx < 0 && tv.lastFin != null && key === todayKey() ? `<div class="trav">🚚 On the road since ${p2(Math.floor(tv.lastFin / 60))}:${p2(tv.lastFin % 60)} – counted as travel when you arrive at the next job</div>` : ''}
@@ -752,6 +760,13 @@
 
   function hoursSince(iso){ const t = Date.parse(iso || ''); if (isNaN(t)) return 1; return Math.min(24, Math.max(0.25, Math.round((Date.now() - t) / 900000) / 4)); }
   // odometer when arriving at a job's site, so the km between sites add up
+  // internal jobs (no client): safety meeting, office work … – no job card, sign-off, inventory or reports
+  const INTERNAL = ['Safety meeting', 'Office / admin', 'Workshop', 'Training', 'Vehicle', 'Parts run'];
+  const QUICK_INT = ['Safety meeting', 'Office / admin', 'Workshop'];
+  // start an internal job straight away (no odometer question: it carries on from the last reading)
+  function startInternal(k, what){ const sh = state.sheets[k]; if (!sh) return; sh.jobs = sh.jobs || [];
+    const odo = lastOdo(sh); sh.jobs.push({ card:'', customer:what, internal:true, contact:'', order:'', site:'', odo, arrOdo:odo, hrs:0, notes:'', done:false, startedAt:new Date().toISOString() });
+    saveSheet(k); toast(what + ' started'); go('jobpage', { jobIdx:sh.jobs.length - 1, prefill:null, _finishing:false }); }
   function askOdo(k, title, onOk){
     const sh = state.sheets[k]; const last = lastOdo(sh);
     const m = modal(`<div style="font-size:17px;font-weight:700">${esc(title)}</div>
@@ -792,13 +807,13 @@
         ${(() => { const so = invLeft(curKey(), state.jobIdx), site = so.loc || j.site || ''; return j.order || site ? `<div class="hint" style="font-size:14px;color:var(--label)">${[j.order ? 'Order nr: <b>' + esc(j.order) + '</b>' : '', site ? 'Site: <b>' + esc(site) + '</b>' : ''].filter(Boolean).join(' · ')}</div>` : ''; })()}
         ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}
       </section>
-      ${repFold(reportGroups('data-fl', state.jobIdx))}
-      <button class="tile light" data-fl="${state.jobIdx}" data-type="EQUIPMENT"><span class="ic">${ICON.list}</span><span><span class="tt" style="display:block">Client's inventory</span><span class="ss" style="display:block">Equipment per location, SWL, safe / unsafe</span></span><span class="cnt" id="cntE"></span></button>
+      ${j.internal ? `<div class="card" style="padding:12px 14px;font-size:14px"><span class="chip int">Internal</span> No client – no sign-off, inventory or reports. Tap <b>Finish job</b> when you're done.</div>` : `${repFold(reportGroups('data-fl', state.jobIdx))}
+      <button class="tile light" data-fl="${state.jobIdx}" data-type="EQUIPMENT"><span class="ic">${ICON.list}</span><span><span class="tt" style="display:block">Client's inventory</span><span class="ss" style="display:block">Equipment per location, SWL, safe / unsafe</span></span><span class="cnt" id="cntE"></span></button>`}
       </div><div class="col">
-      <div id="thisJob"></div>
+      ${j.internal ? '' : '<div id="thisJob"></div>'}
       <button class="btn primary" style="margin-top:10px;height:60px;font-size:18px" data-jobfinish="${state.jobIdx}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Finish job</button>
-      <button class="btn secondary" style="margin-top:8px;height:52px;font-size:16px" data-jobcont="${state.jobIdx}">Continue tomorrow</button>
-      <span class="hint" style="text-align:center">Job takes more than a day? Save today's hours – no client signature yet. The job comes back on your next day.</span>
+      ${j.internal ? '' : `<button class="btn secondary" style="margin-top:8px;height:52px;font-size:16px" data-jobcont="${state.jobIdx}">Continue tomorrow</button>
+      <span class="hint" style="text-align:center">Job takes more than a day? Save today's hours – no client signature yet. The job comes back on your next day.</span>`}
       <button type="button" data-jobedit="${state.jobIdx}" style="border:0;background:none;color:var(--muted);font-weight:600;font-size:14px;font-family:inherit;padding:10px;cursor:pointer">⋯ Edit job details</button>
     </div></main>`;
   }
@@ -806,6 +821,7 @@
     const key = curKey(); const sh = state.sheets[key]; if (!sh || !checkDone(sh)){ return viewToday(); }
     const editing = state.jobIdx != null; const p = !editing && state.prefill ? state.schedule[state.prefill] : null;
     const j = editing ? sh.jobs[state.jobIdx] : { card: p ? p.card : '', customer: p ? p.customer : '', contact: p ? (p.contact || '') : '', odo:'', hrs:1, notes: p ? p.notes : '' };
+    const intl = editing ? !!j.internal : !p && !!state._intForm;   // internal job (no client)
     const locked = !!(p || (editing && j.sched));
     const ro = locked ? 'readonly aria-readonly="true" style="background:#EEF2F7;color:var(--label);border-style:dashed"' : '';
     const prevIdx = editing ? state.jobIdx - 1 : sh.jobs.length - 1;
@@ -828,6 +844,12 @@
       ${cont ? `<div class="card" style="padding:12px 14px;border-left:5px solid var(--yellow);font-size:14px"><b>The job carries on.</b> Today's travel and hours go on today's time sheet. No client signature, email or printing yet – that happens when you tap <b>Finish job</b> on the last day.</div>` : ''}
       <form id="jobForm" style="display:flex;flex-direction:column;gap:18px">
         <div ${finishing ? 'style="display:none"' : ''} style="display:flex;flex-direction:column;gap:18px">
+        ${!editing && !p ? `<div class="seg" role="group" aria-label="Kind of job" style="width:100%">
+            <button type="button" id="kClient" aria-pressed="${!intl}" style="flex:1;width:auto;height:46px;font-size:15px;${!intl ? 'background:var(--navy);border-color:var(--navy);color:#fff' : ''}">Client job</button>
+            <button type="button" id="kInt" aria-pressed="${intl}" style="flex:1;width:auto;height:46px;font-size:15px;${intl ? 'background:var(--navy);border-color:var(--navy);color:#fff' : ''}">Internal (no client)</button></div>` : ''}
+        ${intl ? `<div class="field"><span class="lab">What is it?</span><div class="kinds" role="group">${INTERNAL.map(x => `<button type="button" data-kind="${esc(x)}" aria-pressed="${(j.customer || '') === x}">${esc(x)}</button>`).join('')}</div>
+            <label for="customer" style="margin-top:8px">Or type it</label><input id="customer" autocomplete="off" placeholder="e.g. Stock take" value="${esc(j.customer || '')}">
+            <span class="hint">No job card, client sign-off, inventory or reports – just the time.</span><input id="card" type="hidden" value=""></div>` : `
         ${locked ? `<div class="hint" style="display:flex;gap:8px;align-items:center;color:var(--label)">${ICON.cal}<span>From your schedule. Job card no., customer and contact can only be changed on the Schedule tab.</span></div>` : ''}
         <div class="field"><label for="card">Job card no.</label><input id="card" value="${esc(j.card)}" ${ro}></div>
         <div class="field"><label for="customer">Customer</label><input id="customer" autocomplete="organization" value="${esc(j.customer||j.desc||'')}" ${ro}></div>
@@ -836,7 +858,7 @@
         <div class="grid2" style="gap:10px"><div class="field"><label for="orderIn">Order nr</label><input id="orderIn" autocomplete="off" value="${esc(j.order || '')}"></div>
           ${(() => { const il = state.jobIdx != null ? (invLeft(curKey(), state.jobIdx).loc || '') : ''; return il
             ? `<div class="field"><label for="siteIn">Site</label><input id="siteIn" value="${esc(il)}" readonly aria-readonly="true" style="background:#EEF2F7;color:var(--label);border-style:dashed"><span class="hint">From the client's inventory – change it there (Job details).</span></div>`
-            : `<div class="field"><label for="siteIn">Site</label><input id="siteIn" autocomplete="off" placeholder="e.g. Ceres" value="${esc(j.site || '')}"></div>`; })()}</div>
+            : `<div class="field"><label for="siteIn">Site</label><input id="siteIn" autocomplete="off" placeholder="e.g. Ceres" value="${esc(j.site || '')}"></div>`; })()}</div>`}
         </div>
         <div ${hide}>
         <div class="field"><label for="odo">Odometer at this job (km)</label><input id="odo" class="num" inputmode="numeric" value="${esc(j.odo)}" required>
@@ -1316,7 +1338,7 @@
     L.push('Technician: ' + (s.tech||'')); L.push('Assistant: ' + (s.assistant||'–')); L.push('Vehicle reg: ' + (s.reg||''));
     L.push('First odometer: ' + fmtKm(s.firstOdo) + ' km'); L.push('');
     const tvS = travelInfo(s, k);
-    (s.jobs||[]).forEach((j,i)=>{ const sp = [hhmm(j.startedAt, k), hhmm(j.doneAt, k)].filter(Boolean).join('–'); L.push(`Job ${i+1}: ${[j.card,j.customer||j.desc].filter(Boolean).join(' – ')} | ${sp ? 'on site ' + sp + ' | ' : ''}${fmtHM(jobTotal(s, i))}${jobSplit(s, i) ? ' (' + jobSplit(s, i) + ')' : ''} | odo ${fmtKm(j.odo)} km${j.notes?' | '+j.notes:''}`); });
+    (s.jobs||[]).forEach((j,i)=>{ const sp = [hhmm(j.startedAt, k), hhmm(j.doneAt, k)].filter(Boolean).join('–'); L.push(`Job ${i+1}: ${[j.card,j.customer||j.desc].filter(Boolean).join(' – ')}${j.internal ? ' (internal)' : ''} | ${sp ? 'on site ' + sp + ' | ' : ''}${fmtHM(jobTotal(s, i))}${jobSplit(s, i) ? ' (' + jobSplit(s, i) + ')' : ''} | odo ${fmtKm(j.odo)} km${j.notes?' | '+j.notes:''}`); });
     L.push('');
     const last = s.lastOdo || lastOdo(s);
     L.push('Last odometer: ' + fmtKm(last) + ' km');
@@ -1362,7 +1384,7 @@
         <div class="hint">Odometer ${fmtKm(s.firstOdo)} → ${fmtKm(last)} km${s.clockIn?` · ${esc(s.clockIn)}–${esc(s.clockOut||'')}`:''}</div>
         ${(s.jobs||[]).map((j,i)=>{ const iv = invLeft(k, i), has = !!(j.card || j.sched || iv.total), open = has && dayFolds(k).includes(i);
           // a client job folds: tap it to show its Client's inventory and Reports; the line shows how many items and reports it has
-          const head = `<span class="num-badge" style="width:26px;height:26px;font-size:12px">${i+1}</span><span style="flex:1;font-size:14px;text-align:left">${esc([j.card,j.customer||j.desc].filter(Boolean).join(' · '))}<br><span class="hint">${j.done?'<b style="color:var(--A)">✓ Completed</b> · ':'Not finished · '}${j.contact?'Contact: '+esc(j.contact)+' · ':''}odo ${fmtKm(j.odo)} km${jobSplit(s, i)?' · '+esc(jobSplit(s, i)):''}${j.notes?' · '+esc(j.notes):''}</span>${has ? `<br><span class="dcnt">📋 ${iv.total ? iv.total + (iv.total === 1 ? ' item' : ' items') : 'Inventory'} · 🔍 <span data-drep="${i}">Reports</span></span>` : ''}</span><b>${fmtHM(jobTotal(s, i))}</b>${has ? `<span class="dch" aria-hidden="true">${open ? '▾' : '▸'}</span>` : ''}`;
+          const head = `<span class="num-badge" style="width:26px;height:26px;font-size:12px">${i+1}</span><span style="flex:1;font-size:14px;text-align:left">${esc([j.card,j.customer||j.desc].filter(Boolean).join(' · '))}${j.internal ? ' <span class="chip int">Internal</span>' : ''}<br><span class="hint">${j.done?'<b style="color:var(--A)">✓ Completed</b> · ':'Not finished · '}${j.contact?'Contact: '+esc(j.contact)+' · ':''}odo ${fmtKm(j.odo)} km${jobSplit(s, i)?' · '+esc(jobSplit(s, i)):''}${j.notes?' · '+esc(j.notes):''}</span>${has ? `<br><span class="dcnt">📋 ${iv.total ? iv.total + (iv.total === 1 ? ' item' : ' items') : 'Inventory'} · 🔍 <span data-drep="${i}">Reports</span></span>` : ''}</span><b>${fmtHM(jobTotal(s, i))}</b>${has ? `<span class="dch" aria-hidden="true">${open ? '▾' : '▸'}</span>` : ''}`;
           return (has ? `<button type="button" class="dayjob" data-dfold="${i}" aria-expanded="${open}">${head}</button>` : `<div class="dayjob">${head}</div>`)
             + (open ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding-left:36px"><button type="button" class="pastbtn" data-past="${i}" data-type="EQUIPMENT">📋 Client's inventory</button><button type="button" class="pastbtn" data-past="${i}" data-type="INSPECTION">🔍 Reports</button></div>` : ''); }).join('') || '<div class="hint">No jobs</div>'}
         ${(s.jobs||[]).length ? '<div class="hint">Tap a job to open its inventory or reports and make changes. Certificates are made again from the changes.</div>' : ''}
@@ -1561,7 +1583,12 @@
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (b.classList.contains('back') && NAV.canBack()){ history.back(); return; }   // ‹ = the previous screen
       if (state._jobBack){ state.activeDate = null; state._jobBack = null; }   // leaving a job opened from History: back to today's date
       b.dataset.go === 'jobpage' ? go('jobpage', { _finishing:false }) : go(b.dataset.go, { jobIdx:null, prefill:null, schedId:null, _finishing:false, _cont:false, _editDay:false }); });
-    app.querySelectorAll('[data-addjob]').forEach(b => b.onclick = () => go('job', { jobIdx:null, prefill:null, _finishing:false }));
+    app.querySelectorAll('[data-addjob]').forEach(b => b.onclick = () => { state._intForm = false; go('job', { jobIdx:null, prefill:null, _finishing:false }); });
+    app.querySelectorAll('[data-intq]').forEach(b => b.onclick = () => startInternal(curKey(), b.dataset.intq));
+    { const kc = document.getElementById('kClient'), ki = document.getElementById('kInt');
+      if (kc && ki){ kc.onclick = () => { if (state._intForm){ state._intForm = false; render(); } }; ki.onclick = () => { if (!state._intForm){ state._intForm = true; render(); } }; } }
+    app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { const c = document.getElementById('customer'); if (c) c.value = b.dataset.kind;
+      app.querySelectorAll('[data-kind]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     // account, backup, install
     const so = document.getElementById('signOut');
     if (so) so.onclick = () => confirmBox('Sign out? Your data stays saved in your account.', 'Sign out', async () => {
@@ -1662,7 +1689,7 @@
     app.querySelectorAll('[data-jobedit]').forEach(b => b.onclick = () => go('job', { jobIdx:Number(b.dataset.jobedit), _finishing:false, _jobBack:null }));
     // Finish job: the client signs off first (once per job), then the finish form
     app.querySelectorAll('[data-jobcont]').forEach(b => b.onclick = () => go('job', { jobIdx:Number(b.dataset.jobcont), _finishing:true, _cont:true }));
-    app.querySelectorAll('[data-jobfinish]').forEach(b => b.onclick = () => { state._cont = false; const i = Number(b.dataset.jobfinish); const fin = () => invLeft(curKey(), i).so ? go('job', { jobIdx:i, _finishing:true }) : openReport(curKey(), i, 'SIGNOFF-FIN');
+    app.querySelectorAll('[data-jobfinish]').forEach(b => b.onclick = () => { state._cont = false; const i = Number(b.dataset.jobfinish); const ij = (state.sheets[curKey()].jobs || [])[i] || {}; const fin = () => ij.internal || invLeft(curKey(), i).so ? go('job', { jobIdx:i, _finishing:true }) : openReport(curKey(), i, 'SIGNOFF-FIN');
       const left = invLeft(curKey(), i); if (!left.total || !left.open) return fin();
       confirmBox(left.open + ' of ' + left.total + ' inventory items are not marked Safe or Unsafe yet. Finish the job anyway?', 'Finish anyway', fin); });
     app.querySelectorAll('[data-finishk]').forEach(b => b.onclick = () => { const k = b.dataset.finishk; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.finishi), _finishing:true, schedId:null }); });
@@ -1850,7 +1877,8 @@
         e.preventDefault();
         const k = curKey(); const sh = state.sheets[k]; const err = document.getElementById('jobErr');
         const odo = parseNum(jf.odo.value);
-        if (!jf.card.value.trim() && !jf.customer.value.trim()){ err.textContent = 'Add a job card no. or a customer.'; return; }
+        if (!jf.card.value.trim() && !jf.customer.value.trim()){ err.textContent = document.getElementById('kInt') && state._intForm || (state.jobIdx != null && (sh.jobs[state.jobIdx] || {}).internal) ? 'Pick or type what the internal job is.' : 'Add a job card no. or a customer.'; return; }
+        if (state.jobIdx == null && !state.prefill && state._intForm){ state._intForm = false; startInternal(k, jf.customer.value.trim()); return; }
         const cIn = document.getElementById('contactIn');
         if (state.jobIdx == null && !state.prefill){   // Add job → start it straight away, no odometer or hours yet
           const nj = { card: jf.card.value.trim(), customer: jf.customer.value.trim(), contact: cIn ? cIn.value.trim() : '', order: (document.getElementById('orderIn') || {}).value ? document.getElementById('orderIn').value.trim() : '', site: (document.getElementById('siteIn') || {}).value ? document.getElementById('siteIn').value.trim() : '' };
@@ -1865,7 +1893,7 @@
         if (needOdo && odo < Number(sh.firstOdo)){ err.textContent = 'That reading is lower than this morning\'s first reading (' + fmtKm(sh.firstOdo) + ' km). Check the number.'; return; }
         const oIn = document.getElementById('orderIn'), sIn = document.getElementById('siteIn');
         const job = { card: jf.card.value.trim(), customer: jf.customer.value.trim(), contact: cIn ? cIn.value.trim() : '', order: oIn ? oIn.value.trim() : '', site: sIn ? sIn.value.trim() : '', odo: needOdo ? odo : '', hrs: state._hrs, notes: jf.notes.value.trim(), done: !!state._done };
-        if (state.jobIdx != null){ const was = sh.jobs[state.jobIdx]; if (was && was.jid) job.jid = was.jid; if (was && was.startedAt) job.startedAt = was.startedAt; if (was && was.arrOdo != null) job.arrOdo = was.arrOdo;
+        if (state.jobIdx != null){ const was = sh.jobs[state.jobIdx]; if (was && was.jid) job.jid = was.jid; if (was && was.internal){ job.internal = true; job.card = ''; } if (was && was.startedAt) job.startedAt = was.startedAt; if (was && was.arrOdo != null) job.arrOdo = was.arrOdo;
           if (was && was.sched){ Object.assign(job, { sched: was.sched, card: was.card || '', customer: was.customer || '', contact: was.contact || '' }); }
           if (was && was.day) job.day = was.day; if (was && was.cont && job.done) job.cont = true;
           if (was && was.done && job.done) job.doneAt = was.doneAt;
