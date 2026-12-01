@@ -108,6 +108,12 @@
   .trav{align-self:center;font-size:13px;font-weight:700;color:var(--label);background:#EEF2F7;border-radius:999px;padding:4px 12px;margin:-4px 0}
   .jc .who{flex:1;min-width:0;border:0;background:none;padding:2px 0;text-align:left;font-family:inherit;color:inherit;cursor:pointer}
   .jc .n{font-weight:700;font-size:16px;display:block}.jc .h{font-size:13px;color:var(--muted);display:block;margin-top:2px}
+  .paynums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .paynums b{display:block;font-size:22px;font-weight:800;color:var(--navyDeep);white-space:nowrap}
+  .paynums span{font-size:12px;color:var(--label);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .htabs{width:100%}
+  .htabs button{flex:1;width:auto;height:44px;font-size:15px}
+  .htabs button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
   .monthbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .monthbar button{border:1.5px solid var(--navy);background:#fff;color:var(--navyDeep);border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;min-width:84px}
   .monthbar button:disabled{opacity:.35;cursor:default}
@@ -1298,34 +1304,20 @@
         <b>${esc(mDate.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}))}</b>
         <button type="button" data-hm="${shift(1)}" ${ym >= nowYm ? 'disabled' : ''} aria-label="Next month">${esc(new Date(shift(1) + '-15').toLocaleDateString('en-ZA', { month:'short' }))} ›</button></div>
       ${pp ? `<section class="card paybox" style="border-left:5px solid var(--yellow)">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2>PAY PERIOD ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }).toUpperCase())}</h2>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><div class="k">Pay period</div><div style="font-size:15px;font-weight:700">${esc(dShort(pp.from))} – ${esc(dShort(pp.to))}</div></div>
           <span style="display:flex;gap:6px"><button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" ${payPeriod(ymAdd(pym, -1)) ? '' : 'disabled'} aria-label="Previous pay period">‹</button><button type="button" class="pastbtn" data-pym="${ymAdd(pym, 1)}" ${payPeriod(ymAdd(pym, 1)) ? '' : 'disabled'} aria-label="Next pay period">›</button></span></div>
-        <div style="font-size:14px">${esc(dShort(pp.from))} – <b>${esc(dShort(pp.to))}</b> (closing date) · ${ppay.n} ${ppay.n === 1 ? 'sheet' : 'sheets'}</div>
-        <div class="grid3" style="gap:8px">
-          <div><div class="k">Normal</div><div class="big" style="font-size:22px">${fmtHMs(ppay.normal)}</div></div>
-          <div><div class="k">Overtime 1.5×</div><div class="big" style="font-size:22px">${fmtHMs(ppay.ot)}</div></div>
-          <div><div class="k">Double 2×</div><div class="big" style="font-size:22px">${fmtHMs(ppay.dbl)}</div></div></div>
-        <div style="font-size:14px;font-weight:700;color:var(--navyDeep)">Hours needed on ${esc(dShort(pp.need))}${needTxt !== 'done' ? ' – ' + esc(needTxt) : ''} · Pay day ${esc(dShort(pp.pay))}</div>
-      </section>` : `<section class="card paybox"><h2>PAY PERIOD</h2><span class="hint">The pay dates for ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }))} are not in the app yet – send the new PAY DATES list.</span>${PAY_DATES[ymAdd(pym, -1)] ? `<button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" style="align-self:flex-start">‹ Previous pay period</button>` : ''}</section>`}
-      <section class="card paybox"><h2>HOURS THIS MONTH</h2>
-        <div class="grid3" style="gap:8px">
-          <div><div class="k">Normal</div><div class="big" style="font-size:22px">${fmtHMs(pay.normal)}</div></div>
-          <div><div class="k">Overtime 1.5×</div><div class="big" style="font-size:22px">${fmtHMs(pay.ot)}</div></div>
-          <div><div class="k">Double 2×</div><div class="big" style="font-size:22px">${fmtHMs(pay.dbl)}</div></div></div>
-        <span class="hint">From the clock times. Weekdays 07:30–15:30 normal, after 15:30 overtime 1.5× · Saturday 1.5× · Sunday and public holidays 2×.</span></section>
-      <div class="grid3" style="gap:8px">
-        <div class="card" style="padding:10px 12px"><div class="k">Sheets</div><div class="big" style="font-size:24px">${month.length}</div></div>
-        <div class="card" style="padding:10px 12px"><div class="k">Km</div><div class="big" style="font-size:24px">${fmtKm(mKm)}</div></div>
-        <div class="card" style="padding:10px 12px"><div class="k">Job hrs</div><div class="big" style="font-size:22px;white-space:nowrap">${fmtHMs(mH)}</div></div>
-      </div></div>
-      <div class="col">${historyJobs(keys)}</div><div class="col">
-      <h2 style="padding:6px 2px 0">TIME SHEETS</h2>
-      ${keys.length ? keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
+        <div class="paynums"><div><b>${fmtHMs(ppay.normal)}</b><span>Normal</span></div><div><b>${fmtHMs(ppay.ot)}</b><span>OT 1.5×</span></div><div><b>${fmtHMs(ppay.dbl)}</b><span>Double 2×</span></div></div>
+        <div class="hint" style="color:var(--navyDeep);font-weight:600">${needTxt !== 'done' ? 'Hours due ' + esc(dShort(pp.need)) + ' (' + esc(needTxt) + ')' : 'Paid ' + esc(dShort(pp.pay))}</div>
+      </section>` : `<section class="card paybox"><div class="k">Pay period</div><span class="hint">Pay dates for ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }))} are not in the app yet.</span>${PAY_DATES[ymAdd(pym, -1)] ? `<button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" style="align-self:flex-start">‹ Previous pay period</button>` : ''}</section>`}
+      <div class="hint" style="padding:0 4px;color:var(--label)"><b>${esc(mDate.toLocaleDateString('en-ZA',{month:'long'}))}:</b> ${month.length} ${month.length === 1 ? 'sheet' : 'sheets'} · ${fmtKm(mKm)} km · ${esc(payLine(pay) || 'no hours yet')}</div>
+      <div class="seg htabs" role="group" aria-label="Show"><button type="button" data-htab="sheets" aria-pressed="${state.histTab !== 'jobs'}">Time sheets</button><button type="button" data-htab="jobs" aria-pressed="${state.histTab === 'jobs'}">Jobs</button></div>
+      </div>
+      <div class="span">${state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : keys.length ? keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
         const km = (s.lastOdo? Number(s.lastOdo):lastOdo(s)) - Number(s.firstOdo);
         let pill = s.status!=='submitted' ? '<span class="pill prog">In progress</span>' : f.x.length ? `<span class="pill bad">X · ${esc(f.x.join(', '))}</span>` : f.w.length ? `<span class="pill warn">W · ${esc(f.w.join(', '))}</span>` : '<span class="pill ok">All A</span>';
         return `<button class="job" data-detail="${k}" style="flex-direction:column;align-items:stretch;gap:8px">
           <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">${esc(niceDate(k))}</span>${pill}</span>
-          <span class="hint" style="display:flex;gap:14px;color:var(--label)"><span>${(s.jobs||[]).length} jobs</span><span>${fmtHM(jobHours(s))} job card</span><span>${fmtKm(km)} km</span></span>
+          <span class="hint" style="color:var(--label)">${(s.jobs||[]).length} ${(s.jobs||[]).length === 1 ? 'job' : 'jobs'} · ${fmtKm(km)} km</span>
           ${(() => { const z = payHours(s, k), h = holidayName(k); return payLine(z) ? `<span class="hint" style="color:var(--navyDeep);font-weight:600">${s.clockIn ? esc(s.clockIn) + '–' + esc(s.clockOut || '') + ' · ' : ''}${esc(payLine(z))}${h ? ' · ' + esc(h) : ''}</span>` : ''; })()}</button>`; }).join('')
         : `<div class="empty">No time sheets in this month.</div>`}
       </div><div class="span">${accountCard()}
@@ -1768,6 +1760,7 @@
       confirmBox(left.open + ' of ' + left.total + ' inventory items are not marked Safe or Unsafe yet. Finish the job anyway?', 'Finish anyway', fin); });
     app.querySelectorAll('[data-finishk]').forEach(b => b.onclick = () => { const k = b.dataset.finishk; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.finishi), _finishing:true, schedId:null }); });
     app.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => go('detail', { detailKey:b.dataset.detail }));
+    app.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { state.histTab = b.dataset.htab; render(); });
     app.querySelectorAll('[data-pym]').forEach(b => b.onclick = () => { state.payYm = b.dataset.pym; render(); });
     app.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { state.histMonth = b.dataset.hm; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-pjk]').forEach(b => b.onclick = () => go('pastjob', { pjKey:b.dataset.pjk, pjIdx:Number(b.dataset.pji) }));
