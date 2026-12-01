@@ -119,6 +119,10 @@
   .tile .cnt:empty{display:none}.tile.light .cnt{background:var(--navy)}
   .okbox{background:#F3FAF5;border:2px solid #9CC9AD;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
   nav.tabs button.locked{opacity:.45}
+  .dayjob{display:flex;gap:10px;align-items:center;border:0;border-top:1px solid var(--line);padding:8px 0 0;background:none;font:inherit;color:inherit;width:100%;text-align:left}
+  button.dayjob{cursor:pointer}
+  .dayjob .dcnt{display:inline-block;margin-top:3px;font-size:13px;font-weight:700;color:var(--navyDeep)}
+  .dayjob .dch{font-size:18px;color:var(--navy);width:16px;text-align:center}
   .pastbtn{border:1.5px solid var(--navy);background:#fff;color:var(--navyDeep);border-radius:9px;padding:7px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
   .jfold{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:6px 0 4px;background:#fff}
   .jfold .fh{display:flex;align-items:center;gap:10px;width:100%;border:0;padding:13px 14px;font:900 14px/1 Arial,sans-serif;letter-spacing:.5px;text-transform:uppercase;cursor:pointer;text-align:left}
@@ -1126,7 +1130,7 @@
     if (!onDay(x, tk) && !x.cont) return box(`${invButton(x)}<span class="hint">You can open the inventory now. The job itself can be started on ${esc(niceDate(x.date))}.</span>`);
     const dn = dayNo(x);
     return box(`${dn > 1 ? `<div style="display:flex;align-items:center;gap:8px"><span class="pill warn">${esc(daysText(x))}</span><span class="hint">Worked ${esc((x.parts || []).map(d => niceDate(d).replace(/,? \d{4}$/, '')).join(', '))}</span></div>` : ''}${invButton(x)}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${dn > 1 ? '▶ Continue job – day ' + dn : ICON.plus + ' Start job'}</button>
-      <span class="hint">${sheetReady(tk) ? 'Forklift inspection and load test open once the job is started.' : 'Do the vehicle inspection and start today\'s sheet first.'}</span>`);
+      <span class="hint">${sheetReady(tk) ? 'Reports (crane / hoist, forklift, man cage) open once the job is started.' : 'Do the vehicle inspection and start today\'s sheet first.'}</span>`);
   }
   function viewSchedJob(){
     const editing = !!(state.schedId && state.schedule[state.schedId]);
@@ -1328,6 +1332,17 @@
     return L.join('\n');
   }
 
+  // which jobs are open on a History day (remembered while the app is open)
+  const DF = 'bco-day-folds';
+  function dayFolds(k){ try { return (JSON.parse(sessionStorage.getItem(DF) || '{}') || {})[k] || []; } catch(e){ return []; } }
+  function toggleDayFold(k, i){ let all = {}; try { all = JSON.parse(sessionStorage.getItem(DF) || '{}') || {}; } catch(e){} const l = all[k] || []; all[k] = l.includes(i) ? l.filter(x => x !== i) : l.concat(i); try { sessionStorage.setItem(DF, JSON.stringify(all)); } catch(e){} }
+  // how many reports (all lifting machinery: crane / hoist, forklift, man cage) each job of a day has on this phone
+  async function fillDayReports(k){ const sh = state.sheets[k]; if (!sh) return;
+    const core = v => String(v || '').trim().toUpperCase().replace(/^C(?=\d)/, '');
+    const all = [].concat(...await Promise.all(['bc-forklift', 'bc-crane', 'bc-mancage'].map(idbAll))).filter(r => r && r.state && r.state.f);
+    (sh.jobs || []).forEach((j, i) => { const el = document.querySelector(`[data-drep="${i}"]`); if (!el) return;
+      const n = all.filter(r => j.card ? core(r.job || r.state.f.jobno) === core(j.card) : norm2(r.state.f.customer) === norm2(j.customer)).length;
+      el.textContent = n ? n + (n === 1 ? ' report' : ' reports') : 'No reports'; }); }
   function viewDetail(){
     const k = state.detailKey; const s = state.sheets[k]; if (!s) return viewHistory();
     const last = s.lastOdo || lastOdo(s); const ch = clockHours(s.clockIn, s.clockOut); const c = s.condition||{};
@@ -1345,9 +1360,12 @@
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:8px">
         <div class="hint">Odometer ${fmtKm(s.firstOdo)} → ${fmtKm(last)} km${s.clockIn?` · ${esc(s.clockIn)}–${esc(s.clockOut||'')}`:''}</div>
-        ${(s.jobs||[]).map((j,i)=>`<div style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:8px"><span class="num-badge" style="width:26px;height:26px;font-size:12px">${i+1}</span><span style="flex:1;font-size:14px">${esc([j.card,j.customer||j.desc].filter(Boolean).join(' · '))}<br><span class="hint">${j.done?'<b style="color:var(--A)">✓ Completed</b> · ':'Not finished · '}${j.contact?'Contact: '+esc(j.contact)+' · ':''}odo ${fmtKm(j.odo)} km${jobSplit(s, i)?' · '+esc(jobSplit(s, i)):''}${j.notes?' · '+esc(j.notes):''}</span></span><b>${fmtHM(jobTotal(s, i))}</b></div>
-          ${(() => { const iv = invLeft(k, i); return j.card || j.sched || iv.total ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding-left:36px"><button type="button" class="pastbtn" data-past="${i}" data-type="EQUIPMENT">📋 Client's inventory${iv.total ? ' (' + iv.total + ')' : ''}</button><button type="button" class="pastbtn" data-past="${i}" data-type="INSPECTION">🔍 Reports</button></div>` : ''; })()}`).join('') || '<div class="hint">No jobs</div>'}
-        ${(s.jobs||[]).length ? '<div class="hint">Open a job\'s inventory or reports to make changes. Certificates are made again from the changes.</div>' : ''}
+        ${(s.jobs||[]).map((j,i)=>{ const iv = invLeft(k, i), has = !!(j.card || j.sched || iv.total), open = has && dayFolds(k).includes(i);
+          // a client job folds: tap it to show its Client's inventory and Reports; the line shows how many items and reports it has
+          const head = `<span class="num-badge" style="width:26px;height:26px;font-size:12px">${i+1}</span><span style="flex:1;font-size:14px;text-align:left">${esc([j.card,j.customer||j.desc].filter(Boolean).join(' · '))}<br><span class="hint">${j.done?'<b style="color:var(--A)">✓ Completed</b> · ':'Not finished · '}${j.contact?'Contact: '+esc(j.contact)+' · ':''}odo ${fmtKm(j.odo)} km${jobSplit(s, i)?' · '+esc(jobSplit(s, i)):''}${j.notes?' · '+esc(j.notes):''}</span>${has ? `<br><span class="dcnt">📋 ${iv.total ? iv.total + (iv.total === 1 ? ' item' : ' items') : 'Inventory'} · 🔍 <span data-drep="${i}">Reports</span></span>` : ''}</span><b>${fmtHM(jobTotal(s, i))}</b>${has ? `<span class="dch" aria-hidden="true">${open ? '▾' : '▸'}</span>` : ''}`;
+          return (has ? `<button type="button" class="dayjob" data-dfold="${i}" aria-expanded="${open}">${head}</button>` : `<div class="dayjob">${head}</div>`)
+            + (open ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding-left:36px"><button type="button" class="pastbtn" data-past="${i}" data-type="EQUIPMENT">📋 Client's inventory</button><button type="button" class="pastbtn" data-past="${i}" data-type="INSPECTION">🔍 Reports</button></div>` : ''); }).join('') || '<div class="hint">No jobs</div>'}
+        ${(s.jobs||[]).length ? '<div class="hint">Tap a job to open its inventory or reports and make changes. Certificates are made again from the changes.</div>' : ''}
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:6px">
         <div class="k">Vehicle condition</div>
@@ -1580,6 +1598,8 @@
     });
     app.querySelectorAll('[data-schedopen]').forEach(b => b.onclick = () => { state._schedBack = 'today'; go('schedjob', { schedId:b.dataset.schedopen }); });
     app.querySelectorAll('[data-past]').forEach(b => b.onclick = () => openReport(state.detailKey, Number(b.dataset.past), b.dataset.type, true));
+    app.querySelectorAll('[data-dfold]').forEach(b => b.onclick = () => { const y = window.scrollY; toggleDayFold(state.detailKey, Number(b.dataset.dfold)); render(); window.scrollTo(0, y); });
+    if (state.view === 'detail' && state.detailKey) fillDayReports(state.detailKey);
     app.querySelectorAll('[data-todayjob]').forEach(b => b.onclick = () => { state._schedBack = 'vehicle'; go('schedjob', { schedId:b.dataset.todayjob }); });
     app.querySelectorAll('[data-schedinv]').forEach(b => b.onclick = () => openSchedInv(b.dataset.schedinv));
     app.querySelectorAll('[data-done]').forEach(b => b.onclick = () => {
