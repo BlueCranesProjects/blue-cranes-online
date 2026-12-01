@@ -35,3 +35,4 @@ jobs:
       - run: nohup python3 -m http.server 8786 >/dev/null 2>&1 &
       - run: sleep 2 && node tests/browser/shared-office.test.js
       - run: node tests/browser/office-sync.test.js
+      - run: node tests/browser/client-register.test.js
