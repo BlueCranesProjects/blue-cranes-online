@@ -483,9 +483,11 @@
   // inspection certificate: safety gear, lifting tackle, man cages and any other equipment that is not lifting machinery
   // (cranes, hoists, chain blocks, lever hoists, winches… get a load test certificate; forklifts and stackers have their own)
   const NOREPAIR = /shackle|\bbow\b|eye\s*-?\s*bolt|eye\s*-?\s*nut|round\s*sling|endless|web\s*-?\s*sling|webbing|flat\s*sling|wire\s*rope\s*sling|^(?!.*chain).*\bslings?\b|harness|lanyard|fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i;
-  const isInspCert = r => !isForklift(r) && (isManCage(r) || isHarness(r) || isTackle(r) || !MACHINE.test(r.desc || ''));
+  // shelving gets its own TEST CERTIFICATE (Construction Regulations 11(2)) – the office's C124513 layout (rule: README "Shelving")
+  const isShelving = r => /shel(f|v)|\brack(s|ing)?\b/i.test((r && r.desc) || '') && !isForklift(r);
+  const isInspCert = r => !isForklift(r) && !isShelving(r) && (isManCage(r) || isHarness(r) || isTackle(r) || !MACHINE.test(r.desc || ''));
   const isHarness = r => isFP(r);   // every fall protection item (FP-01 … FP-08) follows the safety harness rules
-  const isCertItem = r => !isForklift(r) && !!(r.desc || r.serial) && (isInspCert(r) || MACHINE.test(r.desc || ''));
+  const isCertItem = r => !isForklift(r) && !!(r.desc || r.serial) && (isInspCert(r) || isShelving(r) || MACHINE.test(r.desc || ''));
   // certificate numbers follow the item's place on the inventory (item 1 → C<job>/1); once given, a number stays with its item
   const jobCore = j => String(j || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '');
   // report numbers run per kind within the job: CR<job>.1, .2, .3… for cranes / hoists, F<job>.1… for forklifts, S<job>.1… for stackers.
@@ -707,7 +709,7 @@
     try { const r = await Cloud.listRegister(); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer') render(); } catch(e){} }
   function refreshSuggestions(){
     const d = new Set(['Chain block','Lever hoist','Electric chain hoist','Wire rope hoist','Beam trolley','Beam clamp','Shackle','Web sling','Round sling','Chain sling','Wire rope sling','Spreader beam','Lifting clamp','Eye bolt','Gantry crane','Overhead crane','Jib crane','Pallet jack','Engine crane',
-      /* lifting machinery (load test certificate) */ 'Mobile A-frame','A-frame','Pallet truck','Lift truck','Load beam','Truck-mounted crane','2-post car lift','4-post car lift','Mobile crane','MEWP','Scissor lift','Gantry','Mobile gantry','Engine lifter','Tail lift','Drum lifter','Drum handler',
+      /* lifting machinery (load test certificate) */ 'Mobile A-frame','A-frame','Pallet truck','Lift truck','Load beam','Truck-mounted crane','2-post car lift','4-post car lift','Mobile crane','MEWP','Scissor lift','Gantry','Mobile gantry','Engine lifter','Tail lift','Drum lifter','Drum handler','Shelving','Pallet racking','Racking',
       /* fall protection & working-at-height equipment (FP-01 … FP-08) */ 'Full-body fall-arrest harness','Work-positioning harness','Rescue harness','Confined-space harness','Rope-access harness','Sit harness','Work-positioning belt','Suspension trauma relief straps','Single-leg fall-arrest lanyard','Double-leg / twin lanyard','Shock-absorbing lanyard','Restraint lanyard','Adjustable work-positioning lanyard','Rope-adjustment lanyard','Webbing retractable block','Steel-wire retractable block','Leading-edge SRL','Twin-leg SRL','Rescue / retrieval SRL','Confined-space retrieval winch','Temporary webbing anchor sling','Permanent roof anchor','Anchor plate','Anchor eye / bolt','Temporary horizontal lifeline','Permanent horizontal cable lifeline','Horizontal rope lifeline','Vertical rope lifeline','Vertical cable lifeline','Rigid rail fall-arrest system','Guided-type fall arrester','Rope grab','Travelling cable anchor','Travelling beam anchor','Static rope','Semi-static rope','Dynamic rope','Rope protector','Descender','Ascender','Back-up device','Rope clamp','Pulley system','Rope adjustment device','Rope-access positioning device','Rope bag','Rescue tripod','Rescue davit arm','Retrieval winch','Rescue descender','Evacuation device','Rescue kit','Rescue rope','Rescue stretcher','Confined-space retrieval system','Casualty lifting and lowering equipment']);
     Object.values(S.lists).forEach(l => (l.rows || []).forEach(r => { if (r.desc) d.add(r.desc); }));
     S.descs = [...new Map([...d].map(x => [String(x).trim().toUpperCase(), String(x).trim()])).values()].sort((a, b) => a.localeCompare(b));
@@ -1643,6 +1645,30 @@
       y += 12 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); });
     y += (noMore ? 22 : 14) * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);   // on every certificate
   }
+  // TEST CERTIFICATE – Shelving (from the office's Word certificate C124513/82)
+  function shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots){
+    const INK = [20, 24, 40], RED = [190, 30, 30], L = 20, R = 190, U = s => String(s || '').toUpperCase(), unsafe = r.status === 'UNSAFE';
+    let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setTextColor(...INK); doc.setFontSize(20); doc.text('TEST CERTIFICATE', 105, y, { align:'center' });
+    y += 7 * CERT_K; doc.setFontSize(14); doc.text(/rack/i.test(r.desc || '') && !/shel(f|v)/i.test(r.desc || '') ? 'Racking' : 'Shelving', 105, y, { align:'center' });
+    y += 8 * CERT_K; doc.setFontSize(9.5); doc.text(doc.splitTextToSize('CERTIFICATE OF TEST AND INSPECTION IN ACCORDANCE WITH THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993, CONSTRUCTION REGULATIONS 11(2)', R - L), L, y);
+    y += 13 * CERT_K; const VX = L + 68;
+    const swl = String(r.swl || '').trim(), swlT = !swl ? '' : /\/|shelf/i.test(swl) ? U(swl) : kgText(swl).replace(/(\d)\s(?=\d)/g, '$1') + '/SHELF';
+    [['CERTIFICATE No', no], ['CUSTOMER NAME', U(l.customer)], ['SITE ADDRESS', U(l.location)], ['ITEM LOCATION', U(r.loc)], ['ITEM No', U(r.serial)], ['DESCRIPTION OF ITEM', U(r.desc)],
+     ['SAFE WORKING LOAD', swlT], ['OVERLOAD APPLIED', '10%'], ['MANUFACTURED BY', U(r.make) || 'UNKNOWN']].forEach(([a, v]) => {
+      doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(a, L, y); doc.text(doc.splitTextToSize(String(v || ''), R - VX)[0] || '', VX, y); y += 7.9 * CERT_K; });
+    doc.text('REMARKS', L, y); doc.setTextColor(...(unsafe ? RED : INK)); doc.text(unsafe ? 'UNSAFE FOR USE AT TIME OF TEST' : 'SAFE FOR USE AT TIME OF TEST', VX, y);
+    const notes = [unsafe ? r.reason : '', r.note].map(x => String(x || '').trim()).filter(Boolean).join('\n');
+    if (notes){ doc.setFontSize(11); const ls = doc.splitTextToSize(U(notes), R - VX).slice(0, 4); doc.text(ls, VX, y + 7 * CERT_K); y += ls.length * 5; }
+    doc.setTextColor(...INK); y += 18 * CERT_K; doc.setFontSize(12.5);
+    doc.text('TESTED BY :', L, y); doc.text('NAME: ' + U(tech.name || l.tech), L + 34, y); doc.text('SIGNATURE', L + 112, y); dots(L + 137, R, y); sigImg(tech.signature, L + 138, y);
+    if (techLmi){ doc.setFontSize(8.5); doc.text('LMI : ' + techLmi, L + 48, y + 4.5); doc.setFontSize(12.5); }
+    y += 12 * CERT_K; doc.text('TEST DATE:', L, y); doc.text(dmy(r.at || l.date), L + 34, y);
+    const block = (title, gap) => { y += gap * CERT_K; doc.setFontSize(11);
+      doc.text(title, L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
+      y += 9 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); };
+    block('1ST INSPECTION', 14); block('THOROUGH INSPECTION', 11); block('3RD INSPECTION', 11);
+    y += 14 * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);
+  }
   async function certDoc(l, idx, opts){ opts = opts || {};
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 15 + 5, R = 190, U = s => String(s || '').toUpperCase();
@@ -1657,6 +1683,7 @@
     for (const i of idx){
       const r = l.rows[i]; if (!r) continue; if (!r.cno){ r.cno = certN(l, i); } const no = certNoOf(l, i); nos.push(no);
       if (isInspCert(r) || paperInsp(l)){ if (pages++) doc.addPage(); harnessPage(doc, l, r, no, tech, sigImg, dots, isInspCert(r) ? null : 'lm', techLmi); continue; }
+      if (isShelving(r)){ if (pages++) doc.addPage(); shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots); continue; }
       if (pages++) doc.addPage();
       let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setFontSize(20); doc.setTextColor(...INK); doc.text('ANNUAL STATUTORY LOAD TEST CERTIFICATE', 105, y, { align:'center' });
       y += 7 * CERT_K; doc.setFontSize(14); doc.text('Lifting Machinery', 105, y, { align:'center' });
