@@ -251,6 +251,7 @@
   window.addEventListener('bc-sync', async () => { S.regTried = false; if (cloudOK() && S.lists && !(window.BC && BC.busyTyping())){ try { await syncCloud(); } catch(e){} setTimeout(retryMail, 20000); } if (window.BC) BC.syncDone(); }); if (window.BC) BC._syncHandled = true;
   function saveList(l, now){
     if (!l.task && !l.paper){ const t = taskOf(l); if (t) l.task = t; }
+    if (!l.freq && !l.paper){ const sx = schedOf(l); if (sx && Number(sx.freq) === 3) l.freq = 3; }
     stampList(l); l.savedAt = Date.now(); S.lists[l.id] = l; lsSave();
     clearTimeout(saveT); const push = () => { pending = null; if (cloudOK()) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); };
     if (now) push(); else { pending = push; saveT = setTimeout(push, 1200); }
@@ -1621,10 +1622,19 @@
         if (ut.lmi){ doc.setFontSize(8.5); doc.text('LMI : ' + ut.lmi, L + 58, y + 4.5); doc.setFontSize(12.5); } }
       y += 15 * CERT_K; doc.text('TEST DATE', L, y); doc.text(dmy(r.at || l.date), L + 44, y);
       y += 12 * CERT_K; doc.text('PREVIOUS TEST DATE:  ' + U(prevTestOf(l, r)), L, y); doc.text('NEXT TEST DATE:  ' + (unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, 12))), R, y, { align:'right' });
-      y += 12 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + (unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, 6))), L, y);
-      y += 15 * CERT_K; doc.setFontSize(11);
-      doc.text('THOROUGH INSPECTION', L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
-      y += 12 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y);
+      // inspections between the load tests (rule: README "3 monthly"): 6 monthly = one thorough inspection; 3 monthly (the job's
+      // freq 3) = an inspection at 3 months, the thorough inspection at 6 months and an inspection at 9 months
+      const due = n => unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, n));
+      const signBlock = (title, gap, jg) => { y += gap * CERT_K; doc.setFontSize(11);
+        doc.text(title, L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
+        y += (jg || 10) * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); };
+      if (Number(l.freq) === 3){
+        y += 12 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
+        signBlock('INSPECTION', 12, 8); signBlock('THOROUGH INSPECTION', 9, 8); signBlock('INSPECTION', 9, 8);
+      } else {
+        y += 12 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
+        signBlock('THOROUGH INSPECTION', 15, 12);
+      }
       y += 14 * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);
     }
     if (!pages) return null; if (!opts.noSave) saveList(l, true);

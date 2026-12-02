@@ -248,7 +248,7 @@
     if (!list) return;
     const seen = {};
     list.forEach(j => { const id = 'A_' + j.id; seen[id] = 1; const old = state.schedule[id] || {};
-      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', task:j.task || '', days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
+      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
       if (old._sent == null) x._sent = j.status || 'planned';
       // a job continued on another phone / tablet: the days worked and the pause come from the office copy
       if (Array.isArray(j.parts) && j.parts.length){ x.parts = [...new Set([...(old.parts || []), ...j.parts])].sort(); }
