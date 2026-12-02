@@ -224,3 +224,6 @@ Everything for a person is under `users/{uid}/items/`:
 ## Hold to select (rule)
 - In the client's inventory (technician, paper jobs): **hold an item** (about half a second) to start selecting; while selecting, a tap selects or deselects an item (the checkboxes work too). The bar shows "n selected", **Select all shown / Deselect all**, **✕ Done**, and the actions **✓ Safe** (machinery, forklifts and man cages are left – they need a report), **📍 Location** and **🗑 Remove** (asks first). "Select items" under Locations still works.
 
+## Shelving (rule)
+- An item whose description has "shelf / shelving" gets the **TEST CERTIFICATE – Shelving** (from the office's Word certificate C124513/82): Construction Regulations 11(2); certificate no, customer, site address, item location, item no, description, SWL "<kg>KG/SHELF", overload applied 10%, manufacturer (UNKNOWN when unknown), remarks SAFE / UNSAFE FOR USE AT TIME OF TEST + the item's note (and the unsafe reason), TESTED BY name + signature (LMI if any, no understudy), test date, 1ST INSPECTION / THOROUGH INSPECTION / 3RD INSPECTION blocks, LME 017 line. Numbered like the other certificates.
+
