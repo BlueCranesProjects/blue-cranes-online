@@ -205,3 +205,8 @@ Everything for a person is under `users/{uid}/items/`:
 - **Inspection** and **Load test** make certificates exactly as before (all the certificate rules; machinery stays on load test certificates, tackle / fall protection / man cages get inspection certificates).
 - **Service, Repairs, Breakdown, Delivery / supply make no certificates** (`noCerts(l)` in equipment: `certItemOf` is false, no understudy needed); these jobs have nothing to do with an inventory: no Client's inventory on the job page or the History day, no ⬆ Inventory in Admin; the job card and client signature work as normal. The client sign-off's Type of work starts on the task.
 - Jobs without a task (older ones) behave as before. Old jobs keep their time; it is no longer asked.
+
+## Lifting machinery list
+- Load test certificate (MACHINE in equipment): cranes (overhead, gantry, jib, mobile, truck-mounted, engine crane), gantries / mobile gantries, hoists, chain blocks, lever hoists, winches, Tirfors, monorails / runways, load beams, A-frames / mobile A-frames, pallet jacks / pallet trucks / lift trucks, 2-post / 4-post car lifts, MEWPs (scissor lifts, cherry pickers, boom lifts), engine lifters.
+- "Lift truck" on its own is a pallet lift truck (machinery); "fork lift (truck)", reach trucks, stackers, order pickers, telehandlers stay forklifts with their own reports. A MEWP / elevating work platform is machinery, not a man cage (MEWPRX).
+

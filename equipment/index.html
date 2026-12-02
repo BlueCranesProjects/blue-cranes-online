@@ -335,7 +335,7 @@
     } catch(e){ console.error('Office inventory failed', e); }
   }
   // forklifts and forklift machinery (not attachments / lifting gear used with them)
-  const FLRX = /fork\s*-?\s*lift|reach\s*truck|reach\s*stacker|\bstacker\b|order\s*picker|telehandler|lift\s*truck|counter\s*balance|side\s*loader|\bfork\s*truck/i;
+  const FLRX = /fork\s*-?\s*lift|reach\s*truck|reach\s*stacker|\bstacker\b|order\s*picker|telehandler|counter\s*balance|side\s*loader|\bfork\s*truck/i;
   const NOTFL = /jib|attachment|spreader|sling|hook|shackle|chain|extension|tine|fork\s*arm|clamp|bucket|cage|platform|basket/i;
   // electric pedestrian stackers use the forklift report with the Stacker choice (report number S…)
   const isStacker = r => /pedestrian|walkie|\bstacker\b/i.test((r.desc || '') + ' ' + (r.make || '')) && !/reach\s*stacker/i.test(r.desc || '');
@@ -434,7 +434,9 @@
     return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])); }
   // can be marked Safe together with its group: small equipment that has no report of its own
   const canBulk = r => !r.status && !!(r.serial || r.desc) && !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc;
-  const isManCage = r => !!r.mc || /man\s*-?\s*cage|work(ing)?\s*platform|personnel\s*(basket|cage|carrier)|man\s*basket|\bcradle\b|access\s*cage/i.test(r.desc || '');
+  // MEWPs (mobile elevating work platforms, scissor lifts, cherry pickers) are lifting machinery, not man cages
+  const MEWPRX = /mewp|elevating\s*work\s*platform|scissor\s*lift(?!\s*table)|cherry\s*picker|boom\s*lift|aerial\s*(work\s*)?platform/i;
+  const isManCage = r => !!r.mc || !MEWPRX.test(r.desc || '') && /man\s*-?\s*cage|work(ing)?\s*platform|personnel\s*(basket|cage|carrier)|man\s*basket|\bcradle\b|access\s*cage/i.test(r.desc || '');
   function openManCage(i){
     const l = S.cur; const r = l && l.rows[i]; if (!r) return;
     const st = startedJob();
@@ -470,7 +472,7 @@
   // gantries and load / lifting beams get a deflection test (span, test load, measured deflection, allowed = span ÷ ratio)
   const isBeam = r => /gantry|beam|monorail|runway|crane/i.test(r.desc || '') && !/clamp|trolley|spreader|lifting\s*beam/i.test(r.desc || '');
   // lifting machines that get a load test certificate (forklifts have their own report and certificate; tackle and harnesses get none)
-  const MACHINE = /crane|gantry|beam|monorail|runway|hoist|chain\s*block|lever\s*block|lever\s*hoist|winch|tirfor|lifter|spreader|lifting\s*frame/i;
+  const MACHINE = /crane|gantr(y|ies)|beam|monorail|runway|hoist|chain\s*block|lever\s*block|lever\s*hoist|winch|tirfor|lifter|spreader|lifting\s*frame|a\s*-?\s*frame|pallet\s*(jack|truck)|lift\s*truck|car\s*lift|vehicle\s*lift|[24]\s*-?\s*post\s*(car\s*)?lift|mewp|elevating\s*work\s*platform|scissor\s*lift|cherry\s*picker|boom\s*lift/i;
   const TACKLE = /sling|shackle|\bhook\b|eye\s*bolt|eye\s*nut|clamp|harness|lanyard|swivel|master\s*link|turnbuckle|rigging\s*screw|grab|trolley(?!.*hoist)|spreader|lifting\s*(beam|frame|bar|lug|point|clutch|magnet)|c[\s-]*hook|vacuum\s*lifter|\bring\b|wire\s*rope|round\s*sling|endless|bow\b/i;
   // lifting tackle (slings, shackles, eye bolts, spreader beams, plate grabs…): inspection certificate, DMR 18(10), every 3 months
   const isTackle = r => { const d = r.desc || ''; if (isForklift(r) || isHarness(r)) return false; return TACKLE.test(d) && !/hoist|crane|gantry|chain\s*block|lever\s*(block|hoist)|winch|tirfor|monorail|runway/i.test(d); };
@@ -695,6 +697,7 @@
     try { const r = await Cloud.listRegister(); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer') render(); } catch(e){} }
   function refreshSuggestions(){
     const d = new Set(['Chain block','Lever hoist','Electric chain hoist','Wire rope hoist','Beam trolley','Beam clamp','Shackle','Web sling','Round sling','Chain sling','Wire rope sling','Spreader beam','Lifting clamp','Eye bolt','Gantry crane','Overhead crane','Jib crane','Pallet jack','Engine crane',
+      /* lifting machinery (load test certificate) */ 'Mobile A-frame','A-frame','Pallet truck','Lift truck','Load beam','Truck-mounted crane','2-post car lift','4-post car lift','Mobile crane','MEWP','Scissor lift','Gantry','Mobile gantry','Engine lifter',
       /* fall protection & working-at-height equipment (FP-01 … FP-08) */ 'Full-body fall-arrest harness','Work-positioning harness','Rescue harness','Confined-space harness','Rope-access harness','Sit harness','Work-positioning belt','Suspension trauma relief straps','Single-leg fall-arrest lanyard','Double-leg / twin lanyard','Shock-absorbing lanyard','Restraint lanyard','Adjustable work-positioning lanyard','Rope-adjustment lanyard','Webbing retractable block','Steel-wire retractable block','Leading-edge SRL','Twin-leg SRL','Rescue / retrieval SRL','Confined-space retrieval winch','Temporary webbing anchor sling','Permanent roof anchor','Anchor plate','Anchor eye / bolt','Temporary horizontal lifeline','Permanent horizontal cable lifeline','Horizontal rope lifeline','Vertical rope lifeline','Vertical cable lifeline','Rigid rail fall-arrest system','Guided-type fall arrester','Rope grab','Travelling cable anchor','Travelling beam anchor','Static rope','Semi-static rope','Dynamic rope','Rope protector','Descender','Ascender','Back-up device','Rope clamp','Pulley system','Rope adjustment device','Rope-access positioning device','Rope bag','Rescue tripod','Rescue davit arm','Retrieval winch','Rescue descender','Evacuation device','Rescue kit','Rescue rope','Rescue stretcher','Confined-space retrieval system','Casualty lifting and lowering equipment']);
     Object.values(S.lists).forEach(l => (l.rows || []).forEach(r => { if (r.desc) d.add(r.desc); }));
     S.descs = [...new Map([...d].map(x => [String(x).trim().toUpperCase(), String(x).trim()])).values()].sort((a, b) => a.localeCompare(b));
