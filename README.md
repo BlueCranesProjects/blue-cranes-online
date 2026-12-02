@@ -218,5 +218,6 @@ Everything for a person is under `users/{uid}/items/`:
 ## Not found (rule)
 - On an inventory job, once any item has a result, an item **without Safe / Unsafe was not found**. It stays in the app's list in its place, but it is left off the client's list (inventory PDF / census Excel) and gets no certificate number – the numbers close up (`clientRows`, `lineNos`). The inventory PDF gets a **NOT FOUND** page after the UNSAFE ITEMS. Finishing asks "n items not found?" (Go back and mark / They were not found – save).
 - Client inventories register: a finished job (client signed, or a paper job) that lists an item without a result sets `nf` (date), keeping its last result; a later result clears it. Admin shows "Not found <date>"; `nf` goes onto the job's items (`job.inv` / paper rows), and the phone shows such an item in **blue**: "Not found on <date> – look for it". Found → Safe / Unsafe as normal; not found again → on the NOT FOUND list again.
+- Everywhere: the census Excel gets a NOT FOUND block after the list; Admin Jobs shows "Inventory n checked · n not found" on done jobs; Paper jobs show "· n not found"; the register's Census Excel puts not-found items last with "NOT FOUND <date>"; the phone's Finish job asks "n items not found?".
 - Fall protection groups are shown without the FP-0n codes (`plainG`; the keys keep them for the order).
 

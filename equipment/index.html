@@ -1492,6 +1492,10 @@
       { ws.mergeCells(r, 1, r, 7); const c = ws.getCell(r, 1); c.value = grp.title + '  ·  ' + grp.length + (grp.length === 1 ? ' ITEM' : ' ITEMS'); c.font = { name:'Arial', bold:true, color:{ argb:'FF0B3575' } }; c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFE3EAF5' } }; c.border = box; r++; }
       grp.forEach(it => { [it.serial, it.desc, it.make, it.ton, it.len, it.loc, it.report].forEach((v, k) => { const c = ws.getCell(r, k + 1); c.value = v; c.font = it.unsafe ? { name:'Arial', color:red } : it.refurb ? { name:'Arial', color:{ argb:'FF0B3575' } } : { name:'Arial' }; c.border = box; }); r++; }); });
     r++; const f = ws.getCell(r, 1); f.value = 'RED = UNSAFE FOR USE'; f.font = { name:'Arial', bold:true, color:red };
+    // NOT FOUND (rule: README "Not found"): after the list, not numbered and without a certificate
+    const nf = (l.rows || []).filter(x => notFound(l, x));
+    if (nf.length){ r += 2; ws.mergeCells(r, 1, r, 7); const h = ws.getCell(r, 1); h.value = 'NOT FOUND  ·  ' + nf.length + (nf.length === 1 ? ' ITEM' : ' ITEMS') + ' – not found during this inspection, no certificate'; h.font = { name:'Arial', bold:true, color:{ argb:'FF0B3575' } }; r++;
+      nf.forEach(x => { [String(x.serial || '').toUpperCase(), withSize(x, String(x.desc || '')).toUpperCase(), /^unknown$/i.test(x.make || '') ? '' : String(x.make || '').toUpperCase(), tonText(x.swl), '', String(x.loc || '').toUpperCase(), 'NOT FOUND'].forEach((v, k) => { const c = ws.getCell(r, k + 1); c.value = v; c.font = { name:'Arial', color:{ argb:'FF0B3575' } }; c.border = box; }); r++; }); }
     const buf = await wb.xlsx.writeBuffer();
     return { blob:new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name:`Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.xlsx`, type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
   }

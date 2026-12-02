@@ -1765,7 +1765,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     app.querySelectorAll('[data-jobcont]').forEach(b => b.onclick = () => go('job', { jobIdx:Number(b.dataset.jobcont), _finishing:true, _cont:true }));
     app.querySelectorAll('[data-jobfinish]').forEach(b => b.onclick = () => { state._cont = false; const i = Number(b.dataset.jobfinish); const ij = (state.sheets[curKey()].jobs || [])[i] || {}; const fin = () => ij.internal || invLeft(curKey(), i).so ? go('job', { jobIdx:i, _finishing:true }) : openReport(curKey(), i, 'SIGNOFF-FIN');
       const left = invLeft(curKey(), i); if (!left.total || !left.open) return fin();
-      confirmBox(left.open + ' of ' + left.total + ' inventory items are not marked Safe or Unsafe yet. Finish the job anyway?', 'Finish anyway', fin); });
+      confirmBox(left.open + (left.open === 1 ? ' item was' : ' items were') + ' not found? ' + left.open + ' of ' + left.total + ' inventory items have no Safe / Unsafe – they go on the NOT FOUND list (no certificate) and stay in the list for the next inspection.', 'Not found – finish', fin); });
     app.querySelectorAll('[data-finishk]').forEach(b => b.onclick = () => { const k = b.dataset.finishk; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.finishi), _finishing:true, schedId:null }); });
     app.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => go('detail', { detailKey:b.dataset.detail }));
     app.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { state.histTab = b.dataset.htab; render(); });
