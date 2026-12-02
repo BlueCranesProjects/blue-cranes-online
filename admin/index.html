@@ -379,7 +379,7 @@
   function regRows(c, site, withCond){ let n = 0;
     return c.items.filter(it => (!site || it.site === site) && (withCond || !it.condemned)).slice().sort(regSort).map(it => {
       const o = { line:++n, customer:c.name, loc:it.loc || '', serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', job:'', note:'', errs:[], warns:[] };
-      ['len', 'hol', 'size'].forEach(f => { if (it[f]) o[f] = it[f]; }); return o; }); }
+      ['len', 'hol', 'size', 'nf'].forEach(f => { if (it[f]) o[f] = it[f]; }); return o; }); }
   const regLabel = c => 'Client inventories – ' + c.name;
   function regPick(ctx, name){
     if (!S.reg) return `<button class="btn secondary" data-rpload="${ctx}" ${S.regBusy ? 'disabled' : ''}>${S.regBusy ? 'Collecting the client inventories…' : '📋 Or load from Client inventories'}</button>`;
@@ -399,7 +399,8 @@
     else { S.inv = rows; S.invFile = regLabel(c); S.invCust = c.name; S.invSite = st; S.invSkip = []; S.invJob = '__new';
       S.nj = Object.assign({}, S.nj); if (!S.nj.customer) S.nj.customer = c.name; if (!S.nj.site && st) S.nj.site = st; }
     toast(rows.length + (rows.length === 1 ? ' item' : ' items') + ' from ' + c.name + ' – check them below'); }
-  const regRes = it => it.condemned ? '<span class="pill bad">Condemned</span>' : it.status === 'UNSAFE' ? '<span class="pill bad">Unsafe</span>' : it.status === 'SAFE' ? '<span class="pill ok">Safe</span>' : it.status === 'REFURB' ? '<span class="pill">Refurbish</span>' : '<span class="hint">Not inspected yet</span>';
+  const regRes = it => (it.nf ? `<span class="pill" style="background:#DCE8FB;color:#0B3575">Not found ${esc(niceDate(it.nf).replace(/^\w+, /, ''))}</span> ` : '') + regRes0(it);
+  const regRes0 = it => it.condemned ? '<span class="pill bad">Condemned</span>' : it.status === 'UNSAFE' ? '<span class="pill bad">Unsafe</span>' : it.status === 'SAFE' ? '<span class="pill ok">Safe</span>' : it.status === 'REFURB' ? '<span class="pill">Refurbish</span>' : '<span class="hint">Not inspected yet</span>';
   function regShare(R){ if (!R || !R.at) return '';
     if (R.share === 'ok') return '<span class="pill ok" style="align-self:flex-start">✓ Shared with the technicians</span>';
     if (R.share === 'busy') return '<span class="hint">Sharing with the technicians…</span>';
@@ -917,7 +918,7 @@
       catch(e){ console.error(e); toast(e && e.userMsg ? e.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
     const sv = $('iaSave'); if (sv) sv.onclick = async () => {
       const j = S.jobs.find(x => x.id === S.invAdd); if (!j) return; const have = new Set((j.inv || []).map(invKey));
-      const add = ((S.ia || {}).rows || []).filter(r => !r.errs.length && !have.has(invKey(r))).map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; });
+      const add = ((S.ia || {}).rows || []).filter(r => !r.errs.length && !have.has(invKey(r))).map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; });
       if (!add.length) return; S.busy = true; render();
       try { const now = new Date().toISOString(); const inv = (j.inv || []).concat(add);
         await window.Cloud.putJobs([{ id:j.id, inv, invSite:j.invSite || (S.ia && S.ia.site) || '', invAt:now, updatedAt:now }]);
@@ -1213,7 +1214,7 @@
     const il = $('iload'); if (il) il.onclick = async () => {
       const isNew = true; const job = newJob(); if (!job.ready) return; const ok = ['Inspection', 'Load test'].includes(job.task) ? (S.inv || []).filter(r => !r.errs.length) : []; S.busy = true; render();
       try { const now = new Date().toISOString(); const base = !isNew ? {} : Object.assign({ date:job.date, time:job.time, card:job.card, customer:job.customer, contact:job.contact, email:job.email, order:job.order || '', site:job.site || '', notes:job.notes, days:job.days || 1, task:job.task, freq:['Inspection', 'Load test'].includes(job.task) && Number(S.nj.freq) === 3 ? 3 : 6, tech:job.tech, loadedBy:window.Cloud.email() }, S.jobs.some(x => x.id === job.id) ? {} : { status:'planned', createdAt:now });
-        await window.Cloud.putJobs([Object.assign({ ...base, id:job.id, updatedAt:now }, ok.length ? { inv:ok.map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; }), invSite:S.invSite || '', invAt:now } : {})]);
+        await window.Cloud.putJobs([Object.assign({ ...base, id:job.id, updatedAt:now }, ok.length ? { inv:ok.map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; }), invSite:S.invSite || '', invAt:now } : {})]);
         toast(isNew ? 'Job scheduled for ' + (nameOf(job.tech) || job.tech) + (ok.length ? ' with ' + ok.length + ' items' : '') : ok.length + ' items loaded for ' + (job.customer || job.card)); if (isNew){ S.nj = {}; S.invJob = ''; S.tab = 'jobs'; } S.inv = null; S.invFile = ''; S.invSite = ''; S.invCust = ''; S.invSkip = []; await refreshJobs();
       } catch(e){ console.error(e); toast('Loading failed' + (e && e.code ? ' (' + e.code + ')' : '') + ' – check the Firebase rules'); }
       S.busy = false; render(); };
@@ -1549,7 +1550,7 @@
           : '<span class="hint" style="font-size:14px">No paper jobs yet.</span>'}
       </section></div></main>`;
   }
-  const invRows = list => list.filter(r => !r.errs.length).map((r, k) => { const o = { id:'r' + Date.now().toString(36) + k.toString(36) + Math.random().toString(36).slice(2, 4), serial:r.serial || '', desc:r.desc || '', make:r.make || '', swl:String(r.swl == null ? '' : r.swl), loc:r.loc || '', status:'', office:true, t:Date.now() }; if (r.note) o.note = r.note; ['len', 'hol', 'size'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; });
+  const invRows = list => list.filter(r => !r.errs.length).map((r, k) => { const o = { id:'r' + Date.now().toString(36) + k.toString(36) + Math.random().toString(36).slice(2, 4), serial:r.serial || '', desc:r.desc || '', make:r.make || '', swl:String(r.swl == null ? '' : r.swl), loc:r.loc || '', status:'', office:true, t:Date.now() }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; });
   const locsOfRows = rows => [...new Set(rows.map(r => r.loc).filter(Boolean))];
   // a paper job's files, made the same way as a technician's job: inventory (census layout), Excel, certificates, equipment for quote, or all in a zip
   async function paperFiles(l, which){

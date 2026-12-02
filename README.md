@@ -214,3 +214,9 @@ Everything for a person is under `users/{uid}/items/`:
 - Admin's New job / Change job / Schedule it: **Inspections – 6 monthly (default) / 3 monthly** when the task is Inspection or Load test (job `freq` 6 / 3; copied to the phone's schedule and stamped on the list as `l.freq`; Admin takes it from the job for older lists, `stampJob`).
 - 3 monthly: the lifting machinery load test certificate keeps the 6 monthly thorough inspection date and gets three DATE / NAME / SIGNATURE + JOB NO / REMARKS blocks: INSPECTION, THOROUGH INSPECTION, INSPECTION (no extra dates printed). 6 monthly: unchanged (one thorough inspection).
 - Paper jobs: with Lifting machinery = Load test, New paper job and the paper job's own page have **Inspections – 6 monthly / 3 monthly** (`l.freq` on the paper list); the load test certificates follow the same 3 monthly rule.
+
+## Not found (rule)
+- On an inventory job, once any item has a result, an item **without Safe / Unsafe was not found**. It stays in the app's list in its place, but it is left off the client's list (inventory PDF / census Excel) and gets no certificate number – the numbers close up (`clientRows`, `lineNos`). The inventory PDF gets a **NOT FOUND** page after the UNSAFE ITEMS. Finishing asks "n items not found?" (Go back and mark / They were not found – save).
+- Client inventories register: a finished job (client signed, or a paper job) that lists an item without a result sets `nf` (date), keeping its last result; a later result clears it. Admin shows "Not found <date>"; `nf` goes onto the job's items (`job.inv` / paper rows), and the phone shows such an item in **blue**: "Not found on <date> – look for it". Found → Safe / Unsafe as normal; not found again → on the NOT FOUND list again.
+- Fall protection groups are shown without the FP-0n codes (`plainG`; the keys keep them for the order).
+

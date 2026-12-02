@@ -334,6 +334,9 @@
         if (site) it.site = site; else if (it.site == null) it.site = '';
         if (s.src !== 'office'){ it.job = String(l.job || ''); it.date = String(l.date || ''); it.tech = String(s.tech || l.tech || ''); it.src = s.src; }
         else if (!prev){ it.job = ''; it.date = ''; it.tech = ''; it.src = 'office'; }
+        // not found (rule: README "Not found"): a finished job (client signed, or a paper job) that lists the item without a result
+        if (s.src !== 'office' && !r.status && (s.src === 'paper' || (l.signoff && l.signoff.at))) it.nf = String(l.date || '');
+        else if (s.src !== 'office' && r.status) it.nf = '';
         if (s.src !== 'office' && r.status){ it.status = r.status; it.reason = r.status === 'UNSAFE' ? String(r.reason || '') : '';
           it.report = String((r.report && r.report.no) || ''); it.condemned = BC.isCondemnedRow(r); it.resDate = String(l.date || ''); }
         else if (it.status == null){ it.status = ''; it.reason = ''; it.report = ''; it.condemned = false; it.resDate = ''; }

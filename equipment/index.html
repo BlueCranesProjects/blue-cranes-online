@@ -99,6 +99,7 @@
   .folder .fch{font-size:14px}
   .folder > .item, .grp > .item{margin:8px}
   .grp{border-top:1px solid var(--line)}
+  .item.nfprev{border-left:5px solid #2F6FD6;background:#F1F6FE}
   .socard .sog{display:grid;grid-template-columns:1fr 1fr;gap:10px}.socard input.ro{background:#F4F6FB;border-style:dashed;color:var(--ink)}
   .socard textarea{width:100%;border:1.5px solid var(--field, #c9d2e3);border-radius:10px;padding:10px;font:inherit;font-size:15px;line-height:1.45;resize:vertical}
   .socard select{height:46px;border-radius:10px;border:1.5px solid var(--field, #c9d2e3);background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%}
@@ -328,7 +329,7 @@
         let k = norm(ser), rep = 0; if (!k){ const d = norm(desc); nth[d] = (nth[d] || 0) + 1; k = 'D:' + d + '#' + nth[d]; }
         else { rep = nth['S:' + k] = (nth['S:' + k] || 0) + 1; if (rep > 1) k = k + '#' + rep; }   // the same item no twice in a census: keep both
         if (pre.has(k)) return; pre.add(k); if (norm(ser) && rep === 1 && have.has(norm(ser))) return;
-        l.rows.push({ id:rowId(), serial:ser, desc, make:it.make ? addMake(it.make) : '', swl:String(it.swl == null ? '' : it.swl).trim(), status:'', loc:it.loc ? addLoc(l, it.loc) : '', office:true, note:String(it.note || '').trim(), ...(it.len ? { len:String(it.len) } : {}), ...(it.hol ? { hol:String(it.hol) } : {}), ...(it.size ? { size:String(it.size) } : {}) }); n++; });
+        l.rows.push({ id:rowId(), serial:ser, desc, make:it.make ? addMake(it.make) : '', swl:String(it.swl == null ? '' : it.swl).trim(), status:'', loc:it.loc ? addLoc(l, it.loc) : '', office:true, note:String(it.note || '').trim(), ...(it.len ? { len:String(it.len) } : {}), ...(it.hol ? { hol:String(it.hol) } : {}), ...(it.size ? { size:String(it.size) } : {}), ...(it.nf ? { nf:String(it.nf) } : {}) }); n++; });
       if (pre.size === (l.pre || []).length) return;
       l.pre = [...pre];
       if (n){ l.rows = l.rows.filter(r => r.office || r.serial || r.desc || r.make || r.swl || r.status); if (!l.location && job.invSite) l.location = job.invSite; }
@@ -496,8 +497,14 @@
     r.rno = { p:pfx, n:max + 1 }; return r.rno.n; }
   // the certificate number is the item's line number on the client's inventory list (census PDF / Excel order: by group, then as listed),
   // so certificate C<job>/5 is line 5 of the list; worked out every time, so adding, moving or regrouping items renumbers them
+  // not found (rule: README "Not found"): once any item of the list has a result, an item without Safe / Unsafe was not found –
+  // it stays in the app's list (in its place) but is left off the client's list, gets no number (the numbers close up) and goes on the NOT FOUND page
+  const listed = r => !!(r && (r.serial || r.desc));
+  const hasResults = l => (l.rows || []).some(r => listed(r) && r.status);
+  const notFound = (l, r) => listed(r) && !r.status && hasResults(l);
+  const clientRows = l => (l.rows || []).filter(r => listed(r) && !notFound(l, r));
   function lineNos(l){ const m = new Map(); let n = 0;
-    groupRows((l.rows || []).filter(r => r.serial || r.desc).map(r => [r, 0])).forEach(([, rs]) => rs.forEach(([r]) => m.set(r.id || r, ++n))); return m; }
+    groupRows(clientRows(l).map(r => [r, 0])).forEach(([, rs]) => rs.forEach(([r]) => m.set(r.id || r, ++n))); return m; }
   function certN(l, i){ const r = l.rows[i]; const n = lineNos(l).get(r.id || r); if (n) return n;
     const used = new Set(l.rows.map(x => x.cno).filter(Boolean)); let k = i + 1; if (used.has(k)) k = Math.max(...used) + 1; return k; }
   // a forklift / stacker report's certificate gets the number of its line on the inventory
@@ -788,11 +795,11 @@
         const chip = r.status === 'SAFE' ? '<span class="pill ok">✓ Safe</span>' : r.status === 'UNSAFE' ? '<span class="pill bad">✕ Unsafe</span>' : r.status === 'REFURB' ? '<span class="pill rf">♻ Refurbish</span>' : '<span class="pill todo">Not done</span>';
         const summary = `<button type="button" class="isum" data-tog="${esc(r.id)}" aria-expanded="${isOpen}"><span class="num">${i+1}</span>
             <span class="it"><b>${esc(r.serial || r.desc || 'New item')}</b><span class="hint">${esc(sub) || 'Tap to fill in'}</span></span>${chip}${sel ? '' : '<span class="chev" aria-hidden="true">▾</span>'}</button>`;
-        if (!isOpen) return `<div class="item shut${r.status === 'UNSAFE' ? ' unsafe' : ''}${on ? ' sel' : ''}" data-i="${i}">
+        if (!isOpen) return `<div class="item shut${r.status === 'UNSAFE' ? ' unsafe' : ''}${r.nf && !r.status ? ' nfprev' : ''}${on ? ' sel' : ''}" data-i="${i}">
           ${sel ? `<label class="pick"><input type="checkbox" data-pick="${i}" ${on ? 'checked' : ''}> Select item ${i + 1}${r.desc ? ' – ' + esc(r.desc) : ''}</label>` : ''}${summary}</div>`;
-        return `<div class="item${r.status === 'UNSAFE' ? ' unsafe' : ''}" data-i="${i}">
+        return `<div class="item${r.status === 'UNSAFE' ? ' unsafe' : ''}${r.nf && !r.status ? ' nfprev' : ''}" data-i="${i}">
           ${summary}
-          ${r.office && !r.status ? `<div class="from" style="background:#FFF3B0;color:var(--navyDeep)"><span>Loaded by the office – check it and mark <b>Safe</b> or <b>Unsafe</b></span></div>` : ''}
+          ${r.nf && !r.status ? `<div class="from" style="background:#DCE8FB;color:#0B3575"><span><b>Not found on ${esc(niceDate(r.nf))}</b> – look for it. Found? Mark it <b>Safe</b> or <b>Unsafe</b>.</span></div>` : r.office && !r.status ? `<div class="from" style="background:#FFF3B0;color:var(--navyDeep)"><span>Loaded by the office – check it and mark <b>Safe</b> or <b>Unsafe</b></span></div>` : ''}
           ${r.note ? `<span class="hint"><b>Office note:</b> ${esc(r.note)}</span>` : ''}
           ${PAPER && isForklift(r) && !paperInsp(l) ? flPaperBox(r, i) : ''}
           ${PAPER && !paperInsp(l) && (isForklift(r) || (isCertItem(r) && !isInspCert(r))) ? prevBox(l, r, i) : ''}
@@ -1327,8 +1334,8 @@
       if (noReason.length){ noReason.forEach(x => openRow(x.r.id)); render(); toast('Give the reason for unsafe item ' + noReason.map(x => x.i + 1).join(', ')); const u = document.getElementById('u' + noReason[0].i); if (u){ u.scrollIntoView({ block:'center' }); u.focus(); } return; }
       const open = used.filter(x => !x.r.status);
       const go = () => { saveList(l, true); jobPack(l, $('pdf')); };
-      if (open.length){ const m = modal(`<div style="font-size:16px;font-weight:700">Not marked safe or unsafe</div><div style="font-size:14px">Item ${open.map(x => x.i + 1).join(', ')} ${open.length === 1 ? 'has' : 'have'} no Safe / Unsafe yet.</div>
-          <button class="btn secondary" id="mBack">Go back</button><button class="btn primary" id="mGo">Save PDF anyway</button>`);
+      if (open.length){ const m = modal(`<div style="font-size:16px;font-weight:700">${open.length === 1 ? '1 item' : open.length + ' items'} not found?</div><div style="font-size:14px">Item ${open.map(x => x.i + 1).join(', ')} ${open.length === 1 ? 'has' : 'have'} no Safe / Unsafe. ${open.length === 1 ? 'It goes' : 'They go'} on the <b>NOT FOUND</b> list (no certificate) and ${open.length === 1 ? 'stays' : 'stay'} in the app's list for the next inspection.</div>
+          <button class="btn secondary" id="mBack">Go back and mark</button><button class="btn primary" id="mGo">${open.length === 1 ? 'It was' : 'They were'} not found – save</button>`);
         m.querySelector('#mBack').onclick = () => { m.remove(); openRow(open[0].r.id); render(); const el = document.querySelector('.item[data-i="' + open[0].i + '"]'); if (el) el.scrollIntoView({ block:'center' }); };
         m.querySelector('#mGo').onclick = () => { m.remove(); go(); }; return; }
       go();
@@ -1398,6 +1405,22 @@
       y += need + 2;
     }
   }
+  // NOT FOUND: the items of the client's list that were not found this time (after the unsafe items)
+  function notFoundPage(doc, l){
+    const nf = (l.rows || []).filter(r => notFound(l, r)); if (!nf.length) return;
+    const L = 15, R = 195, W = [28, 62, 32, 22, 36]; let y = 0;
+    const page = () => { doc.addPage(); doc.setTextColor(11, 53, 117); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('NOT FOUND', L, 18);
+      doc.setTextColor(0, 0, 0); doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.text(`${l.customer || ''} · Job ${l.job || '–'} · ${niceDate(l.date)}${l.location ? ' · ' + l.location : ''}`, L, 25);
+      doc.setFontSize(9); doc.setTextColor(70, 78, 98); doc.text('These items are on the client\'s inventory but were not found during this inspection. They have no certificate.', L, 31);
+      y = 37; doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(11, 53, 117); let x = L;
+      ['ITEM NO', 'DESCRIPTION', 'MANUFACTURER', 'TONNAGE', 'ITEM LOCATION'].forEach((h, k) => { doc.rect(x, y, W[k], 7); doc.text(h, x + 1.5, y + 4.8); x += W[k]; }); y += 7; };
+    page(); doc.setTextColor(0, 0, 0);
+    nf.forEach(r => { const vals = [String(r.serial || '').toUpperCase(), withSize(r, String(r.desc || '')).toUpperCase(), /^unknown$/i.test(r.make || '') ? '' : String(r.make || '').toUpperCase(), tonText(r.swl), String(r.loc || '').toUpperCase()];
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); const lines = vals.map((v, k) => doc.splitTextToSize(v, W[k] - 3)); const h = Math.max(6, ...lines.map(x => x.length * 4 + 2));
+      if (y + h > 285) page(); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(0, 0, 0);
+      let x = L; lines.forEach((ls, k) => { doc.rect(x, y, W[k], h); doc.text(ls, x + 1.5, y + 4.2); x += W[k]; }); y += h; });
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(11, 53, 117); doc.text(nf.length + (nf.length === 1 ? ' ITEM NOT FOUND' : ' ITEMS NOT FOUND'), L, Math.min(y + 7, 290)); doc.setTextColor(0, 0, 0);
+  }
   async function ensurePdf(){ for (let i = 0; i < 50 && !(window.jspdf && window.jspdf.jsPDF); i++) await new Promise(r => setTimeout(r, 100)); if (!(window.jspdf && window.jspdf.jsPDF)) throw new Error('PDF maker not loaded'); }
   // ---------- the client's inventory in the census layout (as the Excel sheets Blue Cranes uses) ----------
   const tonText = swl => { const t = String(swl == null ? '' : swl).trim().replace(/\s*kg$/i, '').replace(/\s/g, '').replace(',', '.'); if (!/^\d+(\.\d+)?$/.test(t)) return String(swl || '').toUpperCase(); const kg = Number(t);
@@ -1406,7 +1429,7 @@
   // the report number goes in its own REPORT column (no remark lines under the items)
   const repNo = r => String((r.report && r.report.no) || ((String(r.reason || '') + ' ' + String(r.note || '')).match(/SEE REPORT\s+([A-Z]*\d[\w.\/-]*)/i) || [])[1] || '').toUpperCase();
   function censusItems(l){
-    const rows = (l.rows || []).filter(r => r.serial || r.desc);
+    const rows = clientRows(l);
     const items = rows.map(r => { const make = String(r.make || '').trim(); const desc = String(r.desc || '').trim();
       return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, desc).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl), len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(r.loc || '').toUpperCase(), unsafe:r.status === 'UNSAFE', refurb:r.status === 'REFURB', report:repNo(r) || (r.status === 'UNSAFE' ? (String(r.reason || '').trim().toUpperCase() || 'UNSAFE') : r.status === 'REFURB' ? 'REFURBISH' : '') }; });   // no report (tackle, harnesses…): why it is unsafe
     // grouped by type (all eye bolts together…), each group with its heading
@@ -1451,6 +1474,7 @@
       y += BH; }
     const rows = (l.rows || []).filter(r => r.serial || r.desc || r.make || r.swl);
     await unsafePages(doc, l, rows);
+    notFoundPage(doc, l);
     return { blob: doc.output('blob'), name: `Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf` };
   }
   // the same layout as an Excel file (red text for unsafe items)
