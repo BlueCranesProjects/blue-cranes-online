@@ -203,5 +203,5 @@ Everything for a person is under `users/{uid}/items/`:
 ## Job task
 - Admin's New job / Change job has **Task** (required, instead of Time): Service, Inspection, Load test, Repairs, Breakdown, Delivery / supply. Stored as `task` on the job; the phone copies it to the schedule (`x.task`), the sheet's job and – when the inventory is saved – the list (`l.task`), so the office makes the same files.
 - **Inspection** and **Load test** make certificates exactly as before (all the certificate rules; machinery stays on load test certificates, tackle / fall protection / man cages get inspection certificates).
-- **Service, Repairs, Breakdown, Delivery / supply make no certificates** (`noCerts(l)` in equipment: `certItemOf` is false, no understudy needed); the inventory, job card and client signature work as normal. The client sign-off's Type of work starts on the task.
+- **Service, Repairs, Breakdown, Delivery / supply make no certificates** (`noCerts(l)` in equipment: `certItemOf` is false, no understudy needed); these jobs have nothing to do with an inventory: no Client's inventory on the job page or the History day, no ⬆ Inventory in Admin; the job card and client signature work as normal. The client sign-off's Type of work starts on the task.
 - Jobs without a task (older ones) behave as before. Old jobs keep their time; it is no longer asked.
