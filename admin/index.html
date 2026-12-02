@@ -499,6 +499,8 @@
   }
   // multi-day jobs (rule: README "Multi-day jobs"): "Runs for" 1–10 working days; the technician's Continue tomorrow fills parts / cont
   const DAYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  // the task of a job (rule: README "Job task"): Inspection and Load test make certificates as always; the others make none
+  const TASKS = ['Service', 'Inspection', 'Load test', 'Repairs', 'Breakdown', 'Delivery / supply'];
   const daysField = (id, attr, v) => `<div class="field"><label for="${id}">Runs for</label><select id="${id}" ${attr}="days">${DAYS.map(n => `<option value="${n}" ${n === (Number(v) || 1) ? 'selected' : ''}>${n === 1 ? '1 day' : n + ' working days'}</option>`).join('')}</select></div>`;
   function jobDays(j){ const n = Math.max(1, Number(j.days) || 1); const out = [j.date]; let k = j.date;
     while (out.length < n){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6) out.push(k); } return out; }
@@ -855,8 +857,8 @@
     const old = btn.textContent; btn.disabled = true; btn.textContent = '…'; let tool = null;
     try {
       let prof = {}; prof = await profOf(g.uid);
-      tool = await certTool(); const l = JSON.parse(JSON.stringify(g.list)); const idx = tool.api.certIdx(l);
-      if (!idx.length){ toast('No certificates yet – the technician has not marked the items Safe or Unsafe'); return; }
+      tool = await certTool(); const l = JSON.parse(JSON.stringify(g.list)); if (!l.task && j && j.task) l.task = j.task; const idx = tool.api.certIdx(l);
+      if (!idx.length){ toast(l.task && !['Inspection', 'Load test'].includes(l.task) ? 'No certificates – this is a ' + l.task + ' job' : 'No certificates yet – the technician has not marked the items Safe or Unsafe'); return; }
       l.techLmi = lmiFor(j.tech); const f = await tool.api.certDoc(l, idx, { name:prof.name || nameOf(j.tech) || '', signature:prof.signature || '', lmi:l.techLmi }, await utFor(g.uid, l, null));
       if (!f) return toast('No certificates for this job');
       const url = URL.createObjectURL(f.blob); const a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -924,7 +926,7 @@
     return `<section class="card wide" style="border:2px solid var(--yellowDark)"><h2>${isNew ? 'New job' : 'Change job'}</h2>
       ${busy ? '<span class="hint" style="color:var(--warn)">The technician has started this job. The technician can not be changed now.</span>' : ''}
       <div class="row"><div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>
-        <div class="field"><label for="edTime">Time</label><input type="time" id="edTime" data-ed="time" value="${esc(e.time)}"></div>${daysField('edDays', 'data-ed', e.days)}
+        <div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${daysField('edDays', 'data-ed', e.days)}
         <div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name ? u.name + ' – ' + u.email : u.email)}</option>`).join('')}</select></div></div>
       <div class="row"><div class="field"><label for="edCust">Customer</label><input id="edCust" data-ed="customer" value="${esc(e.customer)}"></div>
         <div class="field"><label for="edCard">Job card</label><input id="edCard" data-ed="card" value="${esc(e.card)}"></div>
@@ -1066,8 +1068,8 @@
           lastDate = d;
           if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div></td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button>` : ''}</td></tr>`;
-          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td><input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : ''}${progLine(j)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
-            <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> <button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button> ` : ''}<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button></td></tr>`; }).join('')}
+          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td><input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(j.task)}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : ''}${progLine(j)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
+            <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ` : ''}<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button></td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="empty">No jobs loaded for this period.</div>'}
     </section></main>`;
   }
@@ -1138,12 +1140,12 @@
 
   // each tab and the job form is a step in the browser history: the back button goes to the previous screen, not out of Admin
   let NAVON = false;
-  const blankEd = () => ({ date:keyOf(new Date()), time:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'' });
+  const blankEd = () => ({ date:keyOf(new Date()), time:'', task:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'' });
   const NAV = BC.viewHistory({ snap: () => ({ tab:S.tab || 'load', editJob:S.editJob || null, regCust:S.tab === 'clients' ? (S.regCust || null) : null }),
     restore: s => { S.tab = s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
       if (!s.editJob) S.editJob = null;
       else if (s.editJob === '__new'){ if (S.editJob !== '__new') S.ed = blankEd(); S.editJob = '__new'; }
-      else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1 }; S.editJob = j.id; } else S.editJob = null; }
+      else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1, task:j.task || '' }; S.editJob = j.id; } else S.editJob = null; }
       if ((S.tab === 'jobs' || S.tab === 'inv') && !(S.jobs || []).length) refreshJobs().then(() => render()).catch(() => {}); },
     render: () => render() });
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); }
@@ -1213,7 +1215,7 @@
     const rf = $('refresh'); if (rf) rf.onclick = async () => { await refreshJobs(); progAt = 0; render(); toast('Updated'); };
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
       if (!S.users.length) await refreshUsers();
-      S.editJob = j.id; S.invAdd = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1 }; render(); window.scrollTo(0, 0); });
+      S.editJob = j.id; S.invAdd = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1, task:j.task || '' }; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = () => { S.ed[el.dataset.ed] = el.value; }; });
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
@@ -1228,10 +1230,11 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return toast('Fill in the date');
       if (!String(e.customer || '').trim() && !String(e.card || '').trim()) return toast('Fill in the customer or the job card');
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(tech)) return toast('Choose the technician');
+      if (!TASKS.includes(e.task || '')) return toast('Choose the task');
       S.busy = true; render();
       try { const now = new Date().toISOString();
         if (isNew){ j.id = jobId({ date:e.date, card:String(e.card || '').trim(), customer:String(e.customer || '').trim(), tech }); }
-        const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), days:Math.max(1, Number(e.days) || 1), updatedAt:now, changedBy:window.Cloud.email() };
+        const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), days:Math.max(1, Number(e.days) || 1), task:e.task, updatedAt:now, changedBy:window.Cloud.email() };
         if (j.status !== 'busy') upd.tech = tech;
         if (isNew && !S.jobs.some(x => x.id === j.id)) Object.assign(upd, { status:'planned', createdAt:now, loadedBy:window.Cloud.email() });
         await window.Cloud.putJobs([upd]); toast(isNew ? 'Job scheduled' : 'Job changed'); await refreshJobs(); S.busy = false;

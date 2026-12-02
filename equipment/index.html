@@ -250,6 +250,7 @@
   // coming back to the app / "Sync now": fetch the inventories again (combined item by item) – not while typing
   window.addEventListener('bc-sync', async () => { S.regTried = false; if (cloudOK() && S.lists && !(window.BC && BC.busyTyping())){ try { await syncCloud(); } catch(e){} setTimeout(retryMail, 20000); } if (window.BC) BC.syncDone(); }); if (window.BC) BC._syncHandled = true;
   function saveList(l, now){
+    if (!l.task && !l.paper){ const t = taskOf(l); if (t) l.task = t; }
     stampList(l); l.savedAt = Date.now(); S.lists[l.id] = l; lsSave();
     clearTimeout(saveT); const push = () => { pending = null; if (cloudOK()) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); };
     if (now) push(); else { pending = push; saveT = setTimeout(push, 1200); }
@@ -515,7 +516,11 @@
   // a paper job (Admin → Paper jobs) has no reports: forklifts get their certificate from the inventory too, and
   // an INSPECTION paper job gives lifting machinery (forklifts too) an inspection certificate instead of a load test one
   const paperInsp = l => !!(l && l.paper && l.paperType === 'INSPECTION');
-  const certItemOf = (l, r) => isCertItem(r) || !!(l && l.paper && isForklift(r) && (r.desc || r.serial));
+  // the job's task (rule: README "Job task"): Service, Repairs, Breakdown and Delivery / supply make no certificates
+  const NO_CERT_TASKS = ['Service', 'Repairs', 'Breakdown', 'Delivery / supply'];
+  const taskOf = l => (l && (l.task || ((!l.paper && schedOf(l)) || {}).task)) || '';
+  const noCerts = l => !!(l && !l.paper && NO_CERT_TASKS.includes(taskOf(l)));
+  const certItemOf = (l, r) => !noCerts(l) && (isCertItem(r) || !!(l && l.paper && isForklift(r) && (r.desc || r.serial)));
   // the previous test date on a paper job's load test certificates: the item's own, else the job's (typed as on the paper)
   const prevTestOf = (l, r) => String((r && r.prevTest) || (l && l.paper && l.prevTest) || '').trim();
   function prevBox(l, r, i){ return `<div class="field"><label for="pt${i}">Previous test date <span style="font-weight:400">(empty = the job's${l.prevTest ? ': ' + esc(l.prevTest) : ''})</span></label><input id="pt${i}" data-f="prevTest" value="${esc(r.prevTest || '')}" placeholder="e.g. 14/05/2025"></div>`; }
@@ -559,7 +564,7 @@
   const utLocal = () => { try { return JSON.parse(localStorage.getItem(UTK) || '{}') || {}; } catch(e){ return {}; } };
   // a technician with their own LMI number (Admin → Technicians) tests without an understudy
   const techLmiOf = l => String((PAPER ? (l && l.techLmi) : EMB ? (l && l.techLmi) : (window.BC && BC.myLmi ? BC.myLmi() : '')) || '').trim();
-  const needsUt = l => !techLmiOf(l) && !paperInsp(l) && (l.rows || []).some(r => (isCertItem(r) && !isInspCert(r)) || isForklift(r));
+  const needsUt = l => !noCerts(l) && !techLmiOf(l) && !paperInsp(l) && (l.rows || []).some(r => (isCertItem(r) && !isInspCert(r)) || isForklift(r));
   const PUTK = 'bco-paper-ut', putKey = l => String((l && (l.techRec || l.techEmail || l.tech)) || '').trim().toLowerCase();
   const paperUts = () => { try { return JSON.parse(localStorage.getItem(PUTK) || '{}') || {}; } catch(e){ return {}; } };
   function paperUtOf(l){ const m = paperUts(), u = m[putKey(l)] || m._last; return u && (u.name || u.sig) ? { name:u.name || '', lmi:u.lmi || '', sig:u.sig || '' } : null; }
@@ -905,7 +910,7 @@
       rq.onsuccess = () => { try { const g = rq.result.transaction('reports', 'readonly').objectStore('reports').getAll(); g.onsuccess = () => res(g.result || []); g.onerror = () => res([]); } catch(e){ res([]); } }; rq.onerror = () => res([]); } catch(e){ res([]); } });
   const okEmail = v => { const l = BC.mailList(v); return l.length > 0 && l.every(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)); };
   // ---------- client sign-off: the Technician's Report and Time Card (same as the paper card) ----------
-  const CARD_TYPES = ['Inspection', 'Service', 'Load test', 'N/A'];  // N/A: other work (breakdown, repair …)
+  const CARD_TYPES = ['Inspection', 'Service', 'Load test', 'Repairs', 'Breakdown', 'Delivery / supply', 'N/A'];  // the job's task from Admin is filled in; N/A: other work
   const hm = h => { const t = Math.round((Number(h) || 0) * 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const hmIn = v => { const m = /^\s*(\d{1,2})(?:[:h.,](\d{1,2}))?\s*$/.exec(String(v || '')); if (!m) return null; const mm = Number(m[2] || 0); return Number(m[1]) + (m[2] && m[2].length === 1 && /[.,]/.test(v) ? mm / 10 : mm / 60); };
   function schedOf(l){ try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); const sid = l.sched || (S.active && S.active.sched); return (sid && ts && ts.schedule && ts.schedule[sid]) || null; } catch(e){ return null; } }
@@ -928,13 +933,13 @@
     return rows.length + (rows.length === 1 ? ' item' : ' items') + (g.length ? ': ' + g.slice(0, 6).map(([n, rs]) => n.toLowerCase() + ' (' + rs.length + ')').join(', ') + (g.length > 6 ? ', …' : '') : ''); }
   function cardWork(l, type, reps){ const rows = (l.rows || []).filter(r => r.serial || r.desc), safe = rows.filter(r => r.status === 'SAFE').length, uns = rows.filter(r => r.status === 'UNSAFE').length, rf = rows.filter(r => r.status === 'REFURB').length;
     if (type === 'N/A') return reps ? 'Reports: ' + reps + '.' : '';
-    const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested' }[type] || 'Inspected';
+    const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[type] || 'Inspected';
     return verb + ' ' + rows.length + (rows.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : ''].filter(Boolean).join(', ') + ' (see the inventory).' : '.') + (reps ? '\nReports: ' + reps + '.' : ''); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
     if (!S.soDraft){ try { const k = sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
     const d = S.soDraft = S.soDraft || { name:so.name || '', email:so.email || schedEmail(l), sig:so.sig || '',
-      type:c0.type || 'Inspection', reportTo:c0.reportTo != null ? c0.reportTo : (sx.contact || (S.active && S.active.contact) || ''), order:c0.order || sx.order || (S.active && S.active.order) || '',
+      type:c0.type || (CARD_TYPES.includes(taskOf(l)) ? taskOf(l) : 'Inspection'), reportTo:c0.reportTo != null ? c0.reportTo : (sx.contact || (S.active && S.active.contact) || ''), order:c0.order || sx.order || (S.active && S.active.order) || '',
       equip:c0.equipment || cardEquip(l), work:c0.work || '', workAuto:!c0.work, mat:(c0.materials || []).slice(), fileUpd:c0.fileUpd || '', newFile:c0.newFile || '',
       timeOn:c0.timeOn != null ? c0.timeOn : !(sx.assigned && String(sx.order || '').trim()),   // an order number from the office = a quoted job: no time record
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
