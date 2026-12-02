@@ -221,3 +221,6 @@ Everything for a person is under `users/{uid}/items/`:
 - Everywhere: the census Excel gets a NOT FOUND block after the list; Admin Jobs shows "Inventory n checked · n not found" on done jobs; Paper jobs show "· n not found"; the register's Census Excel puts not-found items last with "NOT FOUND <date>"; the phone's Finish job asks "n items not found?".
 - Fall protection groups are shown without the FP-0n codes (`plainG`; the keys keep them for the order).
 
+## Hold to select (rule)
+- In the client's inventory (technician, paper jobs): **hold an item** (about half a second) to start selecting; while selecting, a tap selects or deselects an item (the checkboxes work too). The bar shows "n selected", **Select all shown / Deselect all**, **✕ Done**, and the actions **✓ Safe** (machinery, forklifts and man cages are left – they need a report), **📍 Location** and **🗑 Remove** (asks first). "Select items" under Locations still works.
+
