@@ -99,6 +99,7 @@
   .folder .fch{font-size:14px}
   .folder > .item, .grp > .item{margin:8px}
   .grp{border-top:1px solid var(--line)}
+  .gtech{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--navyDeep)} .gtech select{height:36px;border-radius:8px;border:1.5px solid var(--line);font:inherit;font-size:13px;padding:0 6px;max-width:190px}
   .item.nfprev{border-left:5px solid #2F6FD6;background:#F1F6FE}
   .socard .sog{display:grid;grid-template-columns:1fr 1fr;gap:10px}.socard input.ro{background:#F4F6FB;border-style:dashed;color:var(--ink)}
   .socard textarea{width:100%;border:1.5px solid var(--field, #c9d2e3);border-radius:10px;padding:10px;font:inherit;font-size:15px;line-height:1.45;resize:vertical}
@@ -757,7 +758,7 @@
     const sel = S.sel || null; const OPEN = openSet(); (l.rows || []).forEach(r => { if (!r.id) r.id = rowId(); });
     return head((PAPER ? 'Paper job · ' : '') + 'Job ' + (l.job || '–') + ' · ' + niceDate(l.date), "Client's inventory", PAPER ? backBtn('../admin/', 'Back to Admin') : backBtn('../timesheet/', 'Back to the time sheet'),
         PAPER ? '' : `<button class="ib" id="toInv" aria-label="All client inventories">${ICON.list}</button>`) + `<main class="wide">
-      ${PAPER ? `<section class="card" style="gap:4px;background:#FFF8D6;border-color:#F5B826"><b>📝 Paper job – typed in by the office</b><span class="hint" style="font-size:13.5px">Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved for this technician</span>'}, dated ${esc(niceDate(l.date))}. Not in the print run – download below.</span>
+      ${PAPER ? `<section class="card" style="gap:4px;background:#FFF8D6;border-color:#F5B826"><b>📝 Paper job – typed in by the office</b><span class="hint" style="font-size:13.5px">Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved for this technician</span>'}, dated ${esc(niceDate(l.date))}. Not in the print run – download below.${l.gtech && Object.keys(l.gtech).length ? '<br>Other technicians: ' + Object.entries(l.gtech).map(([g, id]) => `<b>${esc((l.techsx[id] || {}).name || '')}</b> (${esc(gname(l, g))})`).join(', ') : ''} <i>Another technician did a group? Pick them at the top of that group (👷).</i></span>
         ${(l.paperType || 'LOAD TEST') === 'LOAD TEST' ? `<div class="field" style="margin-top:4px"><label for="ptJob">Previous test date for the whole job <span style="font-weight:400">(as on the paper – an item can have its own)</span></label><input id="ptJob" value="${esc(l.prevTest || '')}" placeholder="e.g. 14/05/2025 or May 2025"></div>` : ''}
         <div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Lifting machinery:</span>${[['INSPECTION', 'Inspection'], ['LOAD TEST', 'Load test']].map(([k, t]) => `<button type="button" class="btn ${(l.paperType || 'LOAD TEST') === k ? 'primary' : 'secondary'} small" data-ptype="${k}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>
         ${(l.paperType || 'LOAD TEST') === 'LOAD TEST' ? `<div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Inspections:</span>${[[6, '6 monthly'], [3, '3 monthly']].map(([n, t]) => `<button type="button" class="btn ${(Number(l.freq) === 3 ? 3 : 6) === n ? 'primary' : 'secondary'} small" data-pfreq="${n}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>` : ''}</section>` : ''}
@@ -856,7 +857,7 @@
         // tackle, slings, harnesses and other small equipment (no report needed): mark the whole group Safe in one go
         // the actions at the top of an open group: rename it (this job), mark all Safe
         const bulkBtn = (k, g, rs) => { const n = k === 'todo' ? rs.filter(([r]) => canBulk(r)).length : 0;
-          return `<div class="gbulk">${n >= 2 ? `<button type="button" class="btn secondary small" data-allsafe="${esc(g)}">✓ Mark all ${n} Safe</button>` : ''}<button type="button" class="btn secondary small gren" data-gren="${esc(g)}">✎ Rename group</button></div>`; };
+          return `<div class="gbulk">${n >= 2 ? `<button type="button" class="btn secondary small" data-allsafe="${esc(g)}">✓ Mark all ${n} Safe</button>` : ''}<button type="button" class="btn secondary small gren" data-gren="${esc(g)}">✎ Rename group</button>${PAPER ? gTechPick(g) : ''}</div>`; };
         const F = folds(); const grp = (k, list) => groupRows(list).map(([g, rs]) => { const gk = 'g|' + k + '|' + g, nb = rs.filter(([r]) => r.status === 'UNSAFE').length;
             const on = !!q || !!F[gk] || rs.some(([r]) => r.id === S.focusId);
             return `<div class="grp"><button type="button" class="gh" data-fold="${esc(gk)}" aria-expanded="${on}"><span>${esc(gname(l, g))}</span>${nb ? `<span class="c bad">${nb} unsafe</span>` : ''}<span class="c"${nb ? ' style="margin-left:0"' : ''}>${rs.length}</span><span class="fch">${on ? '▾' : '▸'}</span></button>
@@ -1287,6 +1288,9 @@
     app.querySelectorAll('[data-pick]').forEach(cb => cb.onchange = () => { const r = l.rows[Number(cb.dataset.pick)]; if (cb.checked) S.sel.add(r.id); else S.sel.delete(r.id); render(); });
     const sa = $('selAll'); if (sa) sa.onclick = () => { const shown = l.rows.filter(r => !l.curLoc || (l.curLoc === '__none' ? !r.loc : r.loc === l.curLoc));
       if (shown.every(r => S.sel.has(r.id))) shown.forEach(r => S.sel.delete(r.id)); else shown.forEach(r => S.sel.add(r.id)); render(); };
+    app.querySelectorAll('[data-gtech]').forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = () => { const g = sel.dataset.gtech, id = sel.value; l.gtech = l.gtech || {}; l.techsx = l.techsx || {};
+      if (!id) delete l.gtech[g]; else { const t = ((window.BC && BC.techs ? BC.techs() : []) || []).find(x => x.id === id); if (t){ l.gtech[g] = id; l.techsx[id] = { name:t.name || '', sig:t.sig || '', lmi:t.lmi || '' }; } }
+      saveList(l, true); render(); toast(id ? gname(l, g) + ' → certificates in the name of ' + ((l.techsx[id] || {}).name || '') : gname(l, g) + ' → back to ' + (l.tech || 'the job technician')); }; });
     const sd = $('selDone'); if (sd) sd.onclick = () => { S.sel = null; render(); };
     // ✓ Safe for the selected items – machinery, forklifts and man cages need their own report, so they are left as they are
     const sf = $('selSafe'); if (sf) sf.onclick = () => { const pick = l.rows.filter(r => S.sel.has(r.id) && (r.serial || r.desc)), ok = pick.filter(r => !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc), skip = pick.length - ok.length;
@@ -1605,6 +1609,10 @@
     if (gs) try { doc.restoreGraphicsState(); } catch(e){}
     doc.setTextColor(0, 0, 0);
   }
+  // paper jobs with more than one technician on site (rule: README "Two technicians"): a group can be in another technician's name
+  const gTechOf = (l, r) => { const id = l && l.gtech && l.gtech[groupOf(r)]; const t = id && l.techsx && l.techsx[id]; return t && t.name ? t : null; };
+  function gTechPick(g){ const l = S.cur; const list = (window.BC && BC.techs ? BC.techs() : []) || [], id = (l.gtech || {})[g] || '';
+    return `<label class="gtech">👷 <select data-gtech="${esc(g)}" aria-label="Technician for this group"><option value="">${esc(l.tech || 'Job technician')}</option>${list.filter(t => t.id !== l.techRec && t.name).map(t => `<option value="${esc(t.id)}" ${t.id === id ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' (LMI)' : ''}</option>`).join('')}</select></label>`; }
   function harnessPage(doc, l, r, no, tech, sigImg, dots, forceKind, techLmi){
     const kind = forceKind || (isManCage(r) ? 'mc' : isHarness(r) ? 'h' : isTackle(r) ? 't' : 'g'), tackle = kind === 't';
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 20, R = 190, U = s => String(s || '').toUpperCase(), unsafe = r.status === 'UNSAFE';
@@ -1666,22 +1674,30 @@
     const block = (title, gap) => { y += gap * CERT_K; doc.setFontSize(11);
       doc.text(title, L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
       y += 9 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); };
-    block('1ST INSPECTION', 14); block('THOROUGH INSPECTION', 11); block('3RD INSPECTION', 11);
+    // the same rules as the lifting machinery load test (README "3 monthly"): previous / next test date, 6 monthly thorough inspection;
+    // 3 monthly (job / paper job freq 3): INSPECTION, THOROUGH INSPECTION, INSPECTION
+    const due = n => unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, n));
+    y += 11 * CERT_K; doc.setFontSize(12.5); doc.text('PREVIOUS TEST DATE:  ' + U(prevTestOf(l, r)), L, y); doc.text('NEXT TEST DATE:  ' + due(12), R, y, { align:'right' });
+    y += 11 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
+    if (Number(l.freq) === 3){ block('INSPECTION', 12); block('THOROUGH INSPECTION', 10); block('INSPECTION', 10); }
+    else block('THOROUGH INSPECTION', 14);
     y += 14 * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);
   }
   async function certDoc(l, idx, opts){ opts = opts || {};
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 15 + 5, R = 190, U = s => String(s || '').toUpperCase();
-    const tech = opts.tech || S.profile || {}; const techLmi = String((opts.tech ? opts.tech.lmi : techLmiOf(l)) || '').trim(); let ut = {}; try { if (!PAPER) ut = JSON.parse(localStorage.getItem('bc-forklift-understudy') || '{}') || {}; } catch(e){}
+    let tech = opts.tech || S.profile || {}; let techLmi = String((opts.tech ? opts.tech.lmi : techLmiOf(l)) || '').trim(); let ut = {}; try { if (!PAPER) ut = JSON.parse(localStorage.getItem('bc-forklift-understudy') || '{}') || {}; } catch(e){}
     if (opts.ut !== undefined) ut = opts.ut || {};
     else if (l.ut && (l.ut.name || l.ut.sig)) ut = utFull(l);   // signature missing on the job: the same understudy's saved one
     else if (ut && ut.name){ l.ut = { name:ut.name || '', lmi:ut.lmi || '', sig:ut.sig || '' }; }   // kept with the job, so the office can make the same certificates
-    const dims = {}; for (const im of [tech.signature, ut.sig]) if (im) dims[im] = await imgDims(im);
+    const dims = {}; for (const im of [tech.signature, ut.sig, ...Object.values(l.techsx || {}).map(t => t.sig)]) if (im) dims[im] = await imgDims(im);
+    const tech0 = tech, lmi0 = techLmi;
     const sigImg = (img, x, base) => { if (!img) return; try { const d = dims[img] || { w:44, h:12.5 }, sc = Math.min(42 / d.w, 14 / d.h), w = d.w * sc, h = d.h * sc; doc.addImage(img, 'PNG', x + (42 - w) / 2, base - h + 1, w, h, undefined, 'FAST'); } catch(e){} };
     const dots = (x1, x2, yy) => { doc.setLineDashPattern([0.4, 0.9], 0); doc.line(x1, yy + 0.6, x2, yy + 0.6); doc.setLineDashPattern([], 0); };
     let pages = 0; const nos = [];
     for (const i of idx){
       const r = l.rows[i]; if (!r) continue; if (!r.cno){ r.cno = certN(l, i); } const no = certNoOf(l, i); nos.push(no);
+      { const gt = gTechOf(l, r); tech = gt ? { name:gt.name, signature:gt.sig } : tech0; techLmi = gt ? String(gt.lmi || '').trim() : lmi0; }
       if (isInspCert(r) || paperInsp(l)){ if (pages++) doc.addPage(); harnessPage(doc, l, r, no, tech, sigImg, dots, isInspCert(r) ? null : 'lm', techLmi); continue; }
       if (isShelving(r)){ if (pages++) doc.addPage(); shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots); continue; }
       if (pages++) doc.addPage();
@@ -1869,6 +1885,7 @@
     use(l); render();
     if (window.Cloud) Cloud.onError = () => toast('Cloud save failed – kept on this computer');
     // the technician's latest name, LMI number and signature: the office's list first (Admin → Technicians), then their app profile
+    if (!l.techRec){ try { BC.loadTechs().then(() => { if (S.view === 'list') render(); }).catch(() => {}); } catch(e){} }   // the 👷 group technician list
     if (l.techRec){ try { const t = (await BC.loadTechs()).find(x => x.id === l.techRec); if (t){ let ch = false; [['tech', t.name], ['techLmi', t.lmi || ''], ['techSig', t.sig || l.techSig || '']].forEach(([k, v]) => { if (v !== undefined && l[k] !== v){ l[k] = v; ch = true; } });
         if (ch){ S.profile = { name:l.tech, signature:l.techSig, lmi:l.techLmi || '' }; saveList(l, true); render(); } } } catch(e){} }
     if (l.techUid && !(l.techRec && l.techSig) && cloudOK() && Cloud.getItemOf){ try { let p = await Cloud.getItemOf(l.techUid, 'profile');
