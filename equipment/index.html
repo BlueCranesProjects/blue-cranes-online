@@ -786,7 +786,7 @@
           <button type="button" class="lc add" id="newLocBtn">+ Location</button></div>
         <span class="hint">${cur && cur !== '__none' ? `Showing <b>${esc(cur)}</b> – new items are added here.` : LOCS.length ? 'Tap a location to see only its items; new items then go there.' : 'Add the places where equipment is, e.g. Workshop, Cellar 2, Yard.'}${(l.rows || []).length ? ' Use <b>Select items</b> to give many items the same location at once.' : ''}</span>
       </section>
-      <div class="row" style="justify-content:space-between;padding:2px;gap:8px"><h2>Items</h2><span class="hint" style="flex:1">${cur ? (l.rows || []).filter(show).length + ' of ' : ''}${(l.rows||[]).length} ${(l.rows||[]).length === 1 ? 'item' : 'items'}${(l.rows||[]).length ? ' · ' + (l.rows||[]).filter(r => r.status).length + ' done' : ''}</span>
+      <div class="row" style="justify-content:space-between;padding:2px;gap:8px"><h2>Items</h2><span class="hint" style="flex:1">${cur ? (l.rows || []).filter(show).length + ' of ' : ''}${(l.rows||[]).length} ${(l.rows||[]).length === 1 ? 'item' : 'items'}${(l.rows||[]).length ? ' · ' + (l.rows||[]).filter(r => r.status).length + ' done' : ''}${(l.rows || []).length > 1 && !sel ? ' · hold an item to select several' : ''}</span>
         ${(l.rows || []).length && !sel ? `<button type="button" class="btn secondary small" id="togAll" style="width:auto;padding:0 12px">${(l.rows || []).filter(show).some(r => !OPEN.has(r.id)) ? 'Open all' : 'Close all'}</button>` : ''}</div>
       ${(() => { const one = (r, i) => { const k = norm(r.serial); if (r.make && !MK.includes(r.make)) MK.push(r.make); const seen = k && known[k] && known[k].job !== l.job;
         const ro = r.auto ? 'readonly' : ''; const rep = r.report && r.report.no ? r.report : null;
@@ -868,9 +868,15 @@
       </div>
       <span class="hint">“Copy last” adds a new item with the same description, manufacturer and SWL – just enter the serial nr.</span>
     </main>
-    ${sel ? `<div class="bar" style="flex-direction:column;align-items:center;gap:6px"><div class="row" style="width:100%;max-width:520px">
-        <button class="btn secondary" id="selAll" style="width:auto;padding:0 14px;font-size:14px">${(l.rows || []).filter(show).every(r => sel.has(r.id)) ? 'Clear' : 'All shown'}</button>
-        <button class="btn primary" id="selSet" ${sel.size ? '' : 'disabled'}>📍 Set location for ${sel.size} ${sel.size === 1 ? 'item' : 'items'}</button></div></div>` :
+    ${sel ? `<div class="bar" style="flex-direction:column;align-items:center;gap:6px"><div class="row" style="width:100%;max-width:560px;justify-content:space-between;align-items:center">
+        <b style="font-size:15px">${sel.size} selected</b>
+        <span style="display:flex;gap:6px"><button class="btn secondary small" id="selAll" style="width:auto;padding:0 12px">${(l.rows || []).filter(show).every(r => sel.has(r.id)) ? 'Deselect all' : 'Select all shown'}</button>
+        <button class="btn secondary small" id="selDone" style="width:auto;padding:0 12px">✕ Done</button></span></div>
+        <div class="row" style="width:100%;max-width:560px;gap:6px">
+        <button class="btn primary" id="selSafe" ${sel.size ? '' : 'disabled'} style="flex:1;background:var(--ok);border-color:var(--ok);color:#fff">✓ Safe</button>
+        <button class="btn secondary" id="selSet" ${sel.size ? '' : 'disabled'} style="flex:1">📍 Location</button>
+        <button class="btn secondary" id="selDel" ${sel.size ? '' : 'disabled'} style="flex:1;color:var(--bad);border-color:var(--bad)">🗑 Remove</button></div>
+        <span class="hint">Tap items to select or deselect them.</span></div>` :
     PAPER ? `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button class="btn navy" id="certOnly">${ICON.pdf} Certificates PDF</button>
       <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center"><button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF</button>
       <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button>
@@ -1246,7 +1252,15 @@
       const add = () => { const v = addMake(inp.value); if (!v){ inp.focus(); return; } l.rows[i].make = v; saveList(l); render(); toast(v + ' added to the list'); const n = document.getElementById('w' + i); if (n && !n.value) n.focus(); };
       b.onclick = add; inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); add(); } }; });
     app.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { const F = folds(), k = b.dataset.fold, was = b.getAttribute('aria-expanded') === 'true'; F[k] = !was; if (was && k.startsWith('g|')) S.focusId = null; keepFolds(); render(); });
-    app.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const id = b.dataset.tog, o = openSet(); if (o.has(id)) o.delete(id); else { o.add(id); S.focusId = id; } keepOpen(); render(); });
+    // hold an item to start selecting (several items at once); while selecting, a tap selects or deselects
+    app.querySelectorAll('[data-tog]').forEach(b => { let tm = null, held = false;
+      const start = () => { held = false; clearTimeout(tm); if (S.sel) return; tm = setTimeout(() => { held = true; S.sel = new Set([b.dataset.tog]); try { navigator.vibrate && navigator.vibrate(30); } catch(e){} render(); toast('Selecting – tap more items, tap again to deselect'); }, 550); };
+      const stop = () => clearTimeout(tm);
+      b.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+      b.addEventListener('contextmenu', e => e.preventDefault());
+      b.onclick = () => { if (held){ held = false; return; } const id = b.dataset.tog;
+        if (S.sel){ if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); return; }
+        const o = openSet(); if (o.has(id)) o.delete(id); else { o.add(id); S.focusId = id; } keepOpen(); render(); }; });
     { const iq = $('iq'); if (iq){ iq.oninput = () => { S.q = iq.value; const p = iq.selectionStart; render(); const n = $('iq'); if (n){ n.focus(); try { n.setSelectionRange(p, p); } catch(e){} } };
         iq.onkeydown = e => { if (e.key === 'Enter') iq.blur(); };
         const x = $('iqX'); if (x) x.onclick = () => { S.q = ''; render(); }; } }
@@ -1271,6 +1285,17 @@
     app.querySelectorAll('[data-pick]').forEach(cb => cb.onchange = () => { const r = l.rows[Number(cb.dataset.pick)]; if (cb.checked) S.sel.add(r.id); else S.sel.delete(r.id); render(); });
     const sa = $('selAll'); if (sa) sa.onclick = () => { const shown = l.rows.filter(r => !l.curLoc || (l.curLoc === '__none' ? !r.loc : r.loc === l.curLoc));
       if (shown.every(r => S.sel.has(r.id))) shown.forEach(r => S.sel.delete(r.id)); else shown.forEach(r => S.sel.add(r.id)); render(); };
+    const sd = $('selDone'); if (sd) sd.onclick = () => { S.sel = null; render(); };
+    // ✓ Safe for the selected items – machinery, forklifts and man cages need their own report, so they are left as they are
+    const sf = $('selSafe'); if (sf) sf.onclick = () => { const pick = l.rows.filter(r => S.sel.has(r.id) && (r.serial || r.desc)), ok = pick.filter(r => !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc), skip = pick.length - ok.length;
+      if (!ok.length){ toast(skip ? 'These need their own report – open them one by one' : 'Nothing selected'); return; }
+      const m = modal(`<div style="font-size:16px;font-weight:700">Mark ${ok.length} ${ok.length === 1 ? 'item' : 'items'} Safe?</div><div class="hint" style="margin:6px 0 12px">${skip ? `${skip} machinery / forklift / man cage ${skip === 1 ? 'item is' : 'items are'} left as ${skip === 1 ? 'it is – it needs' : 'they are – they need'} a report. ` : ''}Only do this when you checked every one of them.</div>
+        <button class="btn primary" id="aYes" style="background:var(--ok);color:#fff">✓ Yes, mark ${ok.length} Safe</button><button class="btn secondary" id="aNo">Cancel</button>`);
+      m.querySelector('#aNo').onclick = () => m.remove();
+      m.querySelector('#aYes').onclick = () => { m.remove();
+        const at = (S.active && S.active.date) || today(); ok.forEach(r => { r.status = 'SAFE'; r.reason = ''; r.at = at; r.t = Date.now(); }); S.sel = null; saveList(l, true); render(); toast(ok.length + (ok.length === 1 ? ' item' : ' items') + ' marked Safe'); }; };
+    const sx = $('selDel'); if (sx) sx.onclick = () => { const n = S.sel.size; confirmBox(`Remove ${n} ${n === 1 ? 'item' : 'items'} from this list?`, '🗑 Remove', () => {
+      l.del = l.del || {}; l.rows.forEach(r => { if (S.sel.has(r.id)) l.del[r.id] = Date.now(); }); l.rows = l.rows.filter(r => !S.sel.has(r.id)); S.sel = null; saveList(l, true); render(); toast(n + (n === 1 ? ' item' : ' items') + ' removed'); }); };
     const ss = $('selSet'); if (ss) ss.onclick = () => { const n = S.sel.size; askLocation(l, 'Location for ' + n + (n === 1 ? ' item' : ' items'), v => {
       l.rows.forEach(r => { if (S.sel.has(r.id)) r.loc = v; }); if (v) addLoc(l, v); S.sel = null; saveList(l, true); render(); toast(n + (n === 1 ? ' item' : ' items') + (v ? ' moved to ' + v : ' set to no location')); }); };
     if (S.sel) return;
