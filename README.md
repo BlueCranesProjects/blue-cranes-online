@@ -212,5 +212,5 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## 3 monthly
 - Admin's New job / Change job / Schedule it: **Inspections – 6 monthly (default) / 3 monthly** when the task is Inspection or Load test (job `freq` 6 / 3; copied to the phone's schedule and stamped on the list as `l.freq`; Admin takes it from the job for older lists, `stampJob`).
-- 3 monthly: the lifting machinery load test certificate lists three dates – 3 monthly inspection (+3 months), 6 monthly thorough inspection (+6), 3 monthly inspection (+9) – with a DATE / NAME / SIGNATURE and JOB NO / REMARKS block for each. 6 monthly: unchanged (one thorough inspection).
+- 3 monthly: the lifting machinery load test certificate keeps the 6 monthly thorough inspection date and gets three DATE / NAME / SIGNATURE + JOB NO / REMARKS blocks: INSPECTION, THOROUGH INSPECTION, INSPECTION (no extra dates printed). 6 monthly: unchanged (one thorough inspection).
 
