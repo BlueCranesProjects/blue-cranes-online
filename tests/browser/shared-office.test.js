@@ -22,7 +22,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   check('…the office copy now has it', !!DB['office/eq-paper-P100-old']);
   check('…and A\'s own old copy is kept, not deleted', !!DB['users/u-abccoza/items/eq-paper-P100-old']);
   // A makes a new paper job
-  await A.p.fill('#pjJob', 'P200'); await A.p.fill('#pjCust', 'Shared Farm'); await A.p.locator('#pjJob').dispatchEvent('input');
+  await A.p.click('#pjNewOpen').catch(() => {}); await A.p.waitForTimeout(300); await A.p.fill('#pjJob', 'P200'); await A.p.fill('#pjCust', 'Shared Farm'); await A.p.locator('#pjJob').dispatchEvent('input');
   await A.p.locator('#pjTech').selectOption({ index:1 }); await A.p.locator('#pjTech').dispatchEvent('change');
   await A.p.locator('[data-pjtype]').first().click(); await A.p.waitForTimeout(300);
   await A.p.fill('#pjDate', '2026-11-30').catch(()=>{}); for (const id of ['#pjJob','#pjCust','#pjDate']) await A.p.locator(id).dispatchEvent('input'); await A.p.locator('#pjTech').dispatchEvent('change'); await A.p.waitForTimeout(300); console.log('form:', await A.p.evaluate(()=>JSON.stringify([...document.querySelectorAll('[data-pj]')].map(e=>[e.id,e.value])))); await A.p.click('#pjGo'); await A.p.waitForTimeout(3000);
@@ -50,6 +50,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   check('…with the client\'s inventory A uploaded', await Bp.p.evaluate(async () => { const j = (await window.Cloud.allJobs()).find(x => x.id === 'J-C9001'); return !!(j && j.inv && j.inv.length === 2); }));
   t = await paperList(Bp.p);
   // B deletes the old one
+  await Bp.p.locator('[data-pjmore="paper-P100-old"]').click().catch(() => {}); await Bp.p.waitForTimeout(300);
   const del = Bp.p.locator('[data-pjdel]').filter({ hasText:'' }); const n0 = await Bp.p.locator('[data-pjdel]').count();
   const ids = await Bp.p.locator('[data-pjdel]').evaluateAll(x => x.map(b => b.dataset.pjdel)); const k = ids.indexOf('paper-P100-old');
   if (k >= 0){ await Bp.p.locator('[data-pjdel]').nth(k).click(); await Bp.p.waitForTimeout(400); await Bp.p.click('#pdYes').catch(()=>{}); await Bp.p.waitForTimeout(1500); }

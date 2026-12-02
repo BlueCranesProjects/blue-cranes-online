@@ -35,12 +35,12 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
   let t = await paperTab(A.p);
   check('red warning: could not be shared, Firebase refused it', /✕ .*could not be shared – Firebase refused it/.test(t), t.slice(0, 300));
   check('…says nothing is lost', /Nothing is lost/.test(t));
-  check('…does NOT say the paper jobs are shared', !/✓ Paper jobs are shared/.test(t));
+  check('…does NOT say the paper jobs are shared', !/✓ Shared with all admins/.test(t));
   check('the old paper job is still shown on this computer', /OLD CO/.test(t));
   check('…and still in A\'s own account', !!DB['users/u-abccoza/items/eq-paper-P0']);
   rules.officeDenied = false;   // the rules are pasted
   await A.p.click('#pjShareRetry'); await A.p.waitForTimeout(3500); t = await txt(A.p);
-  check('Check again → ✓ shared, confirmed with Firebase', /✓ Paper jobs are shared with all admins – checked with Firebase/.test(t), t.slice(0, 300));
+  check('Check again → ✓ shared, confirmed with Firebase', /✓ Shared with all admins · checked/.test(t), t.slice(0, 300));
   check('…the old paper job is in the office copy now', DB['office/eq-paper-P0'] && DB['office/eq-paper-P0'].kind === 'paper');
 
   console.log('--- migration offline');
@@ -48,9 +48,9 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
   await A.p.evaluate(() => { const c = JSON.parse(localStorage.getItem('__fscache') || '{}'); c['users/u-abccoza/items/eq-paper-P2'] = { kind: 'paper', id: 'paper-P2', paper: true, job: 'P2', customer: 'LATE CO', date: new Date().toISOString().slice(0, 10), rows: [], savedAt: 7 }; localStorage.setItem('__fscache', JSON.stringify(c)); });
   A.net.offline = true; await A.p.goto(B + 'admin/'); await A.p.waitForTimeout(1500); await A.p.click('[data-tab="paper"]'); await A.p.waitForTimeout(9000); t = await txt(A.p);
   check('offline: amber "No connection", 1 not shared yet', /⚠ No connection.*1 is not shared with the other admins yet/.test(t), t.slice(0, 300));
-  check('…not claimed as shared', !/✓ Paper jobs are shared/.test(t) && !DB['office/eq-paper-P2']);
+  check('…not claimed as shared', !/✓ Shared with all admins/.test(t) && !DB['office/eq-paper-P2']);
   A.net.offline = false; await A.p.click('#pjShareRetry'); await A.p.waitForTimeout(4000); t = await txt(A.p);
-  check('back online → Check again → ✓ shared', /✓ Paper jobs are shared with all admins/.test(t), t.slice(0, 300));
+  check('back online → Check again → ✓ shared', /✓ Shared with all admins/.test(t), t.slice(0, 300));
   check('…confirmed in the office copy', !!DB['office/eq-paper-P2']);
 
   console.log('--- deletion race: A\'s offline edit vs B\'s delete');
@@ -61,7 +61,7 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
   await A.p.fill('#d' + ri, 'Rope grab'); await A.p.locator('#d' + ri).dispatchEvent('change'); await A.p.waitForTimeout(7000);
   const queued = await A.p.evaluate(() => JSON.parse(localStorage.getItem('__fsq') || '[]').filter(o => (o.ops || [o]).some(x => /office\/eq-paper-P1/.test(x.path))).length);
   check('A\'s edit is waiting in the offline queue', queued > 0, queued);
-  t = await paperTab(Bx.p); const ids = await Bx.p.locator('[data-pjdel]').evaluateAll(x => x.map(e => e.dataset.pjdel)); const k = ids.indexOf('paper-P1');
+  t = await paperTab(Bx.p); await Bx.p.locator('[data-pjmore="paper-P1"]').click().catch(() => {}); await Bx.p.waitForTimeout(300); const ids = await Bx.p.locator('[data-pjdel]').evaluateAll(x => x.map(e => e.dataset.pjdel)); const k = ids.indexOf('paper-P1');
   if (k >= 0) { await Bx.p.locator('[data-pjdel]').nth(k).click(); await Bx.p.waitForTimeout(400); await Bx.p.click('#pdYes').catch(() => {}); await Bx.p.waitForTimeout(2500); }
   check('B deleted the paper job (gone from the office, on the deleted list)', !DB['office/eq-paper-P1'] && DB['office/paper-deleted'] && DB['office/paper-deleted'].ids['eq-paper-P1']);
   A.net.offline = false; await A.p.waitForTimeout(5000);

@@ -1489,7 +1489,7 @@
     const again = '<button class="x" id="pjShareRetry" style="border-color:var(--navy);color:var(--navyDeep)">↻ Check again</button>';
     const n = (st.waiting || 0) + (st.failed || []).filter(f => f.id).length, t = st.at ? st.at.toTimeString().slice(0, 5) : '';
     const why = c => ({ 'permission-denied':'Firebase refused it – are the new Firebase rules pasted?', unavailable:'no connection', 'not-found':'saved, but not found when checked' })[c] || c;
-    if (st.state === 'ok') return box('var(--ok)', `<b style="color:var(--ok)">✓ Paper jobs are shared with all admins</b> – checked with Firebase at ${t}${st.moved ? ` (${st.moved} moved in from this computer / account)` : ''}.`);
+    if (st.state === 'ok') return `<span class="hint" style="font-size:13.5px"><b style="color:var(--ok)">✓ Shared with all admins</b> · checked ${t}${st.moved ? ` · ${st.moved} moved in from this computer` : ''}</span>`;
     if (st.state === 'offline') return box('var(--warn)', `<b style="color:var(--warn)">⚠ No connection</b> – showing the paper jobs saved on this computer.${n ? ` <b>${n} ${n === 1 ? 'is' : 'are'} not shared with the other admins yet.</b> They are kept here and shared when you are back online.` : ''} ${again}`);
     if (st.state === 'waiting') return box('var(--warn)', `<b style="color:var(--warn)">⏳ ${n} paper job${n === 1 ? ' is' : 's are'} on the way</b> – not confirmed by Firebase yet. They are kept on this computer. ${again}`);
     return box('var(--bad)', `<b style="color:var(--bad)">✕ ${n || 'Some'} paper job${n === 1 ? '' : 's'} could not be shared</b> – ${esc(why(((st.failed || [])[0] || {}).code || 'error'))}. Nothing is lost: ${n === 1 ? 'it is' : 'they are'} kept on this computer and in your account, but the other admins can't see ${n === 1 ? 'it' : 'them'} yet. ${again}`); }
@@ -1499,11 +1499,12 @@
     const ready = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type;
     const stat = l => { const rs = (l.rows || []).filter(r => r.serial || r.desc), un = rs.filter(r => r.status === 'UNSAFE').length, dn = rs.filter(r => r.status).length;
       return rs.length + (rs.length === 1 ? ' item' : ' items') + ' · ' + dn + ' marked' + (un ? ` · <span style="color:var(--bad);font-weight:700">${un} unsafe</span>` : ''); };
-    return `<main><div class="steps">
-      ${paperShareCard()}
-      <section class="card"><h2>📝 New paper job</h2>
-        <span class="hint" style="font-size:14px;line-height:1.5">For a job that was done on paper. You fill in the client's inventory like the technician does, and the app makes the <b>inventory list</b>, the <b>certificates</b> and the <b>equipment for quote</b> in the normal layout.
-          The certificates carry the <b>technician's name and signature</b> and the <b>date of the paper job</b>. Paper jobs are not in the print run or the exports – download them here when needed.</span>
+    const formOpen = S.pjNew || !!(n.tech || n.job || n.customer || n.date || n.type || S.pjInv);
+    return `<main><div style="display:flex;flex-direction:column;gap:14px;max-width:1100px;margin:0 auto">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:10px">${paperShareCard()}
+        ${formOpen ? '' : '<button class="btn primary" id="pjNewOpen" style="width:auto">＋ New paper job</button>'}</div>
+      ${formOpen ? `<section class="card"><div class="row" style="justify-content:space-between"><h2>📝 New paper job</h2><button class="x" id="pjNewClose" style="border-color:var(--navy);color:var(--navyDeep)">✕ Close</button></div>
+        <span class="hint">For a job done on paper: fill in the inventory and the app makes the inventory list, certificates (technician's name, signature and the paper job's date) and equipment for quote. Not in the print run or exports – download here.</span>
         <div class="field"><label for="pjTech">Technician who did the job</label><select id="pjTech" data-pj="tech"><option value="">Choose the technician…</option>${(S.techs || []).map(t => `<option value="rec:${esc(t.id)}" ${'rec:' + t.id === n.tech ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' – LMI ' + esc(t.lmi) : ''}${t.email ? ' – ' + esc(t.email) : ''}</option>`).join('')}${S.users.filter(u => !techRecOf(u.email)).map(u => `<option value="${esc(u.uid)}" ${u.uid === n.tech ? 'selected' : ''}>${esc(u.name || u.email)} – ${esc(u.email)}</option>`).join('')}</select>
           <span class="hint">Not in the list, or the LMI number is missing? Add or change it under <b>Technicians</b>.</span></div>
         <div class="row"><div class="field"><label for="pjJob">Job number</label><input id="pjJob" data-pj="job" value="${esc(n.job)}" placeholder="e.g. 7101" autocomplete="off"></div>
@@ -1516,7 +1517,7 @@
           <label class="drop" for="pjFile" style="padding:12px"><b>${pi ? 'Choose another file' : 'Choose file'}</b><br><span class="hint">Excel, CSV, Word or PDF${pi ? ' · ' + esc(pi.file) : ''}</span></label><input type="file" id="pjFile" accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/pdf" style="display:none">
           ${pi ? `<span class="hint" style="font-size:14px"><b style="color:var(--ok)">${ok.length} ${ok.length === 1 ? 'item' : 'items'}</b> will be on the inventory${pi.rows.length - ok.length ? ` · <span style="color:var(--bad)">${pi.rows.length - ok.length} with problems left out</span>` : ''} – then mark each one Safe or Unsafe as on the paper. <button type="button" class="x" id="pjFileX">Remove file</button></span>` : ''}</div>`; })()}
         <button class="btn primary" id="pjGo" ${ready && !S.pjMaking ? '' : 'disabled'}>${S.pjMaking ? 'Starting…' : ready ? 'Start paper job → fill in the inventory' : n.tech && n.job.trim() && n.customer.trim() && n.date && !n.type ? 'Choose Inspection or Load test' : 'Fill in the technician, job number, date and client'}</button>
-      </section>
+      </section>` : ''}
       ${(() => { const id = S.pjImp, l = id && list.find(x => x.id === id); if (!l) return ''; const ia = S.pjIa || {}, p = ia.rows;
         const have = new Set((l.rows || []).filter(r => r.serial || r.desc).map(invKey)), ok = p ? p.filter(r => !r.errs.length) : [], fresh = ok.filter(r => !have.has(invKey(r)));
         return `<section class="card wide" style="border:2px solid var(--navy)"><div class="row" style="justify-content:space-between"><h2>⬆ Import the client's inventory</h2><button class="x" id="piClose" style="border-color:var(--navy);color:var(--navyDeep)">✕ Close</button></div>
@@ -1525,13 +1526,15 @@
           ${p ? `<b>${fresh.length} new ${fresh.length === 1 ? 'item' : 'items'} to add</b>${ok.length - fresh.length ? `<span class="hint">${ok.length - fresh.length} already on the inventory – left out</span>` : ''}${p.length - ok.length ? `<span class="hint" style="color:var(--bad)">${p.length - ok.length} with problems – left out</span>` : ''}
             ${ia.cust && up(ia.cust) !== up(l.customer) ? `<span class="warn">The file says customer <b>${esc(ia.cust)}</b> but the paper job is for <b>${esc(l.customer)}</b>. Check that this is the right file.</span>` : ''}` : ''}
           <button class="btn primary" id="piSave" ${fresh.length ? '' : 'disabled'}>${fresh.length ? `Add ${fresh.length} ${fresh.length === 1 ? 'item' : 'items'} to the paper job` : "Choose the client's file first"}</button></section>`; })()}
-      <section class="card"><h2>Paper jobs</h2>
+      <section class="card"><h2>Paper jobs${list.length ? ` <span class="hint" style="font-weight:600">(${list.length})</span>` : ''}</h2>
         ${S.pjBusy && !list.length ? '<span class="hint">Looking for paper jobs…</span>' : list.length ? `<div>${list.map(l => `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
             <span style="flex:1;min-width:220px"><b>${esc(l.customer || 'Client')}</b> <span class="hint">· Job ${esc(l.job || '–')} · ${esc(niceDate(l.date))} · ${esc(l.tech || '')} · ${l.paperType === 'INSPECTION' ? 'Inspection' : 'Load test'}</span><div class="hint">${stat(l)}</div></span>
-            <a class="btn primary" href="../equipment/?paper=${encodeURIComponent(l.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto;text-decoration:none">Open</a>
-            <span style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap">${[['inv', '⬇ Inventory'], ['xls', '⬇ Excel'], ['certs', '⬇ Certificates'], ['quote', '⬇ Equipment for quote'], ['all', '⬇ All files (zip)']].map(([w, t]) => `<button class="x" data-pjdl="${esc(l.id)}" data-w="${w}" style="border-color:var(--navy);color:var(--navyDeep)">${t}</button>`).join('')}</span>
-            <button class="btn secondary" data-pjimp="${esc(l.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto">⬆ Import inventory</button>
-            <button class="btn secondary" data-pjdel="${esc(l.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto;color:var(--bad);border-color:var(--bad)">Delete</button></div>`).join('')}</div>`
+            <button class="x" data-pjmore="${esc(l.id)}" aria-expanded="${S.pjMore === l.id}" style="border-color:var(--navy);color:var(--navyDeep);padding:8px 12px">⬇ Files ${S.pjMore === l.id ? '▴' : '▾'}</button>
+            <a class="btn primary" href="../equipment/?paper=${encodeURIComponent(l.id)}" style="padding:6px 18px;width:auto;flex:0 0 auto;text-decoration:none">Open</a>
+            ${S.pjMore === l.id ? `<span style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#F3F5F9;border-radius:10px;padding:8px">${[['inv', '⬇ Inventory'], ['xls', '⬇ Excel'], ['certs', '⬇ Certificates'], ['quote', '⬇ Equipment for quote'], ['all', '⬇ All files (zip)']].map(([w, t]) => `<button class="x" data-pjdl="${esc(l.id)}" data-w="${w}" style="border-color:var(--navy);color:var(--navyDeep)">${t}</button>`).join('')}
+<span style="flex:1"></span>
+            <button class="x" data-pjimp="${esc(l.id)}" style="border-color:var(--navy);color:var(--navyDeep)">⬆ Import inventory</button>
+            <button class="x" data-pjdel="${esc(l.id)}" style="border-color:var(--bad);color:var(--bad)">🗑 Delete</button></span>` : ''}</div>`).join('')}</div>`
           : '<span class="hint" style="font-size:14px">No paper jobs yet.</span>'}
       </section></div></main>`;
   }
@@ -1568,6 +1571,8 @@
         if (!r.rows.length) toast(r.noHead ? 'Could not find the headings (Item no, Description…)' : 'No items found in that file'); render(); }
       catch(e){ console.error(e); toast(e && e.userMsg ? e.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
     const px = $('pjFileX'); if (px) px.onclick = () => { S.pjInv = null; render(); };
+    app.querySelectorAll('[data-pjmore]').forEach(b => b.onclick = () => { S.pjMore = S.pjMore === b.dataset.pjmore ? null : b.dataset.pjmore; render(); });
+    { const o = $('pjNewOpen'); if (o) o.onclick = () => { S.pjNew = true; render(); }; const c = $('pjNewClose'); if (c) c.onclick = () => { S.pjNew = false; S.pj = null; S.pjInv = null; render(); }; }
     app.querySelectorAll('[data-pjimp]').forEach(b => b.onclick = () => { S.pjImp = b.dataset.pjimp; S.pjIa = {}; render(); window.scrollTo(0, 0); });
     const pc = $('piClose'); if (pc) pc.onclick = () => { S.pjImp = null; S.pjIa = null; render(); };
     const pi = $('piFile'); if (pi) pi.onchange = async () => { const file = pi.files && pi.files[0]; pi.value = ''; if (!file) return;
