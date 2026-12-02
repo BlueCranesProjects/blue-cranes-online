@@ -403,7 +403,9 @@
     ['Hooks, links & swivels', r => /hook|master\s*link|\blink\b|swivel|\bring\b|turnbuckle|rigging\s*screw/i.test(r.desc || '')],
     ['Other slings', r => /sling/i.test(r.desc || '')]];
   const groupOf = r => (r && String(r.grp || '').trim()) || groupAuto(r);
-  const gname = (l, g) => (l && l.gnames && String(l.gnames[g] || '').trim()) || g;
+  // the fall protection groups keep their FP-0n key inside (order, saved moves and names) but are shown without the code
+  const plainG = g => String(g || '').replace(/^FP-\d+\s+/, '');
+  const gname = (l, g) => (l && l.gnames && String(l.gnames[g] || '').trim()) || plainG(g);
   const groupAuto = r => { const g = GROUPS.find(([, t]) => t(r)); if (g) return g[0];
     // anything else: its own description without the sizes, e.g. "DRUM HANDLER 500KG" → "Drum handler"
     const d = String(r.desc || '').replace(/\b\d+([.,]\d+)?\s*(t|ton|tons|kg|m|mm|cm|lt?)?\b/gi, ' ').replace(/[-–\/,]+\s*$/, '').replace(/\s+/g, ' ').trim();
@@ -1275,7 +1277,7 @@
     app.querySelectorAll('[data-gren]').forEach(b => b.onclick = () => { const g = b.dataset.gren, cur = gname(l, g);
       const m = modal(`<div style="font-size:16px;font-weight:700">Rename group</div><div class="hint" style="margin:4px 0 10px">For this job only – the inventory and the client's PDF.</div>
         <div class="field"><label for="gnNew">Group name</label><input id="gnNew" value="${esc(cur)}" autocomplete="off" maxlength="60"></div>
-        <button class="btn primary" id="gnOk">Save name</button>${cur !== g ? `<button class="btn secondary" id="gnBack">Back to "${esc(g)}"</button>` : ''}<button class="btn secondary" id="gnNo">Cancel</button>`);
+        <button class="btn primary" id="gnOk">Save name</button>${cur !== g ? `<button class="btn secondary" id="gnBack">Back to "${esc(plainG(g))}"</button>` : ''}<button class="btn secondary" id="gnNo">Cancel</button>`);
       const inp = m.querySelector('#gnNew'); setTimeout(() => { inp.focus(); inp.select(); }, 50);
       const put = v => { v = String(v || '').trim().replace(/\s+/g, ' '); l.gnames = Object.assign({}, l.gnames || {}); if (!v || v === g) delete l.gnames[g]; else l.gnames[g] = v; if (!Object.keys(l.gnames).length) delete l.gnames; saveList(l); m.remove(); render(); toast('Group renamed'); };
       m.querySelector('#gnOk').onclick = () => put(inp.value); inp.onkeydown = e => { if (e.key === 'Enter') put(inp.value); };
