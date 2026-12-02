@@ -210,3 +210,7 @@ Everything for a person is under `users/{uid}/items/`:
 - Load test certificate (MACHINE in equipment): cranes (overhead, gantry, jib, mobile, truck-mounted, engine crane), gantries / mobile gantries, hoists, chain blocks, lever hoists, winches, Tirfors, monorails / runways, load beams, A-frames / mobile A-frames, pallet jacks / pallet trucks / lift trucks, 2-post / 4-post car lifts, MEWPs (scissor lifts, cherry pickers, boom lifts), engine lifters, tail lifts, drum lifters / drum handlers.
 - "Lift truck" on its own is a pallet lift truck (machinery); "fork lift (truck)", reach trucks, stackers, order pickers, telehandlers stay forklifts with their own reports. A MEWP / elevating work platform is machinery, not a man cage (MEWPRX).
 
+## 3 monthly
+- Admin's New job / Change job / Schedule it: **Inspections – 6 monthly (default) / 3 monthly** when the task is Inspection or Load test (job `freq` 6 / 3; copied to the phone's schedule and stamped on the list as `l.freq`; Admin takes it from the job for older lists, `stampJob`).
+- 3 monthly: the lifting machinery load test certificate lists three dates – 3 monthly inspection (+3 months), 6 monthly thorough inspection (+6), 3 monthly inspection (+9) – with a DATE / NAME / SIGNATURE and JOB NO / REMARKS block for each. 6 monthly: unchanged (one thorough inspection).
+
