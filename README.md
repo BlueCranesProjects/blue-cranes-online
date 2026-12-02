@@ -207,6 +207,6 @@ Everything for a person is under `users/{uid}/items/`:
 - Jobs without a task (older ones) behave as before. Old jobs keep their time; it is no longer asked.
 
 ## Lifting machinery list
-- Load test certificate (MACHINE in equipment): cranes (overhead, gantry, jib, mobile, truck-mounted, engine crane), gantries / mobile gantries, hoists, chain blocks, lever hoists, winches, Tirfors, monorails / runways, load beams, A-frames / mobile A-frames, pallet jacks / pallet trucks / lift trucks, 2-post / 4-post car lifts, MEWPs (scissor lifts, cherry pickers, boom lifts), engine lifters.
+- Load test certificate (MACHINE in equipment): cranes (overhead, gantry, jib, mobile, truck-mounted, engine crane), gantries / mobile gantries, hoists, chain blocks, lever hoists, winches, Tirfors, monorails / runways, load beams, A-frames / mobile A-frames, pallet jacks / pallet trucks / lift trucks, 2-post / 4-post car lifts, MEWPs (scissor lifts, cherry pickers, boom lifts), engine lifters, tail lifts, drum lifters / drum handlers.
 - "Lift truck" on its own is a pallet lift truck (machinery); "fork lift (truck)", reach trucks, stackers, order pickers, telehandlers stay forklifts with their own reports. A MEWP / elevating work platform is machinery, not a man cage (MEWPRX).
 
