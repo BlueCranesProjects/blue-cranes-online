@@ -80,6 +80,23 @@
     table{font-size:14px} td,th{padding:8px 8px}
   }
   @media (min-width:1600px){ table{font-size:15px} .hint{font-size:13.5px} }
+  /* phones and tablets: each job becomes a small card so nothing is cut off */
+  @media (max-width:820px){
+    table.jobs,table.jobs tbody{display:block}
+    table.jobs thead{display:none}
+    table.jobs tr.dayh,table.jobs tr.dayh td{display:block}
+    table.jobs tr:not(.dayh){display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;padding:10px 6px;border-bottom:1px solid var(--line);align-items:center}
+    table.jobs tr:not(.dayh) td{border:0;padding:0;min-width:0}
+    table.jobs tr:not(.dayh) td:nth-child(1){grid-column:1;grid-row:1}
+    table.jobs tr:not(.dayh) td:nth-child(2){grid-column:2;grid-row:1;font-weight:700;color:var(--navyDeep)}
+    table.jobs tr:not(.dayh) td:nth-child(5){grid-column:3;grid-row:1;text-align:right}
+    table.jobs tr:not(.dayh) td:nth-child(3){grid-column:1/-1;grid-row:2}
+    table.jobs tr:not(.dayh) td:nth-child(4){grid-column:1/-1;grid-row:3;font-size:12.5px;color:var(--muted)}
+    table.jobs tr:not(.dayh) td:nth-child(4):not(:empty)::before{content:"👷 "}
+    table.jobs tr:not(.dayh) td:nth-child(6){grid-column:1/-1;grid-row:4;white-space:normal!important;display:flex;flex-wrap:wrap;gap:6px}
+    table.jobs tr:not(.dayh) td:nth-child(6):empty{display:none}
+    table.jobs .pill{white-space:normal}
+  }
   tr.dayh td{background:#E6EAF2;font-weight:800;color:var(--navyDeep);cursor:pointer;user-select:none}
   tr.dayh:hover td{background:#DCE2EE}
   tr.dayh .dch{width:14px;transition:transform .15s}
@@ -1081,13 +1098,13 @@
       ${list.length ? `<div class="row" style="gap:8px"><button class="x" id="daysOpen" style="border-color:var(--navy);color:var(--navyDeep)">▾ Open all days</button><button class="x" id="daysClose" style="border-color:var(--navy);color:var(--navyDeep)">▸ Close all days</button><span class="hint">Tap a day to open or close it.</span></div>` : ''}
       ${S.sel.size ? `<div class="row" style="background:#FDF3F2;border-radius:10px;padding:8px 10px"><b style="flex:1">${S.sel.size} selected</b><button class="x" id="selNone" style="border-color:var(--navy);color:var(--navyDeep)">Clear</button><button class="x" id="selDel" style="background:var(--bad);color:#fff">🗑 Remove ${S.sel.size} ${S.sel.size === 1 ? 'job' : 'jobs'}</button></div>` : ''}
       <span class="hint">${S.allJobs ? 'All jobs.' : 'Jobs from a week ago onwards.'} Status updates when the technician starts and finishes the job. For jobs with an inventory you see how many items they checked, and <b>⬇ Census</b> gives you their results in the census layout.</span>
-      ${list.length ? `<div class="scroll"><table><thead><tr><th style="width:28px"><input type="checkbox" id="selAll" aria-label="Select all shown jobs" ${list.length && list.every(j => S.sel.has(j.id)) ? 'checked' : ''}></th><th>Time</th><th>Job</th><th>Technician</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.length ? `<div class="scroll"><table class="jobs"><thead><tr><th style="width:28px"><input type="checkbox" id="selAll" aria-label="Select all shown jobs" ${list.length && list.every(j => S.sel.has(j.id)) ? 'checked' : ''}></th><th>Time</th><th>Job</th><th>Technician</th><th>Status</th><th></th></tr></thead><tbody>
         ${rows.map(r => { const j = r.j, d = r.d, open = dayOpen(d); let h = '';
           if (d !== lastDate){ const dl = rows.filter(x => x.d === d).map(x => x.extra ? { status:(x.j.parts || []).includes(d) || x.j.status === 'done' ? 'done' : x.j.status === 'busy' && !x.j.cont && x.j.sheetDate === d ? 'busy' : 'planned' } : x.j), nd = dl.filter(x => x.status === 'done').length, nb = dl.filter(x => x.status === 'busy').length;
             const sum = [dl.length + (dl.length === 1 ? ' job' : ' jobs'), nb ? nb + ' busy' : '', nd ? nd + ' done' : '', dl.length - nd - nb ? (dl.length - nd - nb) + ' planned' : ''].filter(Boolean).join(' · ');
             h = `<tr class="dayh" data-day="${esc(d)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="6"><span class="dch" style="display:inline-block;transform:rotate(${open ? 0 : -90}deg)">▾</span> ${esc(niceDate(d))}${d === keyOf(new Date()) ? ' <span class="pill busy" style="margin-left:6px">Today</span>' : ''}<span class="dsum">${sum}</span></td></tr>`; }
           lastDate = d;
-          if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div></td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
+          if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div>${progBar(j)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button>` : ''}</td></tr>`;
           return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td><input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(j.task)}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : ''}${progLine(j)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ` : ''}<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button></td></tr>`; }).join('')}
