@@ -552,7 +552,14 @@
     return `<span class="pill plan">Planned${n > 1 ? ' · ' + n + ' days' : ''}</span>`; }
   // what the technician has done with the job's inventory (read from their phone's synced lists)
   const listIdOf = (date, j) => (date + '_' + (j.card || j.customer || 'job')).replace(/[^\w\-]+/g, '_');
-  function progLine(j){ const g = S.invProg[j.id]; if (!g) return '';
+  // a job over several days: the first row is day 1 (its own time sheet); each later day has its own row and button
+  const multiDay = j => Math.max(1, Number(j.days) || 1) > 1;
+  const tsDay1 = j => multiDay(j) ? ((j.parts || []).slice().sort()[0] || j.date) : (j.sheetDate || j.date);
+  const tsWorked = (j, d) => (j.parts || []).includes(d) || j.sheetDate === d;
+  // the technician's account (for jobs with no inventory or reports, e.g. Service or Repairs)
+  const techUid = j => { const u = (S.users || []).find(x => String(x.email || '').toLowerCase() === String(j.tech || '').toLowerCase()); return u && u.uid; };
+  function progLine(j){ const g = S.invProg[j.id];
+    if (!g) return (j.sheetDate || j.status === 'done' || j.status === 'busy') && techUid(j) ? `<div class="row" style="gap:8px;margin-top:4px"><button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-tspdf="${esc(j.id)}">${multiDay(j) ? '⬇ Time sheet (day 1)' : '⬇ Time sheet'}</button></div>` : '';
     const B = (attr, label) => `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" ${attr}="${esc(j.id)}">${label}</button>`;
     const nfl = (g.fl || []).length, nlt = (g.fl || []).filter(r => r.state.type === 'LOAD TEST').length;
     return `<div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap">${g.total ? (j.status === 'done' && g.done && g.open ? `<span class="pill ok">Inventory ${g.done} checked</span><span class="pill" style="background:#DCE8FB;color:#0B3575">${g.open} not found</span>` : `<span class="pill ${g.open ? 'warn' : 'ok'}">Inventory ${g.done} of ${g.total} checked</span>`) + (g.unsafe ? `<span class="pill bad">${g.unsafe} unsafe</span>` : '') : ''}
@@ -562,7 +569,7 @@
       ${(g.mc || []).length ? B('data-mcpdf', `⬇ Man cage reports (${g.mc.length})`) : ''}
       ${g.list && g.list.signoff && g.list.signoff.card ? B('data-cardpdf', '⬇ Report &amp; time card') : ''}
       ${g.list && (g.list.rows || []).some(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB')) ? B('data-quotepdf', '⬇ Equipment for quote') : ''}
-      ${j.sheetDate || j.status === 'done' || j.status === 'busy' ? B('data-tspdf', '⬇ Time sheet') : ''}
+      ${j.sheetDate || j.status === 'done' || j.status === 'busy' ? B('data-tspdf', multiDay(j) ? '⬇ Time sheet (day 1)' : '⬇ Time sheet') : ''}
       ${g.total || nfl || (g.cr || []).length || (g.mc || []).length ? B('data-jobpdf', '🖨 Job PDF (print)') + B('data-allpdf', '⬇ All files (zip)') : ''}</div>`; }
   // client sign-offs (kept on the technician's inventory): the hidden report tools put the client's name + signature on the client's reports
   window.BC_SIGNOFFS = window.BC_SIGNOFFS || {}; S.signs = S.signs || {};
@@ -702,12 +709,12 @@
         return { blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), name:packName('Time_sheet', { job:(j && (j.card || j.job)) || '', customer:(j && j.customer) || '', date:day }), type:'application/pdf' }; }
       finally { t.done(); } } catch(e){ console.error('time sheet', e); return null; } }
   // which = 'inv' | 'certs' | 'fl' | 'cr' | 'mc' | 'ts' | 'all' | 'job'
-  async function jobFiles(id, which){
-    const g = S.invProg[id]; const j = S.jobs.find(x => x.id === id); if (!g || !j) return [];
+  async function jobFiles(id, which, day){
+    const j = S.jobs.find(x => x.id === id), g = S.invProg[id] || (j && which === 'ts' && techUid(j) ? { uid:techUid(j) } : null); if (!g || !j) return [];
     if (which === 'job'){ const f = await jobPdf(id); return f ? [f] : []; }
     const files = [];
     // the day's time sheet: its own download, and in All files (zip)
-    if (which === 'ts' || which === 'all'){ const f = await sheetFileOf(g.uid, j.sheetDate || j.date, j); if (f) files.push(f); if (which === 'ts') return files; }
+    if (which === 'ts' || which === 'all'){ const f = await sheetFileOf(g.uid, day || tsDay1(j), j); if (f) files.push(f); if (which === 'ts') return files; }
     if (g.list && (which === 'inv' || which === 'certs' || which === 'card' || which === 'quote' || which === 'all')){
       const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
       try { const l = JSON.parse(JSON.stringify(g.list));
@@ -877,9 +884,9 @@
     } catch(e){ console.error(e); end(); const m = exportBox(`<h2>Export failed</h2><span class="hint" style="font-size:14px">${esc((e && (e.code || e.message)) || String(e))}</span><button class="btn secondary" id="xbClose">Close</button>`); m.querySelector('#xbClose').onclick = () => m.remove(); }
     finally { if (eq) eq.done(); if (fk) fk.done(); if (cz) cz.done(); if (mz) mz.done(); btn.disabled = false; btn.textContent = old; }
   }
-  async function downloadJob(id, which, btn){
+  async function downloadJob(id, which, btn, day){
     const j = S.jobs.find(x => x.id === id); const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
-    try { const files = await jobFiles(id, which);
+    try { const files = await jobFiles(id, which, day);
       if (!files.length){ toast(which === 'certs' ? 'No certificates yet – the technician has not marked the items Safe or Unsafe' : 'Nothing to download yet'); return; }
       if (isPhone()){ btn.disabled = false; btn.textContent = old; return phoneFiles(files); }
       if (which === 'all'){ await xlsxReady(); for (let i = 0; i < 50 && !window.JSZip; i++){ if (!document.getElementById('jszipS')){ const sc = document.createElement('script'); sc.id = 'jszipS'; sc.src = '../vendor/jszip.min.js'; document.head.appendChild(sc); } await new Promise(r => setTimeout(r, 100)); }
@@ -1104,7 +1111,7 @@
             const sum = [dl.length + (dl.length === 1 ? ' job' : ' jobs'), nb ? nb + ' busy' : '', nd ? nd + ' done' : '', dl.length - nd - nb ? (dl.length - nd - nb) + ' planned' : ''].filter(Boolean).join(' · ');
             h = `<tr class="dayh" data-day="${esc(d)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="6"><span class="dch" style="display:inline-block;transform:rotate(${open ? 0 : -90}deg)">▾</span> ${esc(niceDate(d))}${d === keyOf(new Date()) ? ' <span class="pill busy" style="margin-left:6px">Today</span>' : ''}<span class="dsum">${sum}</span></td></tr>`; }
           lastDate = d;
-          if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div>${progBar(j)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
+          if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div>${progBar(j)}${tsWorked(j, d) ? `<div class="row" style="gap:8px;margin-top:4px"><button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-tsday="${esc(j.id)}" data-d="${esc(d)}">⬇ Time sheet (day ${r.n})</button></div>` : ''}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button>` : ''}</td></tr>`;
           return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td><input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(j.task)}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : ''}${progLine(j)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ` : ''}<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button></td></tr>`; }).join('')}
@@ -1230,6 +1237,7 @@
     app.querySelectorAll('[data-jobpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.jobpdf, 'job', b));
     app.querySelectorAll('[data-allpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.allpdf, 'all', b));
     app.querySelectorAll('[data-tspdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.tspdf, 'ts', b));
+    app.querySelectorAll('[data-tsday]').forEach(b => b.onclick = () => downloadJob(b.dataset.tsday, 'ts', b, b.dataset.d));
     if (S.tab === 'jobs') loadProgress();
     wireInvAdd($);
     wirePrint($); wireMail($); wirePaper($); wireAdmins($); wireTechs($); wireClients($);
