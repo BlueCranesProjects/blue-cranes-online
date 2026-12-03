@@ -262,8 +262,8 @@
       <div class="full pair two"><div><label for="refurbBy">Refurbished by <span style="font-weight:400">(if refurbished)</span></label><input id="refurbBy" list="refurbList" placeholder="e.g. Blue Cranes" autocomplete="off"><datalist id="refurbList"><option value="Blue Cranes"></option></datalist></div>
         <div><label for="refurbYear">Year refurbished</label><input id="refurbYear" inputmode="numeric" placeholder="e.g. 2026"></div></div>
       <div class="full"><label for="serial">Serial no</label><input id="serial"></div>
-      <div class="full pair two"><div><label for="swl">SWL</label><div class="unit"><input id="swl" inputmode="decimal" placeholder="2500"><span>kg</span></div></div>
-        <div><label for="persons">Equipment ID</label><input id="persons" placeholder="e.g. PT-03"></div></div>
+      <div class="full"><div><label for="swl">SWL</label><div class="unit"><input id="swl" inputmode="decimal" placeholder="2500"><span>kg</span></div></div>
+        <div style="display:none"><label for="persons">Equipment ID</label><input id="persons" placeholder="e.g. PT-03"></div></div>
       <div class="full" id="tlBox" hidden><label for="testLoad">Test load <span style="font-weight:400">(load test – as the manufacturer allows)</span></label><div class="unit"><input id="testLoad" inputmode="decimal" placeholder="2500"><span>kg</span></div></div>
       <div><label for="location">Location <span style="font-weight:400">(where it's used)</span></label><input id="location" placeholder="e.g. Workshop"></div>
       <div style="display:none"><label for="site">Site address <span style="font-weight:400">(town)</span></label><input id="site" placeholder="e.g. Ceres"></div>
@@ -418,7 +418,7 @@ function jdRender(){const h=$("jdHead");if(!h)return;const miss=jdMissing();if(j
   const sc=$("jdSc");sc.textContent=miss.length?miss.length+" to fill in":"✓ Done";sc.classList.toggle("full",!miss.length);
   const U=v=>esc(String(v||"").toUpperCase()),mm=v=>/^n\/a$/i.test(String(v||""))?"N/A":v?esc(v)+" mm":"";
   const l1=[U(f.customer)||'<span class="miss">No customer</span>',esc(f.jobno||""),f.docno?"<b>"+esc(f.docno)+"</b>":""].filter(Boolean).join(" · ");
-  const l2=[U(f.details),U(f.make),f.serial?"Serial "+U(f.serial):"",f.swl?esc(f.swl)+" kg":"",f.persons?"ID "+esc(f.persons):"",U(f.location)].filter(Boolean).join(" · ");
+  const l2=[U(f.details),U(f.make),f.serial?"Serial "+U(f.serial):"",f.swl?esc(f.swl)+" kg":"",U(f.location)].filter(Boolean).join(" · ");
   $("jdSum").innerHTML=open?"":l1+(l2?"<br>"+l2:"")+(miss.length?'<br><span class="miss">Still to fill in: '+miss.join(", ")+"</span>":"");$("jdSum").style.display=open?"none":"";}
 function render(){jdRender();subBtn();
   let done=0,tot=0;
@@ -878,20 +878,20 @@ function toEquipment(st){
   if(!all[id]){try{const a=JSON.parse(load("bco-active-job")||"null");const ts=JSON.parse(load("dts-v1")||"null");const sj=a&&ts&&ts.sheets&&ts.sheets[a.date]&&ts.sheets[a.date].jobs&&ts.sheets[a.date].jobs[a.idx];const sid=(a&&a.sched)||(sj&&sj.sched);
     const linked=sid&&Object.values(all).find(v=>v&&v.sched===sid);if(linked)id=linked.id;}catch(e){}}
   const l=all[id]||{id,date,job,customer:cust,location:f.site||"",rows:[],tech:(PROFILE&&PROFILE.name)||f.engName||""};
-  l.rows=(l.rows||[]).filter(r=>r.serial||r.desc||r.make||r.swl||r.fl||r.cr||r.mc);
+  l.rows=(l.rows||[]).filter(r=>r.serial||r.desc||r.make||r.swl||r.fl||r.cr||r.mc||r.pt);
   const N=s=>String(s||"").trim().toUpperCase().replace(/\s+/g," ");
   const rid=st._rid||f.docno||"";
-  let r=(st.row&&l.rows.find(x=>x.id===st.row))||l.rows.find(x=>x.mc&&x.mc===rid)||(f.serial&&l.rows.find(x=>N(x.serial)===N(f.serial)));
+  let r=(st.row&&l.rows.find(x=>x.id===st.row))||l.rows.find(x=>x.pt&&x.pt===rid)||(f.serial&&l.rows.find(x=>N(x.serial)===N(f.serial)));
   const added=!r;
   if(!r){r={id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),serial:"",desc:"",make:"",swl:"",status:""};l.rows.push(r);}
   const lt=st.type==="LOAD TEST",d=parseDoc(f.docno);
   if(d&&!r.cno&&String(d.n)!=="")r.cno=d.n;
   const xs=ROWS.filter(x=>rowVals(x).includes("x")).map(x=>rname(x,st)+" (X)");
   const auto="See report "+(f.docno||"")+(xs.length?" – "+xs.join(", "):"");
-  Object.assign(r,{t:Date.now(),mc:rid,serial:String(f.serial||r.serial||"").toUpperCase(),make:f.make||r.make||"",swl:r.swl||String(f.swl||"").replace(/[^\d.,]/g,""),
+  Object.assign(r,{t:Date.now(),pt:rid,serial:String(f.serial||r.serial||"").toUpperCase(),make:f.make||r.make||"",swl:r.swl||String(f.swl||"").replace(/[^\d.,]/g,""),
     refurbBy:String(f.refurbBy||"").trim(),refurbYear:String(f.refurbYear||"").trim(),
     status:st.status==="UNSAFE"?"UNSAFE":st.status==="SAFE"?"SAFE":(r.status||""),
-    report:{no:f.docno||"",type:"Inspection (pallet truck)",cert:""}});
+    report:{no:f.docno||"",type:lt?"Load test (pallet truck)":"Inspection (pallet truck)",cert:""}});
   r.at=f.date||today();   // the day this item was tested (certificates use it)
   if(added){r.auto=true;r.desc=f.details||"Pallet truck";}
   if(!r.desc)r.desc=f.details||"";
@@ -912,7 +912,7 @@ function makeToInventory(){
   const lists=[state.list&&all[state.list],all[sid.replace(/[^\w\-]+/g,"_")]].concat(Object.values(all).filter(l=>l&&f.jobno&&core(l.job)===core(f.jobno))).filter(Boolean);
   const rid=state._rid||f.docno||"";
   for(const l of lists){const rows=l.rows||[];
-    const r=(state.row&&rows.find(x=>x.id===state.row))||(rid&&rows.find(x=>x.fl===rid||x.cr===rid||x.mc===rid))||(f.serial&&rows.find(x=>N(x.serial)===N(f.serial)));
+    const r=(state.row&&rows.find(x=>x.id===state.row))||(rid&&rows.find(x=>x.fl===rid||x.cr===rid||x.mc===rid||x.pt===rid))||(f.serial&&rows.find(x=>N(x.serial)===N(f.serial)));
     if(!r)continue;if(r.make===mk)return;
     r.make=mk;r.t=Date.now();l.savedAt=Date.now();all[l.id]=l;store("bco-equipment",JSON.stringify(all));
     if(cloudOK())window.Cloud.putItem("eq-"+String(l.id).replace(/\//g,"_"),Object.assign({kind:"equipment"},JSON.parse(JSON.stringify(l))));return;}
@@ -1006,10 +1006,10 @@ $("repClose").onclick=()=>{if(WANT_REPORTS&&!EMBED){goBackTs();return;}$("repPan
 if(ACTIVE&&!EMBED&&jobKey(state.f)!==jobKey({jobno:ACTIVE.card,customer:ACTIVE.customer})){recordDoc();const t=state.type;fresh();state.type=t;applyState();save();toast("Job "+(ACTIVE.card||ACTIVE.customer));}
 if(ACTIVE&&!EMBED&&!state.f.site&&siteForJob()){state.f.site=siteForJob();applyState();save();}
 // opened from the job page (Crane / hoist → Inspection or Load test): use that report type
-{const wt=new URLSearchParams(location.search).get("type");let it=null;try{it=JSON.parse(load("bco-mc-item")||"null");}catch(e){}
+{const wt=new URLSearchParams(location.search).get("type");let it=null;try{it=JSON.parse(load("bco-pt-item")||"null");}catch(e){}
   if(ACTIVE&&!EMBED&&!it&&(wt==="INSPECTION"||wt==="LOAD TEST")&&state.type!==wt){state.type=wt;applyState();save();}}
 // opened from a crane / hoist on the client's inventory: a report for that item, with its details filled in
-(function(){let it=null;try{it=JSON.parse(load("bco-mc-item")||"null");localStorage.removeItem("bco-mc-item");}catch(e){}
+(function(){let it=null;try{it=JSON.parse(load("bco-pt-item")||"null");localStorage.removeItem("bco-pt-item");}catch(e){}
   if(!it||!ACTIVE||EMBED||Date.now()-(it.at||0)>15*60000){
     if(ACTIVE&&!EMBED&&!HANDOFF)setTimeout(async()=>{await syncDrafts();const jc=jobCore(ACTIVE.card||"");const mine=draftList().filter(r=>jc&&jobCore(r.job)===jc&&!(state._did===r.id));
       if(mine.length&&!$("repPanel").classList.contains("show")&&!$("modal").classList.contains("show")){const r=mine[0],f=r.state.f;modal(`<h3>Unfinished report</h3><p>${esc(f.docno||"")} ${f.serial?"· "+esc(f.serial):""} on this job was started but not saved as a report.</p><div class="btns"><button class="secondary" id="mNo">Later</button><button class="primary" id="mYes">Continue it</button></div>`);

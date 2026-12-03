@@ -871,7 +871,7 @@ function photoPages(doc,list,title){if(!list.length)return;const L=10,cw=92,ch=7
 function photoBlock(list,go){modal(`<h3>Photos needed</h3><p>Every item marked X needs a photo before the report can be saved:</p><ul>${list.map(t=>"<li>"+t.label+"</li>").join("")}</ul><div class="btns"><button class="primary" id="phGo">Take the photo${list.length>1?"s":""}</button></div>`);
   $("phGo").onclick=()=>{closeModal();go(list[0]);};}
 
-function fixNo(no){const t=String(no||"").trim();if(!/\.\d+$/.test(t)||/^(CR|MC)/i.test(t))return t;if(/^S(?=\d)/i.test(t))return "S"+jobCore(t.slice(1));if(/^F/i.test(t))return "F"+jobCore(t.slice(1));return "F"+jobCore(t);}
+function fixNo(no){const t=String(no||"").trim();if(!/\.\d+$/.test(t)||/^(CR|MC|PT)/i.test(t))return t;if(/^S(?=\d)/i.test(t))return "S"+jobCore(t.slice(1));if(/^F/i.test(t))return "F"+jobCore(t.slice(1));return "F"+jobCore(t);}
 function fixCert(c){return String(c||"").replace(/^CC(?=\d)/i,"C");}
 const needsFix=no=>{const t=String(no||"").trim();return !!t&&fixNo(t)!==t;};
 async function fixEquipmentNos(){let eq={};try{eq=JSON.parse(load("bco-equipment")||"{}")||{};}catch(e){return 0;}let n=0;
