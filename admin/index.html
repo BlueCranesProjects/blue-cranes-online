@@ -1535,6 +1535,11 @@
     if (st.state === 'waiting') return box('var(--warn)', `<b style="color:var(--warn)">⏳ ${n} paper job${n === 1 ? ' is' : 's are'} on the way</b> – not confirmed by Firebase yet. They are kept on this computer. ${again}`);
     return box('var(--bad)', `<b style="color:var(--bad)">✕ ${n || 'Some'} paper job${n === 1 ? '' : 's'} could not be shared</b> – ${esc(why(((st.failed || [])[0] || {}).code || 'error'))}. Nothing is lost: ${n === 1 ? 'it is' : 'they are'} kept on this computer and in your account, but the other admins can't see ${n === 1 ? 'it' : 'them'} yet. ${again}`); }
 
+  // "Updated 3 Dec 2026, 05:40 by Tiaan" under each paper job (older paper jobs: the last save, and who made it if known)
+  const meName = () => { const em = window.Cloud.email(), u = (S.users || []).find(x => String(x.email || '').toLowerCase() === em); return (u && u.name) || S.meName || (em ? em.split('@')[0] : ''); };
+  function pjUpd(l){ const u = l.upd || {}, at = u.at || l.savedAt; if (!at || at < 1.5e12) return ''; const d = new Date(at);
+    const em = u.by || '', usr = em && (S.users || []).find(x => String(x.email || '').toLowerCase() === em), who = u.name || (usr && usr.name) || (em ? em.split('@')[0] : '');
+    return `<div class="hint" style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${esc(d.toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }))}, ${esc(d.toTimeString().slice(0, 5))}${who ? ' by <b>' + esc(who) + '</b>' : ''}</div>`; }
   function vPaper(){
     const n = S.pj || (S.pj = { tech:'', job:'', customer:'', site:'', date:'', type:'' }), list = S.papers || [];
     const ready = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type;
@@ -1571,7 +1576,7 @@
           <button class="btn primary" id="piSave" ${fresh.length ? '' : 'disabled'}>${fresh.length ? `Add ${fresh.length} ${fresh.length === 1 ? 'item' : 'items'} to the paper job` : "Choose the client's file first"}</button></section>`; })()}
       <section class="card"><h2>Paper jobs${list.length ? ` <span class="hint" style="font-weight:600">(${list.length})</span>` : ''}</h2>
         ${S.pjBusy && !list.length ? '<span class="hint">Looking for paper jobs…</span>' : list.length ? `<div>${list.map(l => `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
-            <span style="flex:1;min-width:220px"><b>${esc(l.customer || 'Client')}</b> <span class="hint">· Job ${esc(l.job || '–')} · ${esc(niceDate(l.date))} · ${esc(l.tech || '')} · ${l.paperType === 'INSPECTION' ? 'Inspection' : 'Load test'}${l.paperType !== 'INSPECTION' && Number(l.freq) === 3 ? ' · 3 monthly' : ''}</span><div class="hint">${stat(l)}</div></span>
+            <span style="flex:1;min-width:220px"><b>${esc(l.customer || 'Client')}</b> <span class="hint">· Job ${esc(l.job || '–')} · ${esc(niceDate(l.date))} · ${esc(l.tech || '')} · ${l.paperType === 'INSPECTION' ? 'Inspection' : 'Load test'}${l.paperType !== 'INSPECTION' && Number(l.freq) === 3 ? ' · 3 monthly' : ''}</span><div class="hint">${stat(l)}</div>${pjUpd(l)}</span>
             <button class="x" data-pjmore="${esc(l.id)}" aria-expanded="${S.pjMore === l.id}" style="border-color:var(--navy);color:var(--navyDeep);padding:8px 12px">⬇ Files ${S.pjMore === l.id ? '▴' : '▾'}</button>
             <a class="btn primary" href="../equipment/?paper=${encodeURIComponent(l.id)}" style="padding:6px 18px;width:auto;flex:0 0 auto;text-decoration:none">Open</a>
             ${S.pjMore === l.id ? `<span style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#F3F5F9;border-radius:10px;padding:8px">${[['inv', '⬇ Inventory'], ['xls', '⬇ Excel'], ['certs', '⬇ Certificates'], ['quote', '⬇ Equipment for quote'], ['all', '⬇ All files (zip)']].map(([w, t]) => `<button class="x" data-pjdl="${esc(l.id)}" data-w="${w}" style="border-color:var(--navy);color:var(--navyDeep)">${t}</button>`).join('')}
@@ -1624,7 +1629,7 @@
     const ps = $('piSave'); if (ps) ps.onclick = async () => { const m = paperLocal(), l = m[S.pjImp] || (S.papers || []).find(x => x.id === S.pjImp); if (!l) return;
       const have = new Set((l.rows || []).filter(r => r.serial || r.desc).map(invKey)); const add = invRows(((S.pjIa || {}).rows || []).filter(r => !r.errs.length && !have.has(invKey(r))));
       if (!add.length) return; ps.disabled = true; ps.textContent = 'Adding…';
-      l.rows = (l.rows || []).filter(r => r.serial || r.desc || r.status).concat(add); l.locs = [...new Set((l.locs || []).concat(locsOfRows(add)))]; l.savedAt = Date.now();
+      l.rows = (l.rows || []).filter(r => r.serial || r.desc || r.status).concat(add); l.locs = [...new Set((l.locs || []).concat(locsOfRows(add)))]; l.savedAt = Date.now(); l.upd = { at:Date.now(), by:window.Cloud.email(), name:meName() };
       try { window.Cloud.putItem(paperDoc(l.id), Object.assign({ kind:'paper' }, JSON.parse(JSON.stringify(l)))); m[l.id] = l; paperKeep(m); S.papers = (S.papers || []).map(x => x.id === l.id ? l : x);
         toast(add.length + (add.length === 1 ? ' item' : ' items') + ' added to ' + l.customer); S.pjImp = null; S.pjIa = null; render(); }
       catch(e){ console.error(e); toast('Could not save'); ps.disabled = false; } };
@@ -1641,7 +1646,7 @@
         const id = 'paper-' + job.replace(/[^\w-]+/g, '') + '-' + Date.now().toString(36);
         const l = { id, paper:true, paperType:n.type || 'LOAD TEST', freq:n.type === 'LOAD TEST' && Number(n.freq) === 3 ? 3 : 6, date:n.date, job, customer:n.customer.trim().toUpperCase(), location:n.site.trim(), rows:[], tech:(rec && rec.name) || prof.name || (u && (u.name || u.email)) || '',
           techUid:(u && u.uid) || '', techEmail:(rec && rec.email) || (u && u.email) || '', techRec:(rec && rec.id) || '', techLmi:(rec && rec.lmi) || '',
-          techSig:(rec && rec.sig) || prof.signature || '', ut:{ name:'', lmi:'', sig:'' }, by:window.Cloud.email(), createdAt:new Date().toISOString(), savedAt:Date.now() };
+          techSig:(rec && rec.sig) || prof.signature || '', ut:{ name:'', lmi:'', sig:'' }, by:window.Cloud.email(), createdAt:new Date().toISOString(), savedAt:Date.now(), upd:{ at:Date.now(), by:window.Cloud.email(), name:meName() } };
         if (S.pjInv){ l.rows = invRows(S.pjInv.rows); l.locs = locsOfRows(l.rows); }
         if (!l.techSig) toast((l.tech || 'The technician') + ' has no signature saved – the certificates will have none');
         await window.Cloud.setItem(paperDoc(id), Object.assign({ kind:'paper' }, l));
@@ -1813,7 +1818,7 @@
     let shown = false; try { const c = JSON.parse(sessionStorage.getItem(cacheK) || 'null'); if (c && c.jobs){ S.jobs = c.jobs; S.users = c.users || []; render(); shown = true; if (savedView.y && savedView.tab === S.tab) window.scrollTo(0, savedView.y); } } catch(e){}
     try { S.backup = await window.Cloud.getItem('backup'); } catch(e){ S.backup = null; }
     try { S.daily = await window.Cloud.getItem('backup-daily'); } catch(e){ S.daily = null; }
-    try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); } catch(e){ S.owner = false; }
+    try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; }
     await loadTechs();
     if (S.tab === 'admins' && !S.owner) S.tab = 'techs';
     await refreshUsers(); await refreshJobs(); const y0 = window.scrollY; render();

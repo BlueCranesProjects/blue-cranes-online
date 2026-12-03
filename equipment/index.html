@@ -251,7 +251,18 @@
   let saveT;
   // coming back to the app / "Sync now": fetch the inventories again (combined item by item) – not while typing
   window.addEventListener('bc-sync', async () => { S.regTried = false; if (cloudOK() && S.lists && !(window.BC && BC.busyTyping())){ try { await syncCloud(); } catch(e){} setTimeout(retryMail, 20000); } if (window.BC) BC.syncDone(); }); if (window.BC) BC._syncHandled = true;
-  function saveList(l, now){
+  // "Last updated 3 Dec 2026, 05:40 by Tiaan" on paper jobs
+  function updLine(l){ const u = l && l.upd, at = (u && u.at) || (l && l.savedAt); if (!at || at < 1.5e12) return '';
+    const d = new Date(at), who = u ? (u.name || u.by || '') : '';
+    return `<span class="hint" style="font-size:13px;color:var(--navyDeep)">🕓 Last updated <b>${esc(d.toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }))}, ${esc(d.toTimeString().slice(0, 5))}</b>${who ? ' by <b>' + esc(who) + '</b>' : ''}</span>`; }
+  // the name of the admin filling in a paper job (Admin list, else their account), for "updated by"
+  async function myName(){ if (S.meName || !cloudOK()) return; const me = Cloud.email && Cloud.email(); if (!me) return;
+    try { const a = Cloud.adminInfo && await Cloud.adminInfo(); if (a && a.name){ S.meName = a.name; return; } } catch(e){}
+    try { const us = Cloud.listUsers && await Cloud.listUsers(); const u = (us || []).find(x => String(x.email || '').toLowerCase() === me); if (u && u.name){ S.meName = u.name; return; } } catch(e){}
+    S.meName = me.split('@')[0]; }
+  function saveList(l, now, auto){
+    // paper jobs: who changed it last and when (not for the page's own automatic tidy-ups)
+    if (PAPER && !auto) l.upd = { at:Date.now(), by:(cloudOK() && Cloud.email && Cloud.email()) || '', name:S.meName || '' }; if (PAPER && !S.meName) myName();
     if (!l.task && !l.paper){ const t = taskOf(l); if (t) l.task = t; }
     if (!l.freq && !l.paper){ const sx = schedOf(l); if (sx && Number(sx.freq) === 3) l.freq = 3; }
     stampList(l); l.savedAt = Date.now(); S.lists[l.id] = l; lsSave();
@@ -585,7 +596,7 @@
   function paperUtOf(l){ const m = paperUts(), u = m[putKey(l)] || m._last; return u && (u.name || u.sig) ? { name:u.name || '', lmi:u.lmi || '', sig:u.sig || '' } : null; }
   let putT; function paperUtKeep(l){ if (!l || !l.ut || !l.ut.name) return; const m = paperUts(), u = { name:l.ut.name, lmi:l.ut.lmi || '', sig:l.ut.sig || '', at:Date.now() }; m[putKey(l)] = u; m._last = u;
     try { localStorage.setItem(PUTK, JSON.stringify(m)); } catch(e){} clearTimeout(putT); putT = setTimeout(() => { try { if (cloudOK()) Cloud.putItem('paper-ut', { kind:'paperut', map:m }); } catch(e){} }, 1000); }
-  function utOf(l){ if (PAPER && l && !l.utCleared && (!l.ut || !(l.ut.name || l.ut.sig))){ const u = paperUtOf(l); if (u){ l.ut = u; try { saveList(l); } catch(e){} } }
+  function utOf(l){ if (PAPER && l && !l.utCleared && (!l.ut || !(l.ut.name || l.ut.sig))){ const u = paperUtOf(l); if (u){ l.ut = u; try { saveList(l, false, true); } catch(e){} } }
     if (!l.ut && !PAPER && !EMB){ const u = utLocal(); if (u.name || u.sig) l.ut = { name:u.name || '', lmi:u.lmi || '', sig:u.sig || '' }; } return l.ut || { name:'', lmi:'', sig:'' }; }
   // for the certificates: the job's understudy, with the signature / LMI number of the same person saved on this phone if the job has none
   function utFull(l){ const u = utOf(l); if (PAPER || EMB || !(u.name || u.sig)) return u; const sv = utLocal(), same = !u.name || !sv.name || String(sv.name).trim().toLowerCase() === String(u.name).trim().toLowerCase();
@@ -752,13 +763,13 @@
     const l = S.cur; const inv = inventory()[norm(l.customer)]; const known = inv ? inv.items : {};
     const MK = makesList(); const dupes = {}; (l.rows || []).forEach(r => { const k = norm(r.serial); if (k) dupes[k] = (dupes[k] || 0) + 1; });
     // a location filter that no longer matches any item (e.g. "No location" after the items got their locations) would hide everything: show all
-    { const c0 = l.curLoc || '', m0 = r => c0 === '__none' ? !r.loc : r.loc === c0; if (c0 && (l.rows || []).some(r => r.serial || r.desc) && !(l.rows || []).some(m0)){ l.curLoc = ''; saveList(l); } }
+    { const c0 = l.curLoc || '', m0 = r => c0 === '__none' ? !r.loc : r.loc === c0; if (c0 && (l.rows || []).some(r => r.serial || r.desc) && !(l.rows || []).some(m0)){ l.curLoc = ''; saveList(l, false, true); } }
     const LOCS = locsOf(l); const cur = l.curLoc || ''; const show = (r) => !cur || (cur === '__none' ? !r.loc : r.loc === cur);
     const cnt = v => (l.rows || []).filter(r => v === '__none' ? !r.loc : r.loc === v).length;
     const sel = S.sel || null; const OPEN = openSet(); (l.rows || []).forEach(r => { if (!r.id) r.id = rowId(); });
     return head((PAPER ? 'Paper job · ' : '') + 'Job ' + (l.job || '–') + ' · ' + niceDate(l.date), "Client's inventory", PAPER ? backBtn('../admin/', 'Back to Admin') : backBtn('../timesheet/', 'Back to the time sheet'),
         PAPER ? '' : `<button class="ib" id="toInv" aria-label="All client inventories">${ICON.list}</button>`) + `<main class="wide">
-      ${PAPER ? `<section class="card" style="gap:4px;background:#FFF8D6;border-color:#F5B826"><b>📝 Paper job – typed in by the office</b><span class="hint" style="font-size:13.5px">Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved for this technician</span>'}, dated ${esc(niceDate(l.date))}. Not in the print run – download below.${l.gtech && Object.keys(l.gtech).length ? '<br>Other technicians: ' + Object.entries(l.gtech).map(([g, id]) => `<b>${esc((l.techsx[id] || {}).name || '')}</b> (${esc(gname(l, g))})`).join(', ') : ''} <i>Another technician did a group? Pick them at the top of that group (👷).</i></span>
+      ${PAPER ? `<section class="card" style="gap:4px;background:#FFF8D6;border-color:#F5B826"><b>📝 Paper job – typed in by the office</b><span class="hint" style="font-size:13.5px">Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved for this technician</span>'}, dated ${esc(niceDate(l.date))}. Not in the print run – download below.${l.gtech && Object.keys(l.gtech).length ? '<br>Other technicians: ' + Object.entries(l.gtech).map(([g, id]) => `<b>${esc((l.techsx[id] || {}).name || '')}</b> (${esc(gname(l, g))})`).join(', ') : ''} <i>Another technician did a group? Pick them at the top of that group (👷).</i></span>${updLine(l)}
         ${(l.paperType || 'LOAD TEST') === 'LOAD TEST' ? `<div class="field" style="margin-top:4px"><label for="ptJob">Previous test date for the whole job <span style="font-weight:400">(as on the paper – an item can have its own)</span></label><input id="ptJob" value="${esc(l.prevTest || '')}" placeholder="e.g. 14/05/2025 or May 2025"></div>` : ''}
         <div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Lifting machinery:</span>${[['INSPECTION', 'Inspection'], ['LOAD TEST', 'Load test']].map(([k, t]) => `<button type="button" class="btn ${(l.paperType || 'LOAD TEST') === k ? 'primary' : 'secondary'} small" data-ptype="${k}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>
         ${(l.paperType || 'LOAD TEST') === 'LOAD TEST' ? `<div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Inspections:</span>${[[6, '6 monthly'], [3, '3 monthly']].map(([n, t]) => `<button type="button" class="btn ${(Number(l.freq) === 3 ? 3 : 6) === n ? 'primary' : 'secondary'} small" data-pfreq="${n}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>` : ''}</section>` : ''}
@@ -1877,7 +1888,7 @@
     const use = l => { S.cur = l; l.rows = l.rows || []; l.rows.forEach(r => { if (!r.id) r.id = rowId(); }); if (!l.rows.length) l.rows.push({ id:rowId(), serial:'', desc:'', make:'', swl:'', status:'' });
       S.active = { paper:true, date:l.date, card:l.job, customer:l.customer, site:l.location };   // items marked here are dated on the paper job's date
       S.profile = { name:l.tech || '', signature:l.techSig || '', lmi:l.techLmi || '' }; S.view = 'list'; };
-    const w = await BC.requireUser();
+    const w = await BC.requireUser(); myName();
     try { if (cloudOK()){ const d = await Cloud.getItem('paper-ut'); if (d && d.map){ const m = Object.assign({}, d.map, paperUts()); Object.keys(d.map).forEach(k => { const a = d.map[k], b = paperUts()[k]; m[k] = !b || (a && (a.at || 0) > (b.at || 0)) ? a : b; }); localStorage.setItem(PUTK, JSON.stringify(m)); } } } catch(e){}
     if (!S.lists[PAPER] && cloudOK()){ try { const d = await Cloud.getItem(docId(PAPER)); if (d && d.id){ delete d.kind; S.lists[d.id] = d; snapList(d); lsSave(); } } catch(e){} }
     const l = S.lists[PAPER];
