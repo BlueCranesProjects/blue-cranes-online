@@ -292,7 +292,7 @@
       Object.values(S.lists).forEach(l => { if (!seen[l.id] || ahead[l.id]) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); });
       if (S.cur && S.lists[S.cur.id] && S.lists[S.cur.id] !== S.cur){ S.cur = S.lists[S.cur.id]; lsSave(); render(); return; }
       let fixed = false; const core = j => String(j || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '');
-      const fixNo = no => { const t = String(no || '').trim(); if (!/\.\d+$/.test(t) || /^(CR|MC)/i.test(t) || /^S(?=\d)/i.test(t)) return t; return 'F' + core(/^F/i.test(t) ? t.slice(1) : t); };
+      const fixNo = no => { const t = String(no || '').trim(); if (!/\.\d+$/.test(t) || /^(CR|MC|PT)/i.test(t) || /^S(?=\d)/i.test(t)) return t; return 'F' + core(/^F/i.test(t) ? t.slice(1) : t); };
       Object.values(S.lists).forEach(l => { let c = false; (l.rows || []).forEach(x => {
         if (x.report && x.report.no && fixNo(x.report.no) !== x.report.no){ x.report.no = fixNo(x.report.no); c = true; }
         if (x.report && x.report.cert && /^CC(?=\d)/i.test(x.report.cert)){ x.report.cert = 'C' + x.report.cert.slice(2); c = true; }
@@ -309,7 +309,7 @@
       const N = v => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
       const job = jc(l.job || S.active.card); if (!job) return;
       let fixed = 0;
-      for (const [src, key, link] of [['../crane/?embed=1', 'BCC', 'cr'], ['../forklift/?embed=1', 'BCF', 'fl'], ['../mancage/?embed=1', 'BCM', 'mc']]){
+      for (const [src, key, link] of [['../crane/?embed=1', 'BCC', 'cr'], ['../forklift/?embed=1', 'BCF', 'fl'], ['../mancage/?embed=1', 'BCM', 'mc'], ['../pallettruck/?embed=1', 'BCP', 'pt']]){
         // quick look in the phone's saved reports first; the report page is only loaded when something needs putting back
         const db = src.split('/')[1]; const saved = await new Promise(res => { try { const q = indexedDB.open('bc-' + db, 1); q.onupgradeneeded = () => q.result.createObjectStore('reports', { keyPath:'id' });
           q.onsuccess = () => { try { const g = q.result.transaction('reports').objectStore('reports').getAll(); g.onsuccess = () => { res(g.result || []); q.result.close(); }; g.onerror = () => { res([]); q.result.close(); }; } catch(e){ res([]); } }; q.onerror = () => res([]); } catch(e){ res([]); } });
@@ -449,7 +449,7 @@
     const rank = g => { const k = GORDER.indexOf(g); return k < 0 ? (g === 'New items' ? 9999 : 1000) : k; };
     return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])); }
   // can be marked Safe together with its group: small equipment that has no report of its own
-  const canBulk = r => !r.status && !!(r.serial || r.desc) && !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc;
+  const canBulk = r => !r.status && !!(r.serial || r.desc) && !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc && !r.pt;
   // MEWPs (mobile elevating work platforms, scissor lifts, cherry pickers) are lifting machinery, not man cages
   const MEWPRX = /mewp|elevating\s*work\s*platform|scissor\s*lift(?!\s*table)|cherry\s*picker|boom\s*lift|aerial\s*(work\s*)?platform/i;
   const isManCage = r => !!r.mc || !MEWPRX.test(r.desc || '') && /man\s*-?\s*cage|work(ing)?\s*platform|personnel\s*(basket|cage|carrier)|man\s*basket|\bcradle\b|access\s*cage/i.test(r.desc || '');
@@ -468,7 +468,24 @@
       localStorage.setItem('bco-mc-item', JSON.stringify({ row:r.id, list:l.id, serial:r.serial || '', desc:r.desc || '', make:/^unknown$/i.test(r.make || '') ? '' : (r.make || ''), swl:r.swl || '', loc:r.loc || '', site:l.location || '', no:r.cno, rno:nextRepNo(l, i, 'MC'), type:'INSPECTION', at:Date.now() })); saveList(l, true); } catch(e){}
     location.href = '../mancage/?type=INSPECTION';
   }
-  const isCrane = r => { const d = r.desc || ''; if (isForklift(r) || isManCage(r)) return false; if (r.cr) return true;
+  // manual (hand) pallet trucks: their own inspection / load test report (pallettruck/); electric ones and stackers are not
+  const isPalletTruck = r => !!r.pt || (/pallet\s*-?\s*(jack|truck|trolley)|hand\s*pallet|\bpallet\s*lifter/i.test(r.desc || '') && !/electric|powered|battery|stacker|walkie|rider|scale|weigh/i.test(r.desc || '') && !isForklift(r));
+  function openPalletTruck(i, type){
+    const l = S.cur; const r = l && l.rows[i]; if (!r) return;
+    const st = startedJob();
+    if (!st){
+      const sid = (S.active && S.active.sched) || (l && l.sched) || '';
+      const m = document.createElement('div'); m.className = 'modal-bg';
+      m.innerHTML = `<div class="modal"><div style="font-size:16px;font-weight:700">Start the job first</div>
+        <div class="hint" style="font-size:14px">Pallet truck reports open once the job is started. Start the job, then come back to this item.</div>
+        <a class="btn primary" href="../timesheet/${sid ? '?job=' + encodeURIComponent(sid) : ''}">Go to the job</a><button class="btn secondary" type="button" id="flNo">Cancel</button></div>`;
+      document.body.appendChild(m); m.querySelector('#flNo').onclick = () => m.remove(); m.onclick = e => { if (e.target === m) m.remove(); }; return; }
+    if (!r.cno) r.cno = certN(l, i);
+    try { localStorage.setItem('bco-active-job', JSON.stringify(Object.assign({ date:st.k, idx:st.i, card:st.j.card || '', customer:st.j.customer || st.j.desc || '', contact:st.j.contact || '', at:new Date().toISOString() }, st.edit ? { edit:true } : {})));
+      localStorage.setItem('bco-pt-item', JSON.stringify({ row:r.id, list:l.id, serial:r.serial || '', desc:r.desc || '', make:/^unknown$/i.test(r.make || '') ? '' : (r.make || ''), swl:r.swl || '', loc:r.loc || '', site:l.location || '', no:r.cno, rno:nextRepNo(l, i, 'PT'), type:type || 'INSPECTION', at:Date.now() })); saveList(l, true); } catch(e){}
+    location.href = '../pallettruck/?type=' + encodeURIComponent(type || 'INSPECTION');
+  }
+  const isCrane = r => { const d = r.desc || ''; if (isForklift(r) || isManCage(r) || isPalletTruck(r)) return false; if (r.cr) return true;
     return /crane|hoist|winch|tirfor|gantry|monorail|runway|beam/i.test(d) && !/clamp|spreader|lifting\s*beam|sling|shackle|harness|lanyard|chain\s*block|lever\s*(hoist|block)|lever\b/i.test(d) && !(/trolley/i.test(d) && !/hoist|crane/i.test(d)); };
   function openCrane(i, type){
     const l = S.cur; const r = l && l.rows[i]; if (!r) return;
@@ -820,6 +837,7 @@
           ${PAPER && (isForklift(r) || isManCage(r) || (isCertItem(r) && !isInspCert(r))) ? `<div class="field"><label for="rp${i}">Report number <span style="font-weight:400">(from the paper, if there is one – e.g. CR7101.1, F7101.2, MC7101.1)</span></label><input id="rp${i}" data-rep="${i}" value="${esc((r.report && r.report.no) || '')}" autocapitalize="characters" placeholder="Leave empty if there is no report"></div>` : ''}
           ${!PAPER && isForklift(r) ? `<div class="flbar"><span>${FL} ${isStacker(r) ? 'Stacker' : 'Forklift'} – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-flopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-flopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${!PAPER && isManCage(r) ? `<div class="flbar"><span>🧺 Man cage – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-mcopen="${i}">Inspection</button></div></div>` : ''}
+          ${!PAPER && isPalletTruck(r) ? `<div class="flbar"><span>🛒 Pallet truck – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-ptopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-ptopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${!PAPER && isCrane(r) ? `<div class="flbar"><span>🏗 Crane / hoist – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-cropen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-cropen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${r.auto && rep ? `<div class="from">${FL}<span>Added from <b>${esc(rep.type)}</b> ${esc(rep.no)}${rep.cert ? ' · Cert ' + esc(certNoOf(l, i)) : ''}</span></div>` : ''}
           <div class="top"><div class="field" style="flex:1"><label for="s${i}">Serial nr</label><input id="s${i}" data-f="serial" value="${esc(r.serial)}" autocapitalize="characters" ${ro}></div>
@@ -1035,7 +1053,7 @@
       d.time[i][x.dataset.k] = v; x.value = hm(v); const t = $('tt' + i); if (t) t.textContent = hm((Number(d.time[i].travel) || 0) + (Number(d.time[i].site) || 0)); keep(); });
     const pp = $('soPdf'); if (pp) pp.onclick = async () => { pp.disabled = true; try { const f = await timeCardDoc(l); await BC.saveFiles([f], f.name); } catch(e){ console.error(e); toast('Could not make the PDF'); } pp.disabled = false; };
     (async () => { const jc = jobCore(l.job); const mine = r => r && r.state && r.state.f && jc && jobCore(r.job || r.state.f.jobno) === jc;
-      const [fl, cr, mc] = await Promise.all([idbAll('bc-forklift'), idbAll('bc-crane'), idbAll('bc-mancage')]); const all = [...cr.filter(mine), ...fl.filter(mine), ...mc.filter(mine)];
+      const [fl, cr, mc, pt] = await Promise.all([idbAll('bc-forklift'), idbAll('bc-crane'), idbAll('bc-mancage'), idbAll('bc-pallettruck')]); const all = [...cr.filter(mine), ...fl.filter(mine), ...mc.filter(mine), ...pt.filter(mine)];
       const txt = all.map(r => r.state.f.docno).filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric:true })).join(', ');
       S.soReps = txt; const h = $('soReps'); if (h && all.length) h.textContent = all.length + (all.length === 1 ? ' report: ' : ' reports: ') + txt;
       if (d.workAuto && txt){ d.work = cardWork(l, d.type, txt); const w = $('soWork'); if (w && document.activeElement !== w) w.value = d.work; } })();
@@ -1079,7 +1097,7 @@
     const pdfOf = a => ({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
     { let t = null; try { say && say('Forklift reports…'); t = await forkliftTools(); const ps = []; for (const r of mine(await t.api.reports(), 'fl')) ps.push(pdfOf(await t.api.buildPdf(JSON.parse(JSON.stringify(r.state)))));
         if (ps.length) files.push(await onePdf(ps, `Forklift_reports_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf`)); } catch(e){ console.error(e); } finally { if (t) t.done(); } }
-    for (const [src, key, link, what, label] of [['../crane/?embed=1', 'BCC', 'cr', 'Crane_hoist_reports', 'Crane / hoist reports…'], ['../mancage/?embed=1', 'BCM', 'mc', 'Man_cage_reports', 'Man cage reports…']]){
+    for (const [src, key, link, what, label] of [['../crane/?embed=1', 'BCC', 'cr', 'Crane_hoist_reports', 'Crane / hoist reports…'], ['../mancage/?embed=1', 'BCM', 'mc', 'Man_cage_reports', 'Man cage reports…'], ['../pallettruck/?embed=1', 'BCP', 'pt', 'Pallet_truck_reports', 'Pallet truck reports…']]){
       let t = null; try { say && say(label); t = await hiddenPage(src, w => w[key] && w.jspdf && w[key]); const ps = []; for (const r of mine(await t.reports(), link)) ps.push(pdfOf(await t.buildPdf(JSON.parse(JSON.stringify(r.state)))));
         if (ps.length) files.push(await onePdf(ps, `${what}_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf`)); } catch(e){ console.error(e); } finally { if (t) t.done(); } }
     return files;
@@ -1238,6 +1256,7 @@
       d[inp.dataset.df] = v; saveList(l); const o = document.getElementById('dres' + i); if (o) o.innerHTML = deflLine(d); }; });
     app.querySelectorAll('[data-cropen]').forEach(b => b.onclick = () => openCrane(Number(b.dataset.cropen), b.dataset.type));
     app.querySelectorAll('[data-mcopen]').forEach(b => b.onclick = () => openManCage(Number(b.dataset.mcopen)));
+    app.querySelectorAll('[data-ptopen]').forEach(b => b.onclick = () => openPalletTruck(Number(b.dataset.ptopen), b.dataset.type));
     app.querySelectorAll('[data-flopen]').forEach(b => b.onclick = () => openForklift(Number(b.dataset.flopen), b.dataset.type));
     app.querySelectorAll('[data-cust]').forEach(b => b.onclick = () => { S.cust = b.dataset.cust; S.view = 'customer'; render(); });
     const q = $('q'); if (q){ q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} }; }
@@ -1287,7 +1306,7 @@
     const cp = $('copy'); if (cp) cp.onclick = () => { const p = l.rows[l.rows.length - 1]; addRow({ id:rowId(), serial:'', desc:p.desc, make:p.make, swl:p.swl, status:'', loc:curLoc() || p.loc || '' }); };
     app.querySelectorAll('[data-descpick]').forEach(sel => sel.onchange = () => { const r = l.rows[Number(sel.dataset.descpick)]; if (!sel.value) return; r.desc = sel.value; r.t = Date.now(); saveList(l); render(); const sw = document.getElementById('w' + sel.dataset.descpick); if (sw && !sw.value) sw.focus(); });
     app.querySelectorAll('[data-rep]').forEach(inp => inp.oninput = () => { const r = l.rows[Number(inp.dataset.rep)]; const v = inp.value.toUpperCase().trim();
-      if (v) r.report = Object.assign({}, r.report || {}, { no:v, type:(r.report && r.report.type) || (isForklift(r) ? 'Forklift report' : isManCage(r) ? 'Man cage report' : 'Crane / hoist report') }); else delete r.report; r.t = Date.now(); saveList(l); });
+      if (v) r.report = Object.assign({}, r.report || {}, { no:v, type:(r.report && r.report.type) || (isForklift(r) ? 'Forklift report' : isManCage(r) ? 'Man cage report' : isPalletTruck(r) ? 'Pallet truck report' : 'Crane / hoist report') }); else delete r.report; r.t = Date.now(); saveList(l); });
     { const pj = document.getElementById('ptJob'); if (pj) pj.oninput = () => { l.prevTest = pj.value; saveList(l); }; }
     app.querySelectorAll('[data-pfreq]').forEach(b => b.onclick = () => { l.freq = Number(b.dataset.pfreq) === 3 ? 3 : 6; saveList(l); render(); toast(l.freq === 3 ? '3 monthly – load test certificates get INSPECTION, THOROUGH INSPECTION, INSPECTION' : '6 monthly – one thorough inspection'); });
     app.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => { l.paperType = b.dataset.ptype; saveList(l); render(); toast(b.dataset.ptype === 'INSPECTION' ? 'Inspection job – lifting machinery gets inspection certificates' : 'Load test job – lifting machinery gets load test certificates'); });
@@ -1723,7 +1742,7 @@
       if (refurbText(r)) rows.push(['REFURBISHED BY', refurbText(r)]);
       rows.forEach(([a, v]) => { doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(a, L, y); doc.text(doc.splitTextToSize(String(v || ''), R - VX)[0] || '', VX, y); y += 7.9 * CERT_K; });
       doc.text('REMARKS', L, y); doc.setTextColor(...(unsafe ? RED : GREEN)); doc.text(unsafe ? 'UNSAFE FOR USE AT TIME OF TEST' : 'SAFE FOR USE AT TIME OF TEST', VX, y);
-      const crNo = (r.cr || l.paper) && r.report && r.report.no ? String(r.report.no).toUpperCase() : '';
+      const crNo = (r.cr || r.pt || l.paper) && r.report && r.report.no ? String(r.report.no).toUpperCase() : '';
       if (crNo){ doc.setFontSize(13); doc.text('SEE REPORT ' + crNo, VX, y + 6.5); }
       if (unsafe && r.reason && !crNo){   /* with a report, the reason stays on the report only */ doc.setFontSize(10.5); doc.text(doc.splitTextToSize(U(r.reason), R - VX).slice(0, 2), VX, y + (crNo ? 12 : 6)); }
       doc.setTextColor(...INK); y += 22 * CERT_K; doc.setFontSize(12.5);
