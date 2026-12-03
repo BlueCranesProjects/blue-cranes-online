@@ -570,7 +570,7 @@
       ${(g.pt || []).length ? B('data-ptpdf', `⬇ Pallet truck reports (${g.pt.length})`) : ''}
       ${(g.tp || []).length ? B('data-tppdf', `⬇ Tipper reports (${g.tp.length})`) : ''}
       ${g.list && g.list.signoff && g.list.signoff.card ? B('data-cardpdf', '⬇ Report &amp; time card') : ''}
-      ${g.list && (g.list.rows || []).some(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB')) ? B('data-quotepdf', '⬇ Equipment for quote') : ''}
+      ${g.list && (g.list.rows || []).some(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB') && !r.pt && !r.tp && !/pallet\s*-?\s*(jack|truck|trolley)|hand\s*pallet|tipper/i.test(r.desc || '')) ? B('data-quotepdf', '⬇ Equipment for quote') : ''}
       ${j.sheetDate || j.status === 'done' || j.status === 'busy' ? B('data-tspdf', '⬇ Time sheet') : ''}
       ${g.total || nfl || (g.cr || []).length || (g.mc || []).length || (g.pt || []).length || (g.tp || []).length ? B('data-jobpdf', '🖨 Job PDF (print)') + B('data-allpdf', '⬇ All files (zip)') : ''}</div>`; }
   // client sign-offs (kept on the technician's inventory): the hidden report tools put the client's name + signature on the client's reports
