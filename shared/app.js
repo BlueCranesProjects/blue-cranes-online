@@ -83,13 +83,13 @@
       eq.forEach(d => { const r = d.data; if (!r || !r.id) return; delete r.kind; const was = JSON.stringify(lists[r.id] || null); lists[r.id] = BC.mergeList(lists[r.id], r); if (JSON.stringify(lists[r.id]) !== was) n++; });
       BC.lsSet('bco-equipment', JSON.stringify(lists));
       // unfinished reports
-      for (const [kind, key] of [['crane-draft', 'bc-crane-drafts'], ['forklift-draft', 'bc-forklift-drafts'], ['mancage-draft', 'bc-mancage-drafts'], ['pallettruck-draft', 'bc-pallettruck-drafts']]){
+      for (const [kind, key] of [['crane-draft', 'bc-crane-drafts'], ['forklift-draft', 'bc-forklift-drafts'], ['mancage-draft', 'bc-mancage-drafts'], ['pallettruck-draft', 'bc-pallettruck-drafts'], ['tipper-draft', 'bc-tipper-drafts']]){
         const rem = await window.Cloud.listKind(kind); let d = {}; try { d = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch(e){}
         let ch = false; rem.forEach(x => { const r = x.data; if (r && r.id && r.state && newer(r, d[r.id])){ delete r.kind; d[r.id] = r; ch = true; n++; } });
         if (ch) try { localStorage.setItem(key, JSON.stringify(d)); } catch(e){}
       }
       // saved reports (same store the report pages use)
-      for (const kind of ['crane', 'forklift', 'mancage', 'pallettruck']){
+      for (const kind of ['crane', 'forklift', 'mancage', 'pallettruck', 'tipper']){
         const rem = await window.Cloud.listKind(kind); if (!rem.length) continue;
         const db = await new Promise((res, rej) => { const q = indexedDB.open('bc-' + kind, 1); q.onupgradeneeded = () => q.result.createObjectStore('reports', { keyPath:'id' }); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
         const have = await new Promise(res => { const out = {}; const c = db.transaction('reports').objectStore('reports').openCursor(); c.onsuccess = () => { const k = c.result; if (k){ out[k.value.id] = k.value; k.continue(); } else res(out); }; c.onerror = () => res(out); });
@@ -171,7 +171,7 @@
   // Short names inside zip folders: Windows can't unzip paths longer than 260 characters, and the folder already says
   // which job it is, so files are just "Inventory.pdf", "Certificates.pdf", "Crane reports.pdf", "Load test certificate C7101-5.pdf" …
   BC.zipFile = n => { n = String(n || 'file'); const ext = (/\.[a-z0-9]{2,4}$/i.exec(n) || [''])[0], b = n.slice(0, n.length - ext.length);
-    const map = [[/^Job_/i, 'Job PDF (print)'], [/^TECHNICIAN_Crane/i, 'Crane reports - technician'], [/^TECHNICIAN_Man_cage/i, 'Man cage reports - technician'], [/^TECHNICIAN_Pallet_truck/i, 'Pallet truck reports - technician'], [/^TECHNICIAN_Equipment_for_quote/i, 'Equipment for quote - technician'], [/^Report_and_time_card/i, 'Report and time card'], [/^Crane_hoist_reports/i, 'Crane reports'], [/^Man_cage_reports/i, 'Man cage reports'], [/^Man_Cage_Inspection/i, 'Man cage report'], [/^Pallet_truck_reports/i, 'Pallet truck reports'], [/^Pallet_Truck_(Inspection|Load_Test)/i, 'Pallet truck report'], [/^Forklift_reports/i, 'Forklift reports'],
+    const map = [[/^Job_/i, 'Job PDF (print)'], [/^TECHNICIAN_Crane/i, 'Crane reports - technician'], [/^TECHNICIAN_Man_cage/i, 'Man cage reports - technician'], [/^TECHNICIAN_Pallet_truck/i, 'Pallet truck reports - technician'], [/^TECHNICIAN_Hydraulic_tipper/i, 'Tipper reports - technician'], [/^TECHNICIAN_Equipment_for_quote/i, 'Equipment for quote - technician'], [/^Report_and_time_card/i, 'Report and time card'], [/^Crane_hoist_reports/i, 'Crane reports'], [/^Man_cage_reports/i, 'Man cage reports'], [/^Man_Cage_Inspection/i, 'Man cage report'], [/^Pallet_truck_reports/i, 'Pallet truck reports'], [/^Pallet_Truck_(Inspection|Load_Test)/i, 'Pallet truck report'], [/^Hydraulic_tipper_reports/i, 'Tipper reports'], [/^Hydraulic_Tipper_(Inspection|Load_Test)/i, 'Tipper report'], [/^Forklift_reports/i, 'Forklift reports'],
       [/^Certificates/i, 'Certificates'], [/^Inventory/i, 'Inventory'], [/^Time.?sheet/i, 'Time sheet']];
     for (const [re, t] of map) if (re.test(b)) return t + ext;
     const m = /^(.+?)_((?:CR|C|F)\d[\w.-]*?)(?=_|$)/.exec(b);

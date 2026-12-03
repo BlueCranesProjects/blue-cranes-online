@@ -12,7 +12,7 @@ const OWNER = 'bco-owner';
 const WIPE = /^(dts-|bco|bc-|bc_)/;
 async function wipeDevice(){
   try { Object.keys(localStorage).filter(k => WIPE.test(k) && k !== OWNER).forEach(k => localStorage.removeItem(k)); } catch(e){}
-  await Promise.all(['bc-forklift', 'bc-crane', 'bc-mancage', 'bc-pallettruck', 'bc-photos'].map(n => new Promise(r => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => r(); setTimeout(r, 1500); } catch(e){ r(); } })));
+  await Promise.all(['bc-forklift', 'bc-crane', 'bc-mancage', 'bc-pallettruck', 'bc-tipper', 'bc-photos'].map(n => new Promise(r => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => r(); setTimeout(r, 1500); } catch(e){ r(); } })));
 }
 const api = {
   ready,
