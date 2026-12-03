@@ -1570,7 +1570,8 @@
   // ---------- technician's copy: equipment for quote (to the office, not for the client) ----------
   // REPLACE = condemned items (unsafe, can't be repaired), counted per kind / SWL / length; REPAIR = other unsafe items; REFURBISH = items marked Refurbish
   function quoteItems(l){
-    const rows = (l.rows || []).filter(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB'));
+    // pallet trucks and bin tippers are not quoted: Blue Cranes does not repair them
+    const rows = (l.rows || []).filter(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB') && !isPalletTruck(r) && !isTipper(r));
     const U = s => String(s || '').trim().toUpperCase();
     const descOf = r => U(isSling(r) && r.len ? String(r.desc || '').replace(/\s*\b\d+([.,]\d+)?\s*m(tr|trs|eter|eters|etre|etres)?\b\.?/gi, '').replace(/\s+/g, ' ') : withSize(r));
     const lenOf = r => isSling(r) && r.len ? lenText(r.len) : isFallArrest(r) && r.hol ? 'HOL ' + lenText(r.hol) : '';
