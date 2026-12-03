@@ -257,16 +257,16 @@
       <div class="full"><label for="customer">Customer</label><input id="customer" autocomplete="off"></div>
       <div><label for="date">Date</label><input id="date" type="date"></div>
       <div><label for="jobno">Job no</label><input id="jobno" inputmode="numeric"></div>
-      <div class="full"><label for="details">Description</label><input id="details" placeholder="e.g. Manual hydraulic pallet truck"></div>
+      <div class="full" style="display:none"><label for="details">Description</label><input id="details" placeholder="e.g. Manual hydraulic pallet truck"></div>
       <div class="full pair two"><div><label for="make">Manufacturer</label><input id="make" placeholder="e.g. Pfaff"></div><div><label for="model">Model</label><input id="model" placeholder="e.g. HU 25-115"></div></div>
       <div class="full pair two"><div><label for="refurbBy">Refurbished by <span style="font-weight:400">(if refurbished)</span></label><input id="refurbBy" list="refurbList" placeholder="e.g. Blue Cranes" autocomplete="off"><datalist id="refurbList"><option value="Blue Cranes"></option></datalist></div>
         <div><label for="refurbYear">Year refurbished</label><input id="refurbYear" inputmode="numeric" placeholder="e.g. 2026"></div></div>
       <div class="full"><label for="serial">Serial no</label><input id="serial"></div>
-      <div class="full pair two"><div><label for="swl">Rated capacity</label><div class="unit"><input id="swl" inputmode="decimal" placeholder="2500"><span>kg</span></div></div>
+      <div class="full pair two"><div><label for="swl">SWL</label><div class="unit"><input id="swl" inputmode="decimal" placeholder="2500"><span>kg</span></div></div>
         <div><label for="persons">Equipment ID</label><input id="persons" placeholder="e.g. PT-03"></div></div>
-      <div class="full" id="tlBox"><label for="testLoad">Test load <span style="font-weight:400">(load test – as the manufacturer allows)</span></label><div class="unit"><input id="testLoad" inputmode="decimal" placeholder="2500"><span>kg</span></div></div>
+      <div class="full" id="tlBox" hidden><label for="testLoad">Test load <span style="font-weight:400">(load test – as the manufacturer allows)</span></label><div class="unit"><input id="testLoad" inputmode="decimal" placeholder="2500"><span>kg</span></div></div>
       <div><label for="location">Location <span style="font-weight:400">(where it's used)</span></label><input id="location" placeholder="e.g. Workshop"></div>
-      <div><label for="site">Site address <span style="font-weight:400">(town)</span></label><input id="site" placeholder="e.g. Ceres"></div>
+      <div style="display:none"><label for="site">Site address <span style="font-weight:400">(town)</span></label><input id="site" placeholder="e.g. Ceres"></div>
       <div><label for="docno">Doc no <span style="font-weight:400">(automatic)</span></label><input id="docno" readonly tabindex="-1" placeholder="Fills in from job no" class="auto"></div>
       <div class="full"><button type="button" class="jdclose" data-jdclose>▴ Fold up job details</button></div>
     </div>
@@ -446,7 +446,7 @@ function render(){jdRender();subBtn();
   $("prog").textContent=done+" / "+tot;$("bar").style.width=(tot?done/tot*100:0)+"%";
   document.querySelectorAll(".seg button").forEach(b=>b.classList.toggle("on",b.dataset.s===state.status));
   document.querySelectorAll(".rtype button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===state.type));
-  $("hSub").textContent=state.type==="LOAD TEST"?"Load test report":"Inspection report";$("nlBox").style.display=state.type==="LOAD TEST"?"":"none";$("tlBox").style.display=state.type==="LOAD TEST"?"":"none";
+  $("hSub").textContent=state.type==="LOAD TEST"?"Load test report":"Inspection report";$("nlBox").style.display=state.type==="LOAD TEST"?"":"none";
   [["insp","nextInsp"],["load","nextLoad"]].forEach(([k,id])=>{const uns=state.status==="UNSAFE",on=uns&&state.wr[k];
     $("wr-"+k).classList.toggle("show",uns);$("wr-"+k).querySelector("input").checked=on;$(id).style.display=on?"none":"";$("wrt-"+k).style.display=on?"block":"none";});
   const xs=ROWS.filter(r=>rowVisible(r)&&rowVals(r).includes("x")).map(r=>r.no),a=$("xAlert");
@@ -796,11 +796,11 @@ async function buildPdf(st,opts){
       let fs=10,t=String(val||"");while(fs>7&&doc.getTextWidth(t)>w-lw-2){fs-=0.5;doc.setFontSize(fs);}doc.text(doc.splitTextToSize(t,w-lw-2)[0]||"",x+lw,yy+4.8);}
     const U=s=>String(s||"").toUpperCase(),sw=kgN(f.swl);
     cell(L,y,150,"CUSTOMER :",U(f.customer));cell(L+150,y,W-150,"DATE :",fmt(f.date));y+=rh;
-    cell(L,y,98,"DESCRIPTION :",U(f.details));cell(L+98,y,52,"MANUFACTURER :",U(f.make));cell(L+150,y,W-150,"JOB NO :",f.jobno);y+=rh;
-    cell(L,y,58,"SERIAL NO :",U(f.serial));cell(L+58,y,40,"CAPACITY :",sw?kgT(sw)+" KG":U(f.swl));cell(L+98,y,52,"EQUIPMENT ID :",U(f.persons));cell(L+150,y,W-150,"MODEL :",U(f.model));y+=rh;
+    cell(L,y,75,"MANUFACTURER :",U(f.make));cell(L+75,y,75,"MODEL :",U(f.model));cell(L+150,y,W-150,"JOB NO :",f.jobno);y+=rh;
+    cell(L,y,70,"SERIAL NO :",U(f.serial));cell(L+70,y,80,"LOCATION :",U(f.location));cell(L+150,y,W-150,"SWL :",sw?kgT(sw)+" KG":U(f.swl));y+=rh;
     // refurbished: by whom and when
     if(String(f.refurbBy||"").trim()||String(f.refurbYear||"").trim()){cell(L,y,130,"REFURBISHED BY :",U(f.refurbBy));cell(L+130,y,W-130,"YEAR REFURBISHED :",f.refurbYear||"");y+=rh;}
-    if(st.type==="LOAD TEST"){cell(L,y,70,"LOCATION :",U(f.location));cell(L+70,y,70,"SITE :",U(f.site));cell(L+140,y,W-140,"TEST LOAD :",kgN(f.testLoad)?kgT(kgN(f.testLoad))+" KG":"");}else{cell(L,y,98,"LOCATION :",U(f.location));cell(L+98,y,W-98,"SITE :",U(f.site));}y+=rh+2;
+    y+=2;   // (no description, site, equipment ID or test load on this report)
     doc.setFillColor(215,219,228);doc.setDrawColor(60,66,80);doc.rect(L,y,W,rh,"FD");doc.setFont("helvetica","bold");doc.setFontSize(9);doc.setTextColor(30,34,51);doc.text("THE EQUIPMENT HAS BEEN FOUND",L+2,y+4.8);
     [["SAFE",88,20],["UNSAFE",108,24]].forEach(([s,x,w])=>{if(st.status===s){doc.setFillColor(...(s==="SAFE"?[29,138,74]:[198,40,40]));doc.rect(x,y,w,rh,"F");doc.setTextColor(255,255,255);}else doc.setTextColor(150,150,150);doc.setDrawColor(60,66,80);doc.rect(x,y,w,rh);doc.text(s,x+w/2,y+4.8,{align:"center"});});
     doc.setTextColor(30,34,51);doc.text("FOR USE",136,y+4.8);y+=rh+2;
