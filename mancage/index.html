@@ -798,7 +798,7 @@ async function buildPdf(st,opts){
     cell(L,y,58,"SERIAL NO :",U(f.serial));cell(L+58,y,40,"SWL :",sw?kgT(sw)+" KG":U(f.swl));cell(L+98,y,52,"MAX PERSONS :",f.persons||"");cell(L+150,y,W-150,"YEAR :",f.model||"");y+=rh;
     // refurbished: by whom and when
     if(String(f.refurbBy||"").trim()||String(f.refurbYear||"").trim()){cell(L,y,130,"REFURBISHED BY :",U(f.refurbBy));cell(L+130,y,W-130,"YEAR REFURBISHED :",f.refurbYear||"");y+=rh;}
-    cell(L,y,98,"LOCATION :",U(f.location));cell(L+98,y,W-98,"SITE :",U(f.site));y+=rh+2;
+    cell(L,y,W,"LOCATION :",U(f.location));y+=rh+2;   // no SITE box on the report (removed 4 Dec); the site still fills the client's inventory
     doc.setFillColor(215,219,228);doc.setDrawColor(60,66,80);doc.rect(L,y,W,rh,"FD");doc.setFont("helvetica","bold");doc.setFontSize(9);doc.setTextColor(30,34,51);doc.text("THE EQUIPMENT HAS BEEN FOUND",L+2,y+4.8);
     [["SAFE",88,20],["UNSAFE",108,24]].forEach(([s,x,w])=>{if(st.status===s){doc.setFillColor(...(s==="SAFE"?[29,138,74]:[198,40,40]));doc.rect(x,y,w,rh,"F");doc.setTextColor(255,255,255);}else doc.setTextColor(150,150,150);doc.setDrawColor(60,66,80);doc.rect(x,y,w,rh);doc.text(s,x+w/2,y+4.8,{align:"center"});});
     doc.setTextColor(30,34,51);doc.text("FOR USE",136,y+4.8);y+=rh+2;
