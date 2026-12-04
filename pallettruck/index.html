@@ -308,7 +308,7 @@
   <section class="card">
     <h2>Dates &amp; remarks</h2>
     <div class="grid">
-      <div><label for="prevLoad">Previous inspection</label><select id="prevLoad" class="ysel"></select></div>
+      <div><label for="prevLoad">Previous load test</label><select id="prevLoad" class="ysel"></select></div>
       <div><label for="nextInsp">Next inspection date <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
       <div id="nlBox"><label for="nextLoad">Next load test due</label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
       <div class="full"><label for="remarks">Remarks</label><textarea id="remarks" placeholder="Anything extra for the customer"></textarea>
@@ -818,9 +818,9 @@ async function buildPdf(st,opts){
       return yy;};
     const leftEnd=column(L,["A","B","C"]),rightEnd=column(L+cwid+2,st.type==="LOAD TEST"?["D","E"]:["D"]);
     y=Math.max(leftEnd,rightEnd)+2;
-    
+    y+=6;   // the SANS line: no SANS standard for this equipment, so the line stays empty (same layout as the other reports)
     const uns=st.status==="UNSAFE";
-    if(st.type==="LOAD TEST"){cell(L,y,W*0.3,"PREVIOUS :",f.prevLoad||"");cell(L+W*0.3,y,W*0.35,"NEXT INSPECTION (6 M) :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+W*0.65,y,W*0.35,"NEXT LOAD TEST (12 M) :",uns&&st.wr.load?"WHEN REPAIRED":monthYear(f.nextLoad));}else{cell(L,y,W*0.42,"PREVIOUS INSPECTION :",f.prevLoad||"");cell(L+W*0.42,y,W*0.58,"NEXT INSPECTION DUE (6 MONTHS) :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));}y+=rh;
+    cell(L,y,W/3,"PREVIOUS LOAD TEST :",f.prevLoad||"");cell(L+W/3,y,W/3,"NEXT INSPECTION DUE :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+2*W/3,y,W/3,"NEXT LOAD TEST DUE :",uns&&st.wr.load?"WHEN REPAIRED":monthYear(f.nextLoad));y+=rh;
     const rem=remarkLines(st);doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
     const remBox=17+(RX||0),maxL=Math.max(5,Math.floor((remBox-4)/3.9)),over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
     const remH=Math.max(remBox,4+lines.length*3.9);

@@ -259,7 +259,7 @@
       <div><label for="prevLoad">Previous load test done</label><select id="prevLoad" class="ysel"></select></div>
       <div><label for="nextLoad">Next load test due <span style="font-weight:400">(12 months)</span></label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
       <div class="full"><label for="remarks">Remarks</label><textarea id="remarks" placeholder="Anything extra for the customer"></textarea>
-        <div style="font-size:11px;color:#6b7280;margin-top:4px">“This inspection test is in accordance with SANS 10388” is printed on every report. Items marked W or X and item notes are added to the remarks automatically.</div></div>
+        <div style="font-size:11px;color:#6b7280;margin-top:4px">“This inspection is in accordance with SANS 10388” is printed on every report. Items marked W or X and item notes are added to the remarks automatically.</div></div>
     </div>
   </section>
 
@@ -647,9 +647,10 @@ async function buildPdf(st){const prev=state;state=st;try{
   }
   doc.setDrawColor(60,66,80);
   y+=5+per*ih+2;
-  // dates
-  doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);
-  const dw=W/3;[["NEXT INSPECTION DUE:",(state.status==="UNSAFE"&&state.wr.insp)?"WHEN REPAIRED":f.nextInsp],["PREVIOUS LOAD TEST DONE:",f.prevLoad],["NEXT LOAD TEST DUE:",(state.status==="UNSAFE"&&state.wr.load)?"WHEN REPAIRED":f.nextLoad]].forEach(([l,v],k)=>{const x=L+k*dw;doc.rect(x,y,dw,rh);doc.setFont("helvetica","bold");doc.setFontSize(7.2);doc.setTextColor(60,66,80);doc.text(l,x+1.5,y+4.6);doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(10,20,60);doc.text(fmt(v),x+dw-2,y+4.8,{align:"right"});});
+  // the bottom section is the same on every Blue Cranes report: SANS line, dates, remarks, technician name + signature, key
+  doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(30,34,51);doc.text("THIS INSPECTION IS IN ACCORDANCE WITH SANS 10388",L,y+3.5);y+=6;
+  {const uns=state.status==="UNSAFE",dw=W/3;
+   [["PREVIOUS LOAD TEST :",fmt(f.prevLoad)],["NEXT INSPECTION DUE :",uns&&state.wr.insp?"WHEN REPAIRED":fmt(f.nextInsp)],["NEXT LOAD TEST DUE :",uns&&state.wr.load?"WHEN REPAIRED":fmt(f.nextLoad)]].forEach(([l,v],k)=>{doc.setDrawColor(60,66,80);cell(L+k*dw,y,dw,l,v);});}
   y+=rh;
   // remarks
   // every item marked W or X gets a remark line by itself (with the technician's note, if any); notes on other items too
@@ -660,32 +661,30 @@ async function buildPdf(st){const prev=state;state=st;try{
   if(["w","x"].includes(state.res[6])){const fc=forkCalc(false),fp=[];forkSet().forEach(([k,t])=>{if(fc[k])fp.push(`${t} fork V ${state.fork[k+"v"]} mm / H ${state.fork[k+"h"]} mm = ${fc[k].p.toFixed(1)}% wear`);});if(fp.length)rem.push("Fork thickness: "+fp.join("; ")+(state.res[6]==="x"?" - forks to be replaced":""));}
   if(["w","x"].includes(state.res[14])){const cc=chainCalc(false),cp=[];[["l","Left"],["r","Right"]].forEach(([k,t])=>{if(cc[k])cp.push(`${t} chain original ${state.chain[k+"n"]} mm / measured ${state.chain[k+"m"]} mm = ${cc[k].p.toFixed(1)}% stretch`);});if(cp.length)rem.push("Chain: "+cp.join("; "));}
   rem.push(...notes);
-  doc.setFontSize(8.3);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-4)));
-  const maxLines=6;if(lines.length>maxLines){lines=lines.slice(0,maxLines-1);lines.push("… (continued on page 2)");}
-  const remH=Math.max(22,8+lines.length*3.8);
-  doc.rect(L,y,W,remH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text("REMARKS:",L+1.5,y+4.2);
-  doc.setFont("helvetica","normal");doc.text("THIS INSPECTION TEST IS IN ACCORDANCE WITH SANS 10388",L+16,y+4.2);
-  doc.setFontSize(8.3);doc.setTextColor(10,20,60);doc.text(lines,L+2,y+8.5);
-  y+=remH+3;
-  // legend
-  doc.setFontSize(8);doc.setFont("helvetica","bold");doc.setTextColor(30,34,51);
-  doc.text("NO APPARENT DEFECT:",L,y+3);doc.rect(L+34,y-0.5,7,5);doc.setDrawColor(29,138,74);doc.setLineWidth(0.6);doc.line(L+35.8,y+2,L+37,y+3.4);doc.line(L+37,y+3.4,L+39.4,y+0.6);doc.setLineWidth(0.25);doc.setDrawColor(60,66,80);
-  doc.text("WORN BUT SERVICEABLE:",L+50,y+3);doc.rect(L+88,y-0.5,7,5);doc.setTextColor(201,138,0);doc.text("W",L+91.5,y+3.1,{align:"center"});doc.setTextColor(30,34,51);
-  doc.text("PART NEEDS URGENT REPLACEMENT:",L+104,y+3);doc.rect(L+159,y-0.5,7,5);doc.setTextColor(198,40,40);doc.text("X",L+162.5,y+3.1,{align:"center"});doc.setTextColor(30,34,51);
-  doc.text("N/A:",L+172,y+3);doc.setFillColor(...NAF);doc.rect(L+179,y-0.5,9,5,"FD");doc.setFontSize(6.5);doc.setTextColor(107,114,128);doc.text("N/A",L+183.5,y+2.9,{align:"center"});doc.setTextColor(30,34,51);
-  y+=10;
-  // signatures
-  function sig(x,label1,name,label2,img){doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text(label1,x,y+3);doc.line(x+30,y+3.6,x+92,y+3.6);doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.setTextColor(10,20,60);doc.text(name||"",x+31,y+2.6);
-    doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text(label2,x,y+17);doc.line(x+37,y+17.6,x+92,y+17.6);
-    if(img){try{const d=dims[img]||{w:44,h:12.5},sc=Math.min(48/d.w,12/d.h),w=d.w*sc,h=d.h*sc;doc.addImage(img,"PNG",x+40+(48-w)/2,y+17.2-h,w,h,undefined,"FAST");}catch(e){}}}
-  // no customer's name / signature on the reports (removed 20 Nov)
-  sig(L,"ENGINEER'S NAME:",f.engName,"ENGINEER'S SIGNATURE:",state.sig.sigEng);
-  if(CS)sig(L+98,"CLIENT'S NAME:",String(CS.name||"").toUpperCase(),"CLIENT'S SIGNATURE:",CS.sig);   // only once the client has signed off the job
+  doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
+  const maxLines=5,over=lines.length>maxLines;if(over){lines=lines.slice(0,maxLines-1);lines.push("… (continued on page 2)");}
+  const remH=Math.max(17,4+lines.length*3.9);
+  doc.setDrawColor(60,66,80);doc.rect(L,y,W,remH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text("REMARKS :",L+1.5,y+4.6);
+  doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(10,20,60);doc.text(lines,L+20,y+4.8);y+=remH;
+  // sign-off: the technician's name with the signature underneath (left); the client's the same way on the right, once the client has signed off the job
+  // (no customer's name / signature on the reports otherwise – removed 20 Nov)
+  {const c2=W/2,NH=8,SH=14,U=s=>String(s||"").toUpperCase();
+   const sg=(img,x,yy)=>{if(!img)return;try{const d=dims[img]||{w:44,h:12.5},sc=Math.min(50/d.w,11/d.h),w=d.w*sc,h=d.h*sc;doc.addImage(img,"PNG",x+38+(50-w)/2,yy+SH-1-h,w,h,undefined,"FAST");}catch(e){}};
+   const sgBlock=(x,who,name,img)=>{doc.setDrawColor(60,66,80);doc.rect(x,y,c2,NH);doc.rect(x,y+NH,c2,SH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);
+     doc.text(who+" NAME :",x+1.5,y+5.2);doc.text(who+" SIGNATURE :",x+1.5,y+NH+4.6);doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(10,20,60);doc.text(U(name),x+38,y+5.4);sg(img,x,y+NH);};
+   sgBlock(L,"TECHNICIAN",f.engName,state.sig.sigEng);
+   if(CS)sgBlock(L+c2,"CLIENT",CS.name,CS.sig);
+   y+=NH+SH+3;}
+  // key
+  {const mk=(v,cx,cy)=>{if(v==="ok"){doc.setDrawColor(29,138,74);doc.setLineWidth(0.6);doc.line(cx-1.7,cy,cx-0.5,cy+1.3);doc.line(cx-0.5,cy+1.3,cx+1.9,cy-1.4);doc.setLineWidth(0.25);doc.setDrawColor(60,66,80);}
+     else{doc.setFont("helvetica","bold");doc.setFontSize(v==="na"?6:8.5);doc.setTextColor(...(v==="w"?[201,138,0]:v==="x"?[198,40,40]:[107,114,128]));doc.text(v==="w"?"W":v==="x"?"X":"N/A",cx,cy+1.2,{align:"center"});}};
+   const leg=(v,x,t)=>{if(v==="na"){doc.setFillColor(...NAF);doc.setDrawColor(150,156,170);doc.rect(x-3.5,y-2.2,7,4.4,"FD");doc.setDrawColor(60,66,80);}mk(v,x,y);doc.setFont("helvetica","normal");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text(t,x+4,y+1.2);};
+   leg("ok",L+3,"NO APPARENT DEFECT");leg("w",L+48,"WORN BUT SERVICEABLE");leg("x",L+98,"PARTS NEED URGENT REPLACEMENT");leg("na",L+163,"NOT APPLICABLE");}
   // overflow remarks page
-  if(rem.length){let all=[];doc.setFontSize(9);rem.forEach(t=>all.push(...doc.splitTextToSize(t,W-4)));if(all.length>maxLines){doc.addPage();doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(...NAVY);doc.text("REMARKS (continued) — Doc No "+(f.docno||"")+"  "+(f.customer||""),L,16);doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(10,20,60);doc.text(all,L,24);}}
+  if(over){let all=[];doc.addPage();doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(...NAVY);doc.text("REMARKS (continued) — Doc No "+(f.docno||"")+"  "+(f.customer||""),L,16);doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.setTextColor(10,20,60);rem.forEach(t=>all.push(...doc.splitTextToSize(t,W)));doc.text(all,L,24);}
 
   photoPages(doc,vis().filter(i=>state.res[i]==="x"&&state.photo&&state.photo[i]).map(i=>({label:"#"+dnum(i)+" "+itemName(i)+" – X"+(state.note[i]?": "+state.note[i]:""),p:state.photo[i]})),"PHOTOS — Doc No "+(f.docno||"")+"  "+(f.customer||"").toUpperCase());
-  return {doc,end:y+17.6,per,ih};}
+  return {doc,end:y+3,per,ih};}
   // two passes: second pass stretches the checklist rows so the page ends exactly on the 10 mm bottom margin
   let pass=draw();const ih2=Math.max(5,Math.min(7.2,pass.ih+(287-pass.end)/pass.per));pass=draw(ih2);const doc=pass.doc;const f=state.f;
   const safe=s=>(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");

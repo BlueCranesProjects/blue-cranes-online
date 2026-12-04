@@ -825,7 +825,7 @@ async function buildPdf(st,opts){
     y=Math.max(leftEnd,yy)+2;
     doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(30,34,51);doc.text("THIS INSPECTION IS IN ACCORDANCE WITH SANS 10375",L,y+3.5);y+=6;
     const uns=st.status==="UNSAFE";
-    cell(L,y,W/3,"PREVIOUS LOAD TEST :",f.prevLoad||"");cell(L+W/3,y,W/3,"NEXT INSPECTION DATE :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+2*W/3,y,W/3,"NEXT LOAD TEST DUE :",uns&&st.wr.load?"WHEN REPAIRED":monthYear(f.nextLoad));y+=rh;
+    cell(L,y,W/3,"PREVIOUS LOAD TEST :",f.prevLoad||"");cell(L+W/3,y,W/3,"NEXT INSPECTION DUE :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+2*W/3,y,W/3,"NEXT LOAD TEST DUE :",uns&&st.wr.load?"WHEN REPAIRED":monthYear(f.nextLoad));y+=rh;
     const rem=remarkLines(st);doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
     const maxL=5,over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
     const remH=Math.max(17,4+lines.length*3.9);

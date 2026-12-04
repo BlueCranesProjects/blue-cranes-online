@@ -782,7 +782,7 @@ async function buildPdf(st,opts){
   st=JSON.parse(JSON.stringify(st));st.parts=Object.assign(blank().parts,st.parts||{});st.val=Object.assign(blank().val,st.val||{});st.res=st.res||{};st.note=st.note||{};st.wr=Object.assign(blank().wr,st.wr||{});st.photo=st.photo||{};st.sig=Object.assign(blank().sig,st.sig||{});
   const {jsPDF}=window.jspdf,f=st.f;
   const CS=clientSign(st);const dims={};for(const im of [st.sig.sigEng,CS&&CS.sig])if(im)dims[im]=await imgDims(im);
-  function draw(IH){const doc=new jsPDF({unit:"mm",format:"a4"});
+  function draw(IH,RX){const doc=new jsPDF({unit:"mm",format:"a4"});
     const NAVY=[27,47,110],YEL=[245,196,0],GREY_T=[90,96,112],L=10,R=200,W=R-L;
     const HY=letterhead(doc,L,R)-43;   // the letterhead ends 35 mm from the top
     const dn=f.docno||"";doc.setFont("helvetica","bold");doc.setFontSize(11);const dnw=doc.getTextWidth(dn);doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(40,40,40);doc.text("Doc No:",R-dnw-2,48.5+HY,{align:"right"});doc.setTextColor(190,30,30);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text(dn,R,48.5+HY,{align:"right"});
@@ -817,10 +817,10 @@ async function buildPdf(st,opts){
     y=Math.max(leftEnd,rightEnd)+2;
     doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(30,34,51);doc.text("THIS INSPECTION IS IN ACCORDANCE WITH SANS 583:2015",L,y+3.5);y+=6;
     const uns=st.status==="UNSAFE";
-    cell(L,y,W*0.42,"PREVIOUS INSPECTION :",f.prevLoad||"");cell(L+W*0.42,y,W*0.58,"NEXT INSPECTION DUE (6 MONTHS) :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));y+=rh;
+    cell(L,y,W/3,"PREVIOUS INSPECTION :",f.prevLoad||"");cell(L+W/3,y,W/3,"NEXT INSPECTION DUE :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+2*W/3,y,W/3,"NEXT LOAD TEST DUE :","N/A");y+=rh;
     const rem=remarkLines(st);doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
-    const maxL=5,over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
-    const remH=Math.max(17,4+lines.length*3.9);
+    const remBox=17+(RX||0),maxL=Math.max(5,Math.floor((remBox-4)/3.9)),over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
+    const remH=Math.max(remBox,4+lines.length*3.9);
     doc.setDrawColor(60,66,80);doc.rect(L,y,W,remH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text("REMARKS :",L+1.5,y+4.6);
     doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(10,20,60);doc.text(lines,L+20,y+4.8);y+=remH;
     const c2=W/2;
@@ -850,7 +850,7 @@ async function buildPdf(st,opts){
         try{doc.addImage(it.p.src,"JPEG",x+(cw-w)/2,py+9+(chh-h)/2,w,h,undefined,"FAST");}catch(e){}
         doc.setDrawColor(180,184,196);doc.setLineWidth(0.25);doc.rect(x,py+9,cw,chh);});}
     return {doc,end:y+6,ih};}
-  let p=draw();p=draw(Math.max(5,Math.min(7,p.ih+(286-p.end)/15)));   // rows sized to fill the page
+  let p=draw();p=draw(Math.max(5,Math.min(7,p.ih+(286-p.end)/15)));if(p.end<289)p=draw(p.ih,291-p.end);   // rows sized to fill the page; the remarks box takes any space left (same as the other reports)
   const tech=!!(opts&&opts.tech);if(tech)quotePages(p.doc,st);
   const safe=s=>String(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");
   const name=`${tech?"TECHNICIAN_":""}Man_Cage_Inspection_${f.docno?safe(f.docno.replace(".","-"))+"_":""}${safe(f.customer)||"Report"}${f.serial?"_"+safe(f.serial):""}_${f.date||today()}.pdf`;
