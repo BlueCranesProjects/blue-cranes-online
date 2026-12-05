@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Open backup file – Blue Cranes</title>
+<style>
+  :root{--navy:#21457F;--ink:#121A26;--muted:#566070;--field:#AEB8C7;--ok:#15703a;--bad:#b3261e;--bg:#F3F5F9}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif}
+  header{background:#0B3575;color:#fff;padding:14px 16px} header h1{margin:0;font-size:19px} header p{margin:2px 0 0;font-size:13px;opacity:.85}
+  main{max-width:900px;margin:0 auto;padding:16px} .card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
+  .card h2{margin:0;font-size:18px;color:var(--navy)} .hint{color:var(--muted);font-size:13.5px;margin:0} .warn{color:var(--bad);font-weight:600}
+  .field{display:flex;flex-direction:column;gap:4px} .field label{font-weight:600;font-size:14px} .field input[type=password]{height:42px;border:1.5px solid var(--field);border-radius:8px;padding:0 10px;font-size:16px}
+  .row{display:flex;align-items:center} .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;border:0;font-weight:700;font-size:15px;cursor:pointer}
+  .btn.navy,.btn.primary{background:var(--navy);color:#fff} .btn.secondary{background:#E8EDF5;color:var(--navy)} .btn:disabled{opacity:.5}
+  .save{margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>Blue Cranes – Open backup file</h1><p>Works without the internet. Nothing is sent anywhere and nothing is written to the server.</p></header>
+<main><div id="app"><p class="hint">Loading…</p></div>
+  <section class="card" id="saveBox" hidden><h2>Save the opened backup (only for a restore or an investigation)</h2>
+    <p class="warn">The saved ZIP is NOT encrypted: anyone who gets it can read every record and photo. Save it only on this computer, use it, then delete it. Never put it on Google Drive, email or WhatsApp.</p>
+    <button class="btn secondary" id="saveZip" style="width:auto">Save the opened data as a ZIP</button></section>
+</main>
+<!--SCRIPTS-->
+<script src="../vendor/jszip.min.js"></script>
+<script src="../shared/backup-crypto.js"></script>
+<script src="../shared/backup-export.js"></script>
+<script src="../shared/backup-check.js"></script>
+<script src="../shared/backup-ui.js"></script>
+<script>BCCrypto.loadWords('../shared/bip39-english.txt').then(() => BCBackupUI.mountTools(document.getElementById('app'))).catch(e => { document.getElementById('app').innerHTML = '<p class="warn">' + e.message + '</p>'; });</script>
+<!--/SCRIPTS-->
+<script>
+  // after a PASS, offer to save the opened (decrypted) data as a ZIP – records with their photos put back, as the original records were
+  (function watch(){ const app = document.getElementById('app'), box = document.getElementById('saveBox');
+    new MutationObserver(() => { const r = window.BCBackupUI && window.BCBackupUI.lastCheck(); box.hidden = !(r && r.pass && r.opened); }).observe(app, { childList: true, subtree: true });
+    document.getElementById('saveZip').onclick = async () => { const r = window.BCBackupUI.lastCheck(); if (!r || !r.pass || !r.opened) return;
+      if (!confirm('Save an UNENCRYPTED copy of the whole backup on this computer?')) return;
+      const z = new JSZip(); z.file('manifest.json', JSON.stringify(r.manifest, null, 1));
+      Object.keys(r.opened.records).forEach(k => z.file(k, r.opened.records[k]));
+      Object.keys(r.opened.photos).forEach(k => z.file(k, r.opened.photos[k]));
+      const blob = await z.generateAsync({ type: 'blob' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'OPENED-' + r.manifest.runId + '-NOT-ENCRYPTED.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; })();
+</script>
+</body>
+</html>

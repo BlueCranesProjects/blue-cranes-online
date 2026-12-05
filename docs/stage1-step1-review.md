@@ -1,0 +1,71 @@
+# Stage 1, build step 1 – implementation notes for independent review
+
+Branch: `stage1-step1` (from main `e1711c1`, release 5 Dec (B)). **Not merged, not published, not deployed.**
+Specification: Stage 1 Repair Specification v3.6 (final).
+
+## 1. What was authorised, and what was built
+
+| Authorised | Built | Where |
+|---|---|---|
+| A separate development branch | `stage1-step1`; main untouched | – |
+| Read-only complete data export | Admin → ⚙ Settings → **Data backup** → "Download data backup" | `shared/backup-export.js`, 2 read-only functions added to `shared/cloud.js` |
+| Backup encryption and recovery setup | Owner-only setup on the same tab | `shared/backup-crypto.js`, `shared/backup-ui.js` |
+| First complete backup | Same tab; downloads the encrypted file(s) and the summary .txt | `shared/backup-export.js`, `shared/backup-ui.js` |
+| Backup verification on a second device | "Check a backup file" (Admin) and the stand-alone **Open backup file** page (works from a file, offline) | `shared/backup-check.js`, `tools/open-backup.html` |
+
+## 2. What was NOT changed (as instructed)
+
+- Technician saving: no change to `timesheet/`, the report pages, `equipment/`, `shared/app.js`, or the save/sync code in `shared/cloud.js`.
+- Firebase rules: `firestore.rules` unchanged. The live rules are not touched.
+- Production Firestore data: the backup code makes **no write**. Only `getDocsFromServer` (paged, by document ID) and `getCountFromServer` are added.
+- No restore: there is no restore function at all in this branch.
+- Nothing published or deployed: `sw.js` version, README and the brief are unchanged. Nothing pushed to main.
+
+One existing behaviour to note: opening any app page (including Admin) has always stamped the person's own "last seen" time on `users/{uid}` (`shared/app.js`, line 66, unchanged). The setup reloads Admin 3 times (as the spec requires), so that existing stamp happens 3 more times. The test checks it is the only write and that every record is otherwise unchanged.
+
+## 3. How it works
+
+### Backup encryption (owner only, once)
+1. Password: at least 16 characters; not "Blue Cranes"; not the owner's name; no repeated pattern; typed twice.
+2. The browser makes an RSA-OAEP 4096 key pair and a 24-word recovery code (BIP-39, 256-bit entropy).
+   The private key is locked twice into the key file: with the password (PBKDF2-SHA-256, 600,000 iterations, NFC) and with the recovery code (HKDF-SHA-256, info "BCO backup recovery v1"), each AES-256-GCM with its own salt and nonce, AAD "BCOKEY1" + key ID + "PW"/"RC".
+3. Recovery sheet: shown once and printed straight to the printer, two copies on one print job. It is never saved as a file. If printing fails, there is a "written by hand" option.
+4. Check: 4 random words typed from the paper. A wrong word sends the owner back to print and shred.
+5. A test file is encrypted, then the page reloads. Test 1: the password opens it. Reload. Test 2: the recovery code opens it. Reload. Test 3: a wrong password must be refused.
+6. Only then is the key file kept on this computer (localStorage `BlueCranesBackupKey`, a name a user change does not clear) and downloaded as `backup-key-<keyId>.json` for "Blue Cranes backups/Keys". Other admin computers use "Load the key file". A key file never tested is refused.
+
+### Download data backup (read-only)
+- Reads `jobs`, `office`, `settings`, `register`, `admins`, `users` and every `users/{uid}/items` straight from the server, in pages of 300 by document ID.
+- Reads everything again until a pass finds no change (at most 4 passes). Changes found between passes are listed in the manifest and the summary (F1–F6).
+- Firestore's own count is compared with what was read for every collection. Any difference, a refused collection or an unreadable person marks the run INCOMPLETE. No connection marks it FAILED, and nothing is made.
+- Photos and signatures become real image files (`photos/…/*.jpg|png`). The record keeps a reference with the file's SHA-256.
+- Files are split into parts of at most 120 MB. Each part is a ZIP, encrypted (AES-256-GCM, 4 MiB pieces, 552-byte header, wrapped key per file).
+- The summary .txt lists every file's size and SHA-256, the counts per collection, people with their last save, changes during the run, and problems.
+
+### Check a backup file (second device)
+- Compares each file's size and SHA-256 with the summary. Unlocks with the password **or** the recovery code. Opens every part, and every piece must pass.
+- Checks that every photo file's SHA-256 matches the manifest.
+- Checks every record against its stored SHA-256. When the photos total under 64 MB, it also rebuilds each record with its photos and checks it byte for byte against the original hash.
+- Compares counts with the manifest and the summary. Shows PASS / FAIL with a line per check. Nothing is written.
+- The stand-alone **Open backup file.html** is made from Admin as one self-contained file (all scripts and the word list inside). It works from a file with no network. After a PASS it offers to save the opened data as a ZIP, with a "NOT encrypted" warning and a confirmation.
+
+## 4. Differences from the specification wording – please review
+
+1. **No Firestore write in step 1.** The spec mentions copying the key file to `settings/backupKey` and a server start time. Both are writes, so: the key file is downloaded and kept on the office PC (copied to `settings/backupKey` only in build step 3). The start and end times come from this computer's clock (stated in the manifest). Spec v3.6 setup step 14 says this.
+2. **Test vectors.** The NIST CAVP files could not be downloaded here (blocked). AES-256-GCM and RSA-OAEP 4096 are tested against the Wycheproof vectors (66 and 37 cases) instead. PBKDF2 is tested against RFC 7914 §11, HKDF against RFC 5869 cases 1–3, and BIP-39 against the Trezor vectors. A separate Python implementation (`cryptography` library) opens our files and makes files we open (E10, both directions).
+3. **People with no `users/{uid}` document.** Their items cannot be found, because the rules do not allow a collection-group read. Every person who has signed in has that document (the "last seen" stamp on every page open), so no gap is known. It is still a limitation. The manifest and the summary list every person with their record count and last save, so a missing person can be seen.
+4. **E9 (real devices).** The browser tests cover desktop Chromium and a 390 px phone screen. The Android phone, office tablet and the real Drive round trip (upload, download from drive.google.com on another device) are manual steps for the owner during the first backup.
+5. **Memory.** The check keeps photos for a byte-for-byte rebuild only up to 64 MB. Above that it checks every photo by SHA-256 and every stored record by SHA-256 (tested with a 3-part backup).
+6. **Report photos.** Some report photos are smaller on the server than on the phones until build step 2 (R15). The manifest says so.
+
+## 5. Tests (all in this branch)
+
+See `test-results/` in the review pack for the full output.
+
+| Suite | Covers | Result |
+|---|---|---|
+| `tests/browser/backup-crypto.test.js` | E1–E8, E10 (Python, both ways), E12 speed, P1–P11 | see pack |
+| `tests/browser/data-export.test.js` | read-only export, counts, photos byte-identical, encrypted, check PASS/FAIL, F1–F6, P12, offline, unreadable person, 3-part backup | see pack |
+| `tests/browser/admin-backup.test.js` | the real Admin page: owner-only setup, password rules, printed sheet, 4-word check, reload tests, E11 (no secret in localStorage, sessionStorage, IndexedDB, server or downloads), first backup read-only, second device offline (recovery code and password PASS, wrong password and damaged file FAIL), second admin computer | see pack |
+| `tests/rules/backup-coverage.test.js` | every collection in firestore.rules is in the backup; a new one makes it fail | see pack |
+| existing suites (shared-office, office-sync, multi-day, client-register, admin-downloads) | nothing else changed | see pack |

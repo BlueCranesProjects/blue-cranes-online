@@ -29,7 +29,7 @@
     // each part is opened, its files checked by SHA-256 and then let go, so large backups fit in memory;
     // photos are kept (to rebuild every record exactly, byte for byte) only while the photos total less than 64 MB
     const JSZip = await G.BCBackup.loadZip(), FULL_MAX = 64 * 1048576; let runId = null, of = null, m = null; const seen = new Set();
-    const parts = [], photoHash = {}, photoKeep = {}, recordsText = {}; let keepBytes = 0, keep = true;
+    const parts = [], photoHash = {}, photoKeep = {}, recordsText = {}, allPhotos = o.keepAll ? {} : null; let keepBytes = 0, keep = true;
     for (const f of files) { say({ stage: 'open', name: f.name });
       let z; try { const h = C.readHeader(f.bytes); if (h.keyId !== o.keyFile.keyId) { no(f.name + ': made with key ' + h.keyId + ', not ' + o.keyFile.keyId); continue; }
         z = await JSZip.loadAsync(await C.openFile(f.bytes, priv)); }
@@ -40,7 +40,7 @@
       for (const name of part.entries) { const e = z.file(name); if (!e) { no(f.name + ': ' + name + ' is missing inside'); continue; }
         if (name === 'manifest.json') m = JSON.parse(await e.async('string'));
         else if (/^records\//.test(name)) recordsText[name] = await e.async('string');
-        else { const bytes = await e.async('uint8array'); photoHash[name] = { sha256: await U.sha256hex(bytes), bytes: bytes.length };
+        else { const bytes = await e.async('uint8array'); photoHash[name] = { sha256: await U.sha256hex(bytes), bytes: bytes.length }; if (allPhotos) allPhotos[name] = bytes;
           if (keep) { keepBytes += bytes.length; if (keepBytes > FULL_MAX) { keep = false; Object.keys(photoKeep).forEach(k => delete photoKeep[k]); } else photoKeep[name] = bytes; } } }
       parts.push(part.part); z = null;
       ok(f.name + ': opened – every piece passed (part ' + part.part + ' of ' + part.of + ', ' + part.entries.length + ' files inside)'); }
@@ -69,7 +69,7 @@
     ok(rOk + ' of ' + total + ' records: SHA-256 identical to the moment they were backed up' + (keep ? ' (each rebuilt with its photos, byte for byte)' : ' (with the SHA-256 of every photo they name)'));
     if (sum) { let same = true; sum.counts.forEach(([p, n]) => { if (counts[p] !== n) { same = false; no('Count for ' + p + ' differs from the summary (' + counts[p] + ' / ' + n + ')'); } }); if (same) ok('Record counts match the summary for all ' + sum.counts.length + ' collections'); }
     if (m.status !== 'COMPLETE') no('The backup itself was marked ' + m.status + ': ' + (m.problems || []).join('; '));
-    return { pass: !bad.length, lines, bad, manifest: m, hashes, rebuilt: full };
+    return { pass: !bad.length, lines, bad, manifest: m, hashes, rebuilt: full, opened: allPhotos ? { records: recordsText, photos: allPhotos } : null };
   }
   function refs(v, out) { out = out || []; if (Array.isArray(v)) v.forEach(x => refs(x, out)); else if (v && typeof v === 'object') { if (typeof v.$file === 'string' && v.$sha256) out.push(v); else Object.keys(v).forEach(k => refs(v[k], out)); } return out; }
   function putBack(v, photos) {

@@ -1,0 +1,183 @@
+// Admin → Settings → Data backup (Stage 1, build step 1), end to end in the real Admin page:
+//  · owner-only setup: password rules, 24-word recovery code, sheet printed (never saved), 4-word check (a wrong word sends
+//    the owner back to print), test file opened with the password and with the recovery code after reloads, a wrong
+//    password refused, key file downloaded; a non-owner admin cannot set it up
+//  · E11: no password or recovery words anywhere – localStorage, sessionStorage, IndexedDB, the server, the downloads
+//  · the first complete backup downloaded from Admin – READ-ONLY (no write to the server while the tab is used)
+//  · the second-device check: the stand-alone "Open backup file" page, opened from a file in a fresh browser with NO
+//    network, opens the backup with the recovery code and with the password (PASS), refuses a wrong password and a
+//    damaged file (FAIL); a second admin computer loads the key file and checks the backup in Admin (PASS)
+// Run from the repo: python3 -m http.server 8786 (in another window), then: node tests/browser/admin-backup.test.js
+const { chromium } = require('playwright'); const B = process.env.BASE || 'http://localhost:8786/';
+const fake = require(__dirname + '/fake-firebase/harness.js'); const fs = require('fs'), path = require('path'), os = require('os');
+const ROOT = path.join(__dirname, '..', '..'), OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-admin-')), SHOTS = process.env.SHOTS || OUT;
+const JPG = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(ROOT, 'icons/logo-wide.jpg')).toString('base64');
+const PNG = 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, 'icons/favicon-32.png')).toString('base64');
+const PW = 'harbour lantern pebble violin', WRONG = 'harbour lantern pebble viola';
+function seed() { const U = 'users/u-tiaanbccoza';
+  const DB = { 'admins/a@bc.co.za': { owner: true, name: 'Owner Person' }, 'admins/b@bc.co.za': { owner: false },
+    'settings/technicians': { list: [{ id: 't1', name: 'Tiaan van Tonder', email: 'tiaan@bc.co.za', sig: PNG }], emails: ['tiaan@bc.co.za'] },
+    'register/SPIER': { client: 'SPIER', items: [{ serial: 'SP1', desc: 'Chain block' }] },
+    'office/eq-paper-1': { kind: 'equipment', paper: true, customer: 'PAPER CO', rows: [{ serial: 'P1' }] },
+    'users/u-abccoza': { email: 'a@bc.co.za', name: 'Owner Person' }, 'users/u-bbccoza': { email: 'b@bc.co.za', name: 'Second Admin' }, [U]: { email: 'tiaan@bc.co.za', name: 'Tiaan van Tonder' },
+    'users/u-abccoza/items/profile': { kind: 'profile', name: 'Owner Person' }, 'users/u-bbccoza/items/profile': { kind: 'profile', name: 'Second Admin' },
+    [U + '/items/profile']: { kind: 'profile', name: 'Tiaan van Tonder', signature: PNG, savedAt: '2026-12-04T15:00:00Z' },
+    [U + '/items/sheet-2026-12-04']: { kind: 'sheet', date: '2026-12-04', jobs: [{ customer: 'SPIER', hrs: 3 }], savedAt: '2026-12-04T16:00:00Z' },
+    [U + '/items/eqp-ph1']: { kind: 'eqphoto', data: JPG },
+    [U + '/items/cr-CR1.1']: { kind: 'crane', job: 'C1', state: { f: { customer: 'SPIER', docno: 'CR1.1' }, photo: { q3: { src: JPG } }, sig: { sigEng: PNG } } } };
+  for (let i = 1; i <= 4; i++) DB['jobs/J' + i] = { card: 'C' + i, customer: 'CLIENT ' + i, tech: 'tiaan@bc.co.za', date: '2026-12-0' + i, status: 'done' };
+  return DB; }
+
+(async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const results = [];
+  const check = (n, ok, x) => { ok ? pass++ : fail++; results.push({ n, ok }); console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + String(x).slice(0, 400) : '')); };
+  const DB = seed(); const before = JSON.stringify(DB);
+  async function adminPage(email, opts) { opts = opts || {};
+    const ctx = await b.newContext(Object.assign({ serviceWorkers: 'block', acceptDownloads: true }, opts.ctx || {})); const ctl = await fake(ctx, DB, {}); await ctx.route(/fonts\.g/, r => r.abort());
+    // the printer: the sheet window's print() is caught so the test can read what would go to paper
+    await ctx.addInitScript(() => { const o = window.open; window.open = function () { const w = o.apply(window, arguments); if (w) { const ww = w; ww.print = () => { window.__printed = (window.__printed || []).concat([ww.document.documentElement.outerHTML]); }; } return w; }; });
+    const p = await ctx.newPage(); p._errs = []; p.on('pageerror', e => p._errs.push(String(e))); p._dl = [];
+    p.on('download', async d => { const dir = path.join(OUT, email.split('@')[0]); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, d.suggestedFilename()); await d.saveAs(f); p._dl.push(f); });
+    await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await p.evaluate(async e => { await window.Cloud.ready; await window.Cloud.signIn(e, 'x'); }, email); await p.waitForTimeout(1200);
+    await p.goto(B + 'admin/'); await p.waitForSelector('[data-tab="techs"]', { timeout: 20000 });
+    await p.click('button.gear'); await p.waitForSelector('[data-tab="databackup"]'); await p.click('[data-tab="databackup"]');
+    await p.waitForSelector('#bkKey', { timeout: 20000 }); return { p, ctl, ctx }; }
+  const waitDl = async (p, n, ms) => { const t = Date.now(); while (p._dl.length < n && Date.now() - t < (ms || 20000)) await p.waitForTimeout(200); return p._dl.slice(); };
+  const setupMsg = p => p.$eval('#bkSetMsg', e => e.textContent).catch(() => '');
+
+  // ---------------- a non-owner admin cannot set it up ----------------
+  { const { p, ctx } = await adminPage('b@bc.co.za');
+    const t = await p.$eval('#bkKey', e => e.innerText);
+    check('non-owner admin: no "Set up backup encryption" button, only "Load the key file"', !(await p.$('#bkSetup')) && /Ask the owner/.test(t) && (await p.$('#bkKeyLoad')), t);
+    check('non-owner admin: "Download data backup" is disabled until a key is loaded', await p.$eval('#bkGo', e => e.disabled));
+    await ctx.close(); }
+
+  // ---------------- the owner sets up backup encryption ----------------
+  const { p, ctl, ctx } = await adminPage('a@bc.co.za'); const w0 = ctl.writes || 0; const before2 = JSON.stringify(DB);
+  await p.screenshot({ path: path.join(SHOTS, 'bk-1-not-set-up.png'), fullPage: true });
+  check('owner: "Set up backup encryption" shown; backup disabled', (await p.$('#bkSetup')) && await p.$eval('#bkGo', e => e.disabled));
+  await p.click('#bkSetup'); await p.waitForSelector('#bkPw1');
+  await p.fill('#bkPw1', 'short one'); await p.fill('#bkPw2', 'short one'); await p.click('#bkMake');
+  check('password rule: under 16 characters refused', /16/.test(await setupMsg(p)), await setupMsg(p));
+  await p.fill('#bkPw1', 'bluecranes backup 2026x'); await p.fill('#bkPw2', 'bluecranes backup 2026x'); await p.click('#bkMake');
+  check('password rule: containing "Blue Cranes" refused', /blue ?cranes/i.test(await setupMsg(p)), await setupMsg(p));
+  await p.fill('#bkPw1', PW); await p.fill('#bkPw2', PW + 'x'); await p.click('#bkMake');
+  check('password rule: the two must match', /not the same/.test(await setupMsg(p)));
+  await p.fill('#bkPw2', PW); await p.click('#bkMake'); await p.waitForSelector('.bkshow li', { timeout: 60000 });
+  const words = await p.$$eval('.bkshow li', l => l.map(x => x.textContent));
+  const kid = await p.evaluate(() => JSON.parse(sessionStorage.getItem('BlueCranesBackupSetup')).kf.keyId);
+  check('24 recovery words shown once, with the key ID ' + kid, words.length === 24 && /^BK-[0-9A-F]{4}-[0-9A-F]{4}$/.test(kid), words.length);
+  await p.screenshot({ path: path.join(SHOTS, 'bk-2-recovery-words.png'), fullPage: true });
+  check('"Next" stays disabled until the sheet is printed', await p.$eval('#bkToCheck', e => e.disabled));
+  await p.click('#bkPrint'); await p.waitForTimeout(800);
+  const printed = await p.evaluate(() => window.__printed || []);
+  check('the recovery sheet goes to the printer: 2 copies, all 24 words in order, the key ID, no password', printed.length === 1 && (printed[0].match(/Backup recovery sheet<\/h1>/g) || []).length === 2 && words.every(w => printed[0].includes('>' + w + '<')) && printed[0].includes(kid) && !printed[0].includes(PW));
+  check('the sheet is never saved as a file (no download while printing)', p._dl.length === 0, p._dl.join(', '));
+  // a wrong word on the paper sends the owner back to print
+  await p.click('#bkToCheck'); await p.waitForSelector('[data-ask]');
+  let asks = await p.$$eval('[data-ask]', l => l.map(x => +x.dataset.ask));
+  check('the check asks for 4 different words, words not on screen', asks.length === 4 && new Set(asks).size === 4 && !(await p.$('.bkshow')));
+  for (const n of asks) await p.fill('[data-ask="' + n + '"]', n === asks[0] ? 'zoo' === words[n] ? 'abandon' : 'zoo' : words[n]);
+  await p.click('#bkAskGo'); await p.waitForTimeout(400);
+  check('a wrong word: back to print, with a message to shred the bad copy', (await p.$('#bkPrint')) && /wrong/.test(await p.$eval('#bkKeyMsg', e => e.textContent)));
+  await p.click('#bkPrint'); await p.waitForTimeout(500); await p.click('#bkToCheck'); await p.waitForSelector('[data-ask]');
+  asks = await p.$$eval('[data-ask]', l => l.map(x => +x.dataset.ask));
+  for (const n of asks) await p.fill('[data-ask="' + n + '"]', n % 2 ? words[n].toUpperCase() : ' ' + words[n] + ' ');
+  await Promise.all([p.waitForNavigation({ timeout: 30000 }), p.click('#bkAskGo')]); await p.waitForSelector('#bkTpw', { timeout: 20000 });
+  check('4 right words (any case, spaces) → test file made, page reloaded, asks for the password', true);
+  check('after the reload the recovery words are gone from the page', !(await p.$('.bkshow')) && !(await p.content()).includes(words.slice(0, 4).join('</li><li>')));
+  await p.fill('#bkTpw', WRONG); await p.click('#bkTpwGo'); await p.waitForTimeout(3000);
+  check('test 1: a wrong password does not open the test file', /Wrong password/.test(await setupMsg(p)), await setupMsg(p));
+  await p.fill('#bkTpw', PW); await Promise.all([p.waitForNavigation({ timeout: 30000 }), p.click('#bkTpwGo')]); await p.waitForSelector('#bkTrc input', { timeout: 20000 });
+  check('test 1: the password opens the test file → reload → recovery code', true);
+  await p.fill('#bkTrc input[data-w="0"]', words.slice(0, 23).join(' ')); await p.fill('#bkTrc input[data-w="23"]', words[23].slice(0, 4));
+  await Promise.all([p.waitForNavigation({ timeout: 30000 }), p.click('#bkTrcGo')]); await p.waitForSelector('#bkTw', { timeout: 20000 });
+  check('test 2: the 24 words (pasted at once; the last typed as 4 letters) open the test file → reload', true);
+  await p.fill('#bkTw', PW); await p.click('#bkTwGo'); await p.waitForTimeout(2500);
+  check('test 3: the RIGHT password is not accepted as the "wrong password" test', /right password/.test(await setupMsg(p)));
+  await p.fill('#bkTw', WRONG); await p.click('#bkTwGo'); await p.waitForSelector('#bkKeyDl', { timeout: 20000 });
+  const keyDl = (await waitDl(p, 1)).find(f => /backup-key-BK-/.test(f));
+  const kf = keyDl && JSON.parse(fs.readFileSync(keyDl, 'utf8'));
+  check('ready: key file downloaded (backup-key-' + kid + '.json), tested with password, recovery code and a wrong password', kf && kf.keyId === kid && kf.tested && kf.tested.pw && kf.tested.rc && kf.tested.wrongRefused && kf.tested.by === 'a@bc.co.za', keyDl);
+  check('ready: the status says "Ready" with the key ID', /Ready/.test(await p.$eval('#bkKey', e => e.innerText)) && (await p.$eval('#bkKey', e => e.innerText)).includes(kid));
+  await p.screenshot({ path: path.join(SHOTS, 'bk-3-ready.png'), fullPage: true });
+
+  // ---------------- the first complete backup ----------------
+  await p.click('#bkGo'); await p.waitForSelector('#bkOut .bkres', { timeout: 120000 });
+  const outT = await p.$eval('#bkOut', e => e.innerText);
+  const dl = await waitDl(p, 3); const parts = dl.filter(f => /\.bcbackup$/.test(f)), sumF = dl.find(f => /-summary\.txt$/.test(f));
+  check('first complete backup: COMPLETE, the backup file and the summary downloaded', /COMPLETE/.test(outT) && !/INCOMPLETE/.test(outT) && parts.length === 1 && sumF, outT);
+  const sum = sumF ? fs.readFileSync(sumF, 'utf8') : '';
+  check('summary names the file with its SHA-256 and the key ID', parts[0] && sum.includes(path.basename(parts[0])) && sum.includes(kid), sum.slice(0, 300));
+  await p.screenshot({ path: path.join(SHOTS, 'bk-4-backup-done.png'), fullPage: true });
+  // Opening Admin has always stamped the admin's own "last seen" time on users/{uid} (shared/app.js, unchanged). The setup's
+  // reloads open Admin again, so that stamp is the only write allowed; the backup code itself writes nothing.
+  const wl = (ctl.writeLog || []).slice(w0), other = wl.filter(x => x !== 'set users/u-abccoza');
+  check('READ-ONLY: the backup code wrote nothing (only the existing Admin page-open "last seen" stamp, ' + wl.length + '×)', !other.length, wl.join(', '));
+  const strip = o => { const c = JSON.parse(JSON.stringify(o)); delete (c['users/u-abccoza'] || {}).seen; return JSON.stringify(c); };
+  check('READ-ONLY: every record on the server unchanged (apart from that "last seen" time)', strip(DB) === strip(JSON.parse(before2)));
+  check('the "last data backup" line shows after the backup', await p.evaluate(() => !!localStorage.getItem('BlueCranesLastDataBackup')));
+
+  // ---------------- E11: no secret anywhere ----------------
+  const store = await p.evaluate(async () => { const out = { ls: {}, ss: {}, idb: [] };
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); out.ls[k] = localStorage.getItem(k); }
+    for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); out.ss[k] = sessionStorage.getItem(k); }
+    for (const d of (await indexedDB.databases())) { const db = await new Promise((ok, no) => { const r = indexedDB.open(d.name); r.onsuccess = () => ok(r.result); r.onerror = no; });
+      for (const s of db.objectStoreNames) { const all = await new Promise(ok => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => ok([]); });
+        out.idb.push(JSON.stringify(all, (k, v) => v instanceof Blob ? '[blob]' : v)); } db.close(); }
+    return out; });
+  const ent = await p.evaluate(async w => { const e = await BCCrypto.entropyFromWords(w); return [BCCrypto.util.hex(e), BCCrypto.util.b64(e)]; }, words);
+  const secrets = [PW, words.join(' '), words.join(','), JSON.stringify(words), words.slice(0, 6).join(' '), ent[0], ent[1]];
+  const hay = { localStorage: JSON.stringify(store.ls), sessionStorage: JSON.stringify(store.ss), IndexedDB: store.idb.join('\n'), server: JSON.stringify(DB), downloads: dl.map(f => fs.readFileSync(f).toString('latin1')).join('\n') };
+  const found = []; Object.keys(hay).forEach(w => secrets.forEach((s, i) => { if (hay[w].toLowerCase().includes(s.toLowerCase())) found.push(w + ':' + i); }));
+  check('E11: password, recovery words and recovery entropy appear nowhere (localStorage, sessionStorage, IndexedDB, server, downloads)', !found.length, found.join(', '));
+  check('the key is kept under a name a user change does not clear (BlueCranesBackupKey)', !!store.ls.BlueCranesBackupKey && !/^(dts-|bco|bc-|bc_)/.test('BlueCranesBackupKey'));
+  check('no setup state left in sessionStorage', !store.ss.BlueCranesBackupSetup);
+
+  // the stand-alone page, made from Admin
+  await p.click('#bkTools'); const tools = (await waitDl(p, dl.length + 1)).find(f => /Open backup file\.html$/.test(f));
+  check('"Open backup file" page downloaded from Admin (one file, everything inside)', tools && fs.statSync(tools).size > 100000 && !/src="\.\.\//.test(fs.readFileSync(tools, 'utf8')), tools);
+  check('owner page: no page errors', !p._errs.length, p._errs.join(' | '));
+  await ctx.close();
+
+  // ---------------- second device: the stand-alone page, no network at all ----------------
+  { const c2 = await b.newContext({ offline: true, acceptDownloads: true }); await c2.route('**/*', r => r.request().url().startsWith('file:') ? r.continue() : r.abort());
+    const q = await c2.newPage(); const errs = []; q.on('pageerror', e => errs.push(String(e))); const net = []; q.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) net.push(r.url()); });
+    await q.setViewportSize({ width: 390, height: 900 });
+    await q.goto('file://' + tools); await q.waitForSelector('#ckGo', { timeout: 20000 });
+    const open = async (how, secret, files) => { await q.setInputFiles('#ckFiles', files || parts.concat([sumF])); await q.setInputFiles('#ckKey', keyDl);
+      await q.check('input[name="ckHow"][value="' + how + '"]');
+      if (how === 'pw') await q.fill('#ckPw', secret); else { await q.fill('#ckRc input[data-w="0"]', ''); for (let i = 0; i < 24; i++) await q.fill('#ckRc input[data-w="' + i + '"]', secret[i]); }
+      await q.click('#ckGo'); await q.waitForFunction(() => /PASS|FAIL/.test((document.getElementById('ckOut') || {}).innerText || ''), null, { timeout: 120000 });
+      return q.$eval('#ckOut', e => e.innerText); };
+    let t = await open('rc', words);
+    check('second device (offline, from the file): opened with the RECOVERY CODE – PASS', /✓ PASS/.test(t) && /SHA-256 matches the summary/.test(t) && /records: SHA-256 identical/.test(t), t);
+    check('second device: the "save opened backup" box appears only after a PASS, with the not-encrypted warning', await q.$eval('#saveBox', e => !e.hidden && /NOT encrypted/.test(e.innerText)));
+    await q.screenshot({ path: path.join(SHOTS, 'bk-5-second-device-pass.png'), fullPage: true });
+    t = await open('pw', PW);
+    check('second device: opened with the PASSWORD – PASS', /✓ PASS/.test(t), t);
+    t = await open('pw', WRONG);
+    check('second device: a wrong password – FAIL, nothing shown', /✗ FAIL/.test(t) && await q.$eval('#saveBox', e => e.hidden), t);
+    const bad = path.join(OUT, 'damaged-' + path.basename(parts[0])); const by = fs.readFileSync(parts[0]); by[by.length - 100] ^= 1; fs.writeFileSync(bad, by);
+    t = await open('pw', PW, [bad]);
+    check('second device: a damaged backup file – FAIL', /✗ FAIL/.test(t), t);
+    check('second device: no network request at all, no page errors', !net.length && !errs.length, net.concat(errs).join(' | '));
+    await c2.close(); }
+
+  // ---------------- second admin computer: load the key file, check in Admin ----------------
+  { const { p: q, ctl: c3, ctx: x3 } = await adminPage('b@bc.co.za'); const w3 = (c3.writeLog || []).length;
+    await q.setInputFiles('#bkKeyLoad', keyDl); await q.waitForSelector('#bkKeyDl', { timeout: 10000 });
+    check('second admin computer: key file loaded → Ready, Download data backup enabled', /Ready/.test(await q.$eval('#bkKey', e => e.innerText)) && !(await q.$eval('#bkGo', e => e.disabled)));
+    await q.setInputFiles('#ckFiles', parts.concat([sumF])); await q.check('input[name="ckHow"][value="pw"]'); await q.fill('#ckPw', PW); await q.click('#ckGo');
+    await q.waitForFunction(() => /PASS|FAIL/.test((document.getElementById('ckOut') || {}).innerText || ''), null, { timeout: 120000 });
+    const t = await q.$eval('#ckOut', e => e.innerText);
+    check('second admin computer: Check a backup file (key already loaded) – PASS', /✓ PASS/.test(t), t);
+    const fake2 = path.join(OUT, 'not-a-key.json'); fs.writeFileSync(fake2, JSON.stringify({ format: 'bco-backup-key', v: 1, keyId: 'BK-0000-0000', pub: kf.pub, tested: null }));
+    await q.setInputFiles('#bkKeyLoad', fake2); await q.waitForTimeout(800);
+    check('a key file that was never tested is refused; the loaded key stays', /never tested/.test(await q.$eval('#bkKeyMsg', e => e.textContent)) && JSON.parse(await q.evaluate(() => localStorage.getItem('BlueCranesBackupKey'))).keyId === kid);
+    check('second admin computer: nothing written to the server; no page errors', (c3.writeLog || []).length === w3 && !q._errs.length, (c3.writeLog || []).slice(w3).concat(q._errs).join(' | '));
+    await x3.close(); }
+
+  await b.close();
+  fs.writeFileSync(path.join(os.tmpdir(), 'admin-backup-results.json'), JSON.stringify({ pass, fail, results, shots: SHOTS }, null, 1));
+  console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -24,6 +24,6 @@ module.exports = async function fakeFirebase(ctx, DB, rules = {}){
       return send(r, 200, ks.map(k => ({ id: k.slice(pre.length), data: DB[k] }))); }
     const ops = op === 'batch' ? b.ops : [Object.assign({ op }, b)];
     if (!ops.every(allowed)) return send(r, 403, { code: 'permission-denied' });   // all or nothing, like a batch
-    ctl.writes = (ctl.writes || 0) + ops.length; ops.forEach(apply); return send(r, 200, true); });
+    ctl.writes = (ctl.writes || 0) + ops.length; ctl.writeLog = (ctl.writeLog || []).concat(ops.map(o => o.op + ' ' + o.path)); ops.forEach(apply); return send(r, 200, true); });
   return ctl;
 };
