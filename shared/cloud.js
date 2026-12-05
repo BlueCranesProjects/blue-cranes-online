@@ -253,6 +253,11 @@ window.Cloud = api;
     // one item of another user (Admin reading a technician's photo)
     api.getItemOf = async (uid, id) => { const s = await F.getDoc(F.doc(fs, 'users', uid, 'items', id)); return s.exists() ? s.data() : null; };
     api.listKindOf = async (uid, kind) => (await F.getDocs(F.query(F.collection(fs, 'users', uid, 'items'), F.where('kind', '==', kind)))).docs.map(d => ({ id: d.id, data: d.data() }));
+    // ---- backup reads (Stage 1, read-only): always from the server, never the phone's cache; page by page in document-ID order ----
+    api.readServerPage = async (path, after, size) => { const col = F.collection(fs, ...String(path).split('/'));
+      const q = after ? F.query(col, F.orderBy(F.documentId()), F.startAfter(after), F.limit(size)) : F.query(col, F.orderBy(F.documentId()), F.limit(size));
+      return (await F.getDocsFromServer(q)).docs.map(d => ({ id: d.id, data: d.data() })); };
+    api.countServer = async path => (await F.getCountFromServer(F.collection(fs, ...String(path).split('/')))).data().count;
     api.signIn = (email, pw) => A.signInWithEmailAndPassword(auth, email, pw);
     // a new account gets a "confirm your email" link: only confirmed emails can open jobs or Admin
     api.signUp = async (email, pw) => { const c = await A.createUserWithEmailAndPassword(auth, email, pw); try { localStorage.setItem('bco-vsent-' + c.user.uid, String(Date.now())); await A.sendEmailVerification(c.user); } catch(e){} return c; };

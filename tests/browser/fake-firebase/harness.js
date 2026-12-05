@@ -10,14 +10,20 @@ module.exports = async function fakeFirebase(ctx, DB, rules = {}){
   const apply = o => { if (o.op === 'del') delete DB[o.path]; else DB[o.path] = o.merge && DB[o.path] ? deep(DB[o.path], JSON.parse(JSON.stringify(o.data))) : JSON.parse(JSON.stringify(o.data)); };
   await ctx.route(/gstatic\.com\/firebasejs\/.*\/firebase-(app|auth|firestore)\.js/, r => { const m = r.request().url().match(/firebase-(app|auth|firestore)\.js/)[1];
     r.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(path.join(dir, m + '.js'), 'utf8') }); });
-  await ctx.route(/\/__fs\/(get|set|del|list|batch)$/, r => {
+  await ctx.route(/\/__fs\/(get|set|del|list|batch|count)$/, async r => {
     if (ctl.offline) return r.abort('internetdisconnected');
     const op = r.request().url().split('/').pop(), b = JSON.parse(r.request().postData() || '{}');
     if ((op === 'get' || op === 'list') && rules.officeDenied && /^office/.test(b.path)) return send(r, 403, { code: 'permission-denied' });
     if (op === 'get') return send(r, 200, DB[b.path] ? { exists: true, data: DB[b.path] } : { exists: false });
-    if (op === 'list') { const pre = b.path + '/'; return send(r, 200, Object.keys(DB).filter(k => k.startsWith(pre) && !k.slice(pre.length).includes('/')).filter(k => (b.w || []).every(w => DB[k][w.f] === w.v)).map(k => ({ id: k.slice(pre.length), data: DB[k] }))); }
+    if ((op === 'list' || op === 'count') && rules.readDenied && rules.readDenied(b.path)) return send(r, 403, { code: 'permission-denied' });
+    if (op === 'list' && rules.onList) await rules.onList(b.path, b, DB);
+    if (op === 'list' || op === 'count') { const pre = b.path + '/', w = b.w || [], ws = w.filter(x => !x.t), after = w.find(x => x.t === 'after'), lim = w.find(x => x.t === 'limit');
+      let ks = Object.keys(DB).filter(k => k.startsWith(pre) && !k.slice(pre.length).includes('/')).filter(k => ws.every(x => DB[k][x.f] === x.v));
+      if (op === 'count') return send(r, 200, { count: ks.length });
+      if (w.some(x => x.t)) { ks.sort((a, c) => a.slice(pre.length) < c.slice(pre.length) ? -1 : 1); if (after) ks = ks.filter(k => k.slice(pre.length) > after.v); if (lim) ks = ks.slice(0, lim.n); }
+      return send(r, 200, ks.map(k => ({ id: k.slice(pre.length), data: DB[k] }))); }
     const ops = op === 'batch' ? b.ops : [Object.assign({ op }, b)];
     if (!ops.every(allowed)) return send(r, 403, { code: 'permission-denied' });   // all or nothing, like a batch
-    ops.forEach(apply); return send(r, 200, true); });
+    ctl.writes = (ctl.writes || 0) + ops.length; ops.forEach(apply); return send(r, 200, true); });
   return ctl;
 };

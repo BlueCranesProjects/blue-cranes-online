@@ -37,11 +37,13 @@ export const setDoc = (ref, data, o) => enqueue({ op: 'set', path: ref.path, dat
 export const updateDoc = (ref, data) => enqueue({ op: 'set', path: ref.path, data, merge: true });
 export const deleteDoc = ref => enqueue({ op: 'del', path: ref.path });
 export const where = (f, op, v) => ({ f, op, v });
+export const documentId = () => '__name__'; export const orderBy = f => ({ t: 'order', f }); export const startAfter = v => ({ t: 'after', v }); export const limit = n => ({ t: 'limit', n });
 export const query = (col, ...w) => ({ path: col.path, w });
-const fromCache = q => { const c = ld(CK, {}), pre = q.path + '/'; return Object.keys(c).filter(k => c[k] != null && k.startsWith(pre) && !k.slice(pre.length).includes('/') && (q.w || []).every(w => c[k][w.f] === w.v)).map(k => ({ id: k.slice(pre.length), data: c[k] })); };
+const fromCache = q => { const c = ld(CK, {}), pre = q.path + '/'; return Object.keys(c).filter(k => c[k] != null && k.startsWith(pre) && !k.slice(pre.length).includes('/') && (q.w || []).filter(w => !w.t).every(w => c[k][w.f] === w.v)).map(k => ({ id: k.slice(pre.length), data: c[k] })); };
 const docs = list => ({ docs: list.map(d => ({ id: d.id, data: () => JSON.parse(JSON.stringify(d.data)) })), empty: !list.length });
 export const getDocsFromServer = async q => { await flush(); const r = await server('list', { path: q.path, w: q.w || [] }); const c = ld(CK, {}); r.forEach(d => { c[q.path + '/' + d.id] = d.data; }); sv(CK, c); return docs(r); };
 export const getDocsFromCache = async q => docs(fromCache(q));
+export const getCountFromServer = async q => { await flush(); const r = await server('count', { path: q.path }); return { data: () => ({ count: r.count }) }; };
 export const getDocs = async q => { try { return await getDocsFromServer(q); } catch (e) { if (e.code !== 'unavailable') throw e; return docs(fromCache(q)); } };
 export const writeBatch = () => { const ops = []; return { set: (r, d, o) => { ops.push({ op: 'set', path: r.path, data: JSON.parse(JSON.stringify(d)), merge: !!(o && o.merge) }); }, update: (r, d) => { ops.push({ op: 'set', path: r.path, data: d, merge: true }); }, delete: r => { ops.push({ op: 'del', path: r.path }); }, commit: () => enqueue({ ops }) }; };
 export const waitForPendingWrites = async () => { await flush(); };
