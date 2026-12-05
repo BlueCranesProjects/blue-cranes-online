@@ -58,14 +58,16 @@ One existing behaviour to note: opening any app page (including Admin) has alway
 5. **Memory.** The check keeps photos for a byte-for-byte rebuild only up to 64 MB. Above that it checks every photo by SHA-256 and every stored record by SHA-256 (tested with a 3-part backup).
 6. **Report photos.** Some report photos are smaller on the server than on the phones until build step 2 (R15). The manifest says so.
 
-## 5. Tests (all in this branch)
+## 5. Tests (all in this branch) – 203 passed, 0 failed
 
-See `test-results/` in the review pack for the full output.
+Full output: `test-results/` in the review pack. Run from the repo with `python3 -m http.server 8786`, then `node <file>`.
 
 | Suite | Covers | Result |
 |---|---|---|
-| `tests/browser/backup-crypto.test.js` | E1–E8, E10 (Python, both ways), E12 speed, P1–P11 | see pack |
-| `tests/browser/data-export.test.js` | read-only export, counts, photos byte-identical, encrypted, check PASS/FAIL, F1–F6, P12, offline, unreadable person, 3-part backup | see pack |
-| `tests/browser/admin-backup.test.js` | the real Admin page: owner-only setup, password rules, printed sheet, 4-word check, reload tests, E11 (no secret in localStorage, sessionStorage, IndexedDB, server or downloads), first backup read-only, second device offline (recovery code and password PASS, wrong password and damaged file FAIL), second admin computer | see pack |
-| `tests/rules/backup-coverage.test.js` | every collection in firestore.rules is in the backup; a new one makes it fail | see pack |
-| existing suites (shared-office, office-sync, multi-day, client-register, admin-downloads) | nothing else changed | see pack |
+| `tests/browser/backup-crypto.test.js` | E1 (RFC 7914, RFC 5869, Wycheproof AES-GCM 66 + RSA-OAEP 37, BIP-39 Trezor), E2–E8, E10 (Python `cryptography`, both ways), E12 speed (unlock 77 ms; 120 MB in ≈0.23 s each way), P1–P11 (10,000 files: no repeated key or nonce) | 35 / 35 |
+| `tests/browser/data-export.test.js` | read-only (0 writes), every record, counts against the server, photos byte-identical, encrypted, check PASS with password and recovery, damaged / wrong password / tampered record or photo FAIL, F1–F6, P12, offline FAILED, unreadable person INCOMPLETE, 3-part ≈270 MB backup, missing part FAIL | 30 / 30 |
+| `tests/browser/admin-backup.test.js` | the real Admin page: owner-only setup, password rules, sheet printed (2 copies, never saved), 4-word check, the three reload tests, E11 (no password, words or entropy in localStorage, sessionStorage, IndexedDB, server or downloads), first backup read-only, second device offline from the file (recovery code and password PASS; wrong password and damaged file FAIL; no network request), second admin computer loads the key and checks PASS, untested key refused | 40 / 40 |
+| `tests/rules/backup-coverage.test.js` | every collection in firestore.rules is in the backup; a new one makes it fail | 3 / 3 |
+| existing: shared-office, office-sync, multi-day, client-register, admin-downloads | nothing else changed | 15, 31, 18, 17, 14 – all pass |
+
+Note: in the first full run the data-export suite's ≈270 MB test crashed the test browser, because the earlier test pages were still open. The test now closes them first (as on the office PC, one backup at a time) and passes. The app code did not change.

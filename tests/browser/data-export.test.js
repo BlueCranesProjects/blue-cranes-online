@@ -130,6 +130,7 @@ function seed() { const U = 'users/u-tiaanbccoza', V = 'users/u-johanbccoza';
   check('a person whose records cannot be read: INCOMPLETE, naming the person', r.status === 'INCOMPLETE' && r.m.problems.some(x => /Johan Smit/.test(x)) && /COULD NOT BE READ/.test(r.summary.text), JSON.stringify(r.m.problems));
   c = await CHECK(p, r, 'pw', true); check('check of an INCOMPLETE backup: FAILS and says why', !c.pass && c.bad.some(x => /INCOMPLETE/.test(x)), c.bad.join(' | '));
   // ---------------- a large backup in parts of at most 120 MB ----------------
+  for (const x of b.contexts()) await x.close();   // free the earlier pages first: the office PC runs one backup at a time
   DB = seed(); const big = 'data:image/jpeg;base64,' + Buffer.alloc(45 * 1048576, 7).toString('base64');
   for (let i = 0; i < 6; i++) DB['users/u-tiaanbccoza/items/eqp-big' + i] = { kind: 'eqphoto', data: big };
   ({ p, ctl } = await admin(DB));
