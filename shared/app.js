@@ -315,6 +315,11 @@
   BC.isCondemnedRow = r => !!r && r.status === 'UNSAFE' && (RFP.some(x => x.test(String(r.desc || ''))) || RNOREPAIR.test(String(r.desc || '')));
   BC.regDocId = key => { let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) | 0; return 'c-' + (key.replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'x') + '-' + (h >>> 0).toString(36); };
   // sources: [{ list, tech, src:'tech'|'paper'|'office' }] – list = { customer, location, date, savedAt, job, rows }
+  // Supply equipment: the next free item number for a client: the most used pattern (e.g. BC-041 → BC-042, 57 → 58)
+  BC.supNext = function(nos){ const by = {}; (nos || []).forEach(x => { const m = String(x || '').trim().toUpperCase().match(/^(.*?)(\d+)$/); if (!m) return;
+      const b = by[m[1]] || (by[m[1]] = { n:0, max:0, w:0 }); b.n++; const v = Number(m[2]); if (v >= b.max){ b.max = v; b.w = Math.max(b.w, m[2].length); } });
+    const best = Object.entries(by).sort((a, b) => b[1].n - a[1].n || b[1].max - a[1].max)[0]; if (!best) return '';
+    return best[0] + String(best[1].max + 1).padStart(best[1].w, '0'); };
   BC.buildRegister = sources => {
     const by = new Map(); const FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'size'];
     const order = s => (s.src === 'office' ? '0' : '1') + String(s.list.date || '') + String(s.list.savedAt || 0).padStart(15, '0');
