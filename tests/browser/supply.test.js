@@ -1,0 +1,108 @@
+// Supply equipment: the office supplies new equipment to a client – own job number, certificates (same rules as every job),
+// the items join the client's inventory without changing anything already on it.
+// Run from the repo: python3 -m http.server 8786 (in another window), then: node tests/browser/supply.test.js
+const { chromium } = require('playwright'); const B = process.env.BASE || 'http://localhost:8786/';
+const fake = require(__dirname + '/fake-firebase/harness.js');
+const { execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), os = require('os');
+const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.env.SHOTS || OUT;
+(async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
+  const DB = {
+    'admins/a@bc.co.za': { owner:true },
+    'settings/technicians': { list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'', sig:SIG }, { id:'t2', name:'Office Admin', email:'a@bc.co.za', lmi:'LMI-0420', sig:SIG }], emails:['tiaan@bc.co.za', 'a@bc.co.za'] },
+    'users/u-abccoza': { email:'a@bc.co.za', name:'Office Admin' }, 'users/u-tiaanbccoza': { email:'tiaan@bc.co.za', name:'Tiaan van Tonder' },
+    'users/u-abccoza/items/profile': { kind:'profile', name:'Office Admin', signature:SIG },
+    'users/u-tiaanbccoza/items/profile': { kind:'profile', name:'Tiaan van Tonder', signature:SIG },
+    // Tiaan's inspection at Spier: the client's own numbers SW-001 … SW-003, signed off
+    'users/u-tiaanbccoza/items/eq-2026-06-01_7001': { kind:'equipment', id:'2026-06-01_7001', customer:'Spier Wines (Pty) Ltd', location:'Stellenbosch', date:'2026-06-01', job:'7001', tech:'Tiaan van Tonder', savedAt:1, signoff:{ at:'2026-06-01T14:00:00Z' }, rows:[
+      { id:'a1', serial:'SW-001', desc:'Chain block', make:'Yale', swl:'1000', loc:'Workshop', status:'SAFE', t:1 },
+      { id:'a2', serial:'SW-002', desc:'Web sling', swl:'2000', len:'2', loc:'Workshop', status:'UNSAFE', reason:'Cut in the webbing', t:1 },
+      { id:'a3', serial:'SW-003', desc:'Shackle', swl:'3250', loc:'Workshop', status:'SAFE', t:1 } ] },
+    // scheduled: an inspection (its number may not be used) and a delivery (its number may be used for its supply)
+    'jobs/J-7002': { card:'7002', customer:'SPIER WINES', tech:'tiaan@bc.co.za', date:day(2), status:'planned', task:'Inspection' },
+    'jobs/J-7003': { card:'7003', customer:'SPIER WINES', tech:'tiaan@bc.co.za', date:day(0), status:'planned', task:'Delivery / supply' } };
+  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:1000 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
+  await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await p.waitForTimeout(1500);
+  const before = JSON.stringify(DB['users/u-tiaanbccoza/items/eq-2026-06-01_7001']);
+  // ---- Admin → Supply equipment ----
+  await p.goto(B + 'admin/'); await p.waitForTimeout(1800);
+  const tabs = await p.locator('nav.seg [data-tab]').allInnerTexts();
+  check('Admin has a "Supply equipment" tab next to Paper jobs', tabs.join('|').includes('Paper jobs|Supply equipment'), tabs.join(' | '));
+  await p.click('[data-tab="supply"]'); await p.waitForTimeout(3000);
+  await p.click('#suNewOpen'); await p.waitForTimeout(300);
+  const typ = async (sel, v) => { await p.fill(sel, v); await p.locator(sel).dispatchEvent('input'); await p.locator(sel).dispatchEvent('change'); await p.waitForTimeout(250); };
+  await typ('#suCust', 'Spier Wines (Pty) Ltd');
+  const hint = await p.innerText('#suCustHint');
+  check('client found on Client inventories, next item no worked out from their own numbers (SW-004)', /On Client inventories – 3 items/.test(hint) && /next item no SW-004/.test(hint), hint);
+  await typ('#suJob', '7002'); let w = await p.innerText('#suJobWarn');
+  check('job number of a scheduled inspection is refused', /already used by a scheduled job/.test(w) && await p.$eval('#suGo', e => e.disabled), w);
+  await typ('#suJob', '7001'); w = await p.innerText('#suJobWarn');
+  check("job number already on the client's inventory is refused", /already used by a job on Spier Wines/.test(w), w);
+  await typ('#suJob', '7003'); w = await p.isVisible('#suJobWarn');
+  check('the scheduled Delivery / supply job\'s own number may be used', !w);
+  await typ('#suSite', 'Stellenbosch');
+  await p.locator('#suTech').selectOption('rec:t2'); await p.waitForTimeout(300);
+  await p.click('[data-sutype="LOAD TEST"]'); await p.waitForTimeout(200); await p.click('[data-sufreq="3"]'); await p.waitForTimeout(200);
+  const opts = await p.locator('#suTech option').allInnerTexts();
+  check('"Signed by" lists the Technicians (an admin on the list can sign), with LMI numbers', opts.some(x => /Office Admin – LMI LMI-0420/.test(x)) && opts.some(x => /Tiaan van Tonder/.test(x)), opts.join(' | '));
+  await p.screenshot({ path:path.join(SHOTS, 'supply-1-new.png'), fullPage:true });
+  check('"Start supply" is ready', !(await p.$eval('#suGo', e => e.disabled)), await p.innerText('#suGo'));
+  await p.click('#suGo'); await p.waitForURL(/equipment\/\?paper=/, { timeout:15000 }); await p.waitForTimeout(2500);
+  const id = Object.keys(DB).find(k => /^office\/eq-paper-7003-/.test(k));
+  check('the supply is saved in the office\'s shared copy, flagged as a supply, signer and LMI on it', !!id && DB[id].supply === true && DB[id].tech === 'Office Admin' && DB[id].techLmi === 'LMI-0420' && DB[id].paperType === 'LOAD TEST' && Number(DB[id].freq) === 3, id);
+  // ---- the inventory page in supply mode ----
+  let t = (await p.innerText('main')).replace(/\s+/g, ' ');
+  check('inventory page opens in supply mode (banner, no previous test date)', /📦 Supply – new equipment for SPIER WINES/.test(t) && !(await p.$('#ptJob')), t.slice(0, 200));
+  const add = async (desc, swl, extra) => { await p.click('#add'); await p.waitForTimeout(700); const d = p.locator('[data-f="desc"]').last(); await d.fill(desc); await d.dispatchEvent('input'); await d.dispatchEvent('change'); await p.waitForTimeout(500);
+    const s = p.locator('[data-f="swl"]').last(); await s.fill(swl); await s.dispatchEvent('input'); await s.dispatchEvent('change'); await p.waitForTimeout(400);
+    if (extra){ const e = p.locator(extra[0]).last(); await e.fill(extra[1]); await e.dispatchEvent('input'); await e.dispatchEvent('change'); await p.waitForTimeout(400); } };
+  // the first item is already there (next number, Safe): fill it in, then add two more
+  { const r0 = (DB[id].rows || [])[0] || {}; const tx0 = (await p.innerText('main')).replace(/\s+/g, ' ');
+    check('the first item is ready: SW-004, Safe (no empty "not done" row)', /1 item · 1 done/.test(tx0) && (r0.serial === 'SW-004' || /SW-004/.test(tx0)), tx0.match(/ITEMS[^·]*·[^·]*·?/i) && tx0.match(/ITEMS[^·]*·[^·]*·?/i)[0]);
+    if (!(await p.locator('[data-f="desc"]').count())){ await p.locator('[data-tog]').first().click().catch(() => {}); await p.waitForTimeout(600); }   // open the item if it is shut
+    const d = p.locator('[data-f="desc"]').first(); await d.fill('Shackle'); await d.dispatchEvent('input'); await d.dispatchEvent('change'); await p.waitForTimeout(500);
+    const sw = p.locator('[data-f="swl"]').first(); await sw.fill('4750'); await sw.dispatchEvent('input'); await sw.dispatchEvent('change'); await p.waitForTimeout(400); }
+  await add('Web sling', '3000', ['[data-f="len"]', '3']); await add('Chain block', '2000');
+  await p.waitForTimeout(2500);
+  const rows = (DB[id].rows || []).filter(r => r.serial || r.desc);
+  check('3 items, numbered on from the client\'s numbers: SW-004, SW-005, SW-006', rows.map(r => r.serial).join() === 'SW-004,SW-005,SW-006', rows.map(r => r.serial).join());
+  check('new items start as Safe', rows.length === 3 && rows.every(r => r.status === 'SAFE'), rows.map(r => r.status).join());
+  check('the sling keeps its length', (rows.find(r => /sling/i.test(r.desc)) || {}).len === '3');
+  // an item no already on the client's inventory: warned
+  { const ri = (DB[id].rows || []).findIndex(r => /sling/i.test(r.desc)), rid = DB[id].rows[ri].id, sel = '#s' + ri;
+    const setNo = async v => { if (!(await p.$(sel))){ await p.click(`[data-tog="${rid}"]`); await p.waitForTimeout(500); } await p.fill(sel, v); await p.locator(sel).dispatchEvent('input'); await p.locator(sel).dispatchEvent('change'); await p.waitForTimeout(1000); };
+    await setNo('SW-002'); const tx = (await p.innerText('main')).replace(/\s+/g, ' ');
+    check('an item no already on the client\'s inventory is warned about (with what it is, and the next free number)', /Item no SW-002 is already on SPIER WINES \(PTY\) LTD's inventory \(Web sling · 2000 kg · Stellenbosch\)\. Keep it only if this new item replaces that one – otherwise use SW-007/.test(tx), (tx.match(/Item no SW-002[^.]*\.[^.]*\./) || [''])[0]);
+    await setNo('SW-005');
+    check('…set back: the three items are SW-004, SW-005, SW-006 again', (DB[id].rows || []).map(r => r.serial).join() === 'SW-004,SW-005,SW-006', (DB[id].rows || []).map(r => r.serial).join()); }
+  check('no report number or previous test fields on a supply', !(await p.$('[data-rep]')) && !(await p.$('[data-prev]')));
+  await p.screenshot({ path:path.join(SHOTS, 'supply-2-items.png'), fullPage:true });
+  // ---- certificates from Admin → Supply equipment ----
+  await p.goto(B + 'admin/'); await p.waitForTimeout(1800); await p.click('[data-tab="supply"]'); await p.waitForTimeout(2500);
+  t = (await p.innerText('main')).replace(/\s+/g, ' ');
+  check('the supply is listed: client, job 7003, signed by, Load test · 3 monthly, 3 items', /SPIER WINES \(PTY\) LTD · Job 7003/.test(t) && /signed by Office Admin · Load test · 3 monthly/.test(t) && /3 items/.test(t), t.slice(t.indexOf('Supplies'), t.indexOf('Supplies') + 220));
+  await p.click('[data-sumore]'); await p.waitForTimeout(300);
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout:60000 }), p.click('[data-sudl][data-w="certs"]')]);
+  const pdf = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(pdf);
+  const txt = execFileSync('pdftotext', ['-layout', pdf, '-']).toString(), flat = txt.replace(/\s+/g, ' ');
+  const pages = txt.split('\f').filter(x => x.trim());
+  check('certificates PDF: 3 certificates, numbered C7003/1 … C7003/3 (this supply only)', pages.length === 3 && ['C7003/1', 'C7003/2', 'C7003/3'].every(c => flat.includes(c)), pages.length + ' pages; ' + (flat.match(/C7003\/\d/g) || []).join(','));
+  check('chain block: load test certificate, 3 monthly (INSPECTION, THOROUGH INSPECTION, INSPECTION), signer\'s LMI, no understudy', /LOAD TEST/i.test(flat) && /THOROUGH INSPECTION/.test(flat) && /LMI-0420/.test(flat) && !/UNDERSTUDY/i.test(flat), (flat.match(/.{60}THOROUGH INSPECTION.{60}/) || [''])[0]);
+  check('shackle and sling: lifting tackle inspection certificates', (flat.match(/LIFTING TACKLE/gi) || []).length >= 2, (flat.match(/LIFTING TACKLE/gi) || []).length + 'x');
+  check('signed in the name of Office Admin, client and items on the certificates', /OFFICE ADMIN/i.test(flat) && /SPIER WINES/.test(flat) && /SW-004/.test(flat) && /SW-005/.test(flat) && /SW-006/.test(flat), ['OFFICE ADMIN', 'SPIER WINES', 'SW-004', 'SW-005', 'SW-006'].map(x => x + ':' + new RegExp(x, 'i').test(flat)).join(' ') + ' | rows ' + rows.map(r => r.serial + '/' + r.desc).join(', '));
+  // ---- not on Paper jobs; joins Client inventories without changing anything there ----
+  await p.click('[data-tab="paper"]'); await p.waitForTimeout(2500); t = (await p.innerText('main')).replace(/\s+/g, ' ');
+  check('the supply is not listed under Paper jobs', !/Job 7003/.test(t));
+  await p.click('[data-tab="clients"]'); await p.waitForTimeout(5000);
+  const reg = await p.evaluate(async () => (await window.Cloud.listRegister()).map(c => ({ name:c.name, items:c.items })));
+  const sp = reg.find(c => /spier/i.test(c.name)) || { items:[] }, by = s => sp.items.find(x => x.serial === s) || {};
+  check('Client inventories: one Spier Wines list with 6 items (3 old + 3 supplied)', reg.filter(c => /spier/i.test(c.name)).length === 1 && sp.items.length === 6, sp.items.map(x => x.serial).join());
+  check('supplied items: Safe, job 7003', ['SW-004', 'SW-005', 'SW-006'].every(s => by(s).status === 'SAFE' && by(s).job === '7003'));
+  check('items already on the list unchanged (results, job 7001), none marked not found', by('SW-001').status === 'SAFE' && by('SW-002').status === 'UNSAFE' && by('SW-002').reason === 'Cut in the webbing' && by('SW-003').job === '7001' && sp.items.every(x => !x.nf), JSON.stringify(by('SW-002')));
+  check("the technician's own job is not touched", JSON.stringify(DB['users/u-tiaanbccoza/items/eq-2026-06-01_7001']) === before);
+  check('the scheduled jobs are not touched', DB['jobs/J-7003'].task === 'Delivery / supply' && !DB['jobs/J-7003'].inv && DB['jobs/J-7002'].task === 'Inspection');
+  check('no page errors', !errs.length, errs.join(' | '));
+  console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -12,7 +12,7 @@ Live: https://bluecranesprojects.github.io/blue-cranes-online/
 | `forklift/` | Forklift Inspection / Load Test report and load test certificate |
 | `mancage/` | Man cage (work platform) inspection report to SANS 583:2015 – MC<job>.1 numbers, opens from a man cage on the client's inventory or the job's Man cage tab; W / X items take up to 3 photos (camera or gallery), printed on a PHOTOS page after the report |
 | `equipment/` | Client's inventory per job (location, serial nr, description, manufacturer, SWL, safe/unsafe) and all client inventories |
-| `admin/` | Admin: schedule jobs (with client inventories from Excel or from the Client inventories register), change/remove jobs, Client inventories (one list per client), download per job the inventory PDF/Excel, certificates and forklift reports, export client inventories |
+| `admin/` | Admin: schedule jobs (with client inventories from Excel or from the Client inventories register), change/remove jobs, Client inventories (one list per client), Supply equipment (new equipment supplied to a client, with certificates), download per job the inventory PDF/Excel, certificates and forklift reports, export client inventories |
 
 ## Adding a new tool
 
@@ -90,6 +90,15 @@ Everything for a person is under `users/{uid}/items/`:
 - Admin → Paper jobs: each paper job has the same downloads as a job: **⬇ Inventory** (census layout), **⬇ Excel**, **⬇ Certificates**, **⬇ Equipment for quote** and **⬇ All files (zip)** (`paperFiles`, through the hidden inventory page).
 - **Report number** on a paper job's machinery, forklift and man cage items (typed from the paper, e.g. CR7101.1): stored as the item's `report.no`, shown in the inventory's REPORT column and as SEE REPORT on its certificate (then no reason on the certificate).
 - Paper jobs are **not** in the print run, Schedule jobs or the exports – they are downloaded by hand.
+
+## Supply equipment (rule)
+
+- For new equipment the office supplies to a client (6 Dec 2026). Admin → **Supply equipment** → **＋ New supply**: the client (searched on Client inventories), the site, a **new job number**, the date supplied, **Signed by** (the admin or the technician in charge – anyone on Admin → Technicians, with their signature and LMI number), **Inspection** or **Load test** for lifting machinery, and **6 monthly / 3 monthly** on load test – then **Start supply → add the items**.
+- **Job number:** refused when it is already used by a scheduled job (except a scheduled *Delivery / supply* job – it has no certificates, so its own number may be used for its supply), a paper job, another supply, or a job on any client's inventory. Certificate numbers are per job, so earlier certificates never change.
+- **Items** (the inventory page in supply mode, `isSup` in equipment/): only the supplied items, never the client's whole inventory. Each new item starts **Safe** with the client's **next item number** (`BC.supNext`: the most used pattern of their item numbers, e.g. SW-003 → SW-004; can be changed). An item number already on the client's inventory is warned about – keep it only when the new item replaces that one (it then replaces it on the client's list). No previous test date and no report numbers. The description list gives the kind of item.
+- **Certificates:** exactly the same rules and layout as every job (tackle, slings, harnesses: inspection certificate; lifting machinery: load test or inspection certificate as chosen; 3 monthly lines; LMI or understudy; condemned rules) – C<job>/<n> for the supplied items only, dated the supply date, in the name of the person who signs.
+- **Client inventories:** the supply is stored as a paper job with `supply:true` (`office/eq-paper-…`), so the items join the client's list as new items with their result and the supply's job number; nothing already on the list changes, and nothing is marked not found.
+- No report, time card, time sheet or client sign-off. **Not in the print run or the exports** – download from the supply (⬇ Certificates, Inventory, Excel, All files). Supplies are not listed under Paper jobs.
 
 ## Downloads on a tablet (rule)
 
@@ -204,7 +213,7 @@ Everything for a person is under `users/{uid}/items/`:
 ## Job task
 - Admin's New job / Change job has **Task** (required, instead of Time): Service, Inspection, Load test, Repairs, Breakdown, Delivery / supply. Stored as `task` on the job; the phone copies it to the schedule (`x.task`), the sheet's job and – when the inventory is saved – the list (`l.task`), so the office makes the same files.
 - **Inspection** and **Load test** make certificates exactly as before (all the certificate rules; machinery stays on load test certificates, tackle / fall protection / man cages get inspection certificates).
-- **Service, Repairs, Breakdown, Delivery / supply make no certificates** (`noCerts(l)` in equipment: `certItemOf` is false, no understudy needed); these jobs have nothing to do with an inventory: no Client's inventory on the job page or the History day, no ⬆ Inventory in Admin; the job card and client signature work as normal. The client sign-off's Type of work starts on the task.
+- **Service, Repairs, Breakdown, Delivery / supply make no certificates** (certificates for supplied equipment: Admin → Supply equipment, see "Supply equipment") (`noCerts(l)` in equipment: `certItemOf` is false, no understudy needed); these jobs have nothing to do with an inventory: no Client's inventory on the job page or the History day, no ⬆ Inventory in Admin; the job card and client signature work as normal. The client sign-off's Type of work starts on the task.
 - Jobs without a task (older ones) behave as before. Old jobs keep their time; it is no longer asked.
 
 ## Lifting machinery list

@@ -117,7 +117,7 @@
   const hm = h => { const t = Math.round((Number(h) || 0) * 60), H = Math.floor(t / 60), M = t % 60; return H + ':' + pad(M); };
   const clockH = (a, b) => { const m = s => { const r = /^(\d{1,2})[:h.]?(\d{2})$/.exec(String(s || '').trim()); return r ? Number(r[1]) * 60 + Number(r[2]) : NaN; }; const x = m(a), y = m(b); if (isNaN(x) || isNaN(y)) return NaN; let d = y - x; if (d < 0) d += 1440; return d / 60; };
   let tt; function toast(m){ let t = document.querySelector('.toast'); if (!t){ t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role','status'); document.body.appendChild(t); } t.textContent = m; clearTimeout(tt); tt = setTimeout(() => t.remove(), 3000); }
-  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','inv','clients','export','print','paper','admins','mail','techs'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
+  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','inv','clients','export','print','paper','supply','admins','mail','techs'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
   // ?printrun=auto: opened by the office computer's 6:00 print program – go straight to Print run and make the files
   const AUTOPRINT = (() => { try { return new URLSearchParams(location.search).get('printrun') === 'auto'; } catch(e){ return false; } })();
   // ?backup=auto: opened by the office computer's daily backup program (05:45) – save yesterday's jobs as a zip in Downloads
@@ -497,7 +497,7 @@
   // ---------- views ----------
   function head(){ return `<header><img src="../icons/logo.png" alt="Blue Cranes" style="width:44px;height:44px;border-radius:50%;background:#fff;object-fit:contain">
       <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><a href="../?home=1" style="border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
-      <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
+      <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs'],['supply','Supply equipment']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
         <button data-tab="techs" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings">⚙ Settings${backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button></nav>
       ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],['print','Print run'],['export','Export'],...(S.owner ? [['admins','Admins']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : ''}`; }
   const SETTINGS = ['techs', 'mail', 'print', 'export', 'admins'];   // Print run and Export live under ⚙ Settings
@@ -1249,11 +1249,11 @@
       if ((S.tab === 'jobs' || S.tab === 'inv') && !(S.jobs || []).length) refreshJobs().then(() => render()).catch(() => {}); },
     render: () => render() });
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); }
-    app.innerHTML = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad()); wire(); if (NAVON) NAV.note(); }
+    app.innerHTML = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad()); wire(); if (NAVON) NAV.note(); }
   function wire(){
     const $ = id => document.getElementById(id);
     app.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'mail') setTimeout(prepMail, 0); }));
-    app.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'paper') loadPapers(); if (b.dataset.tab === 'admins') loadAdmins(); }));
+    app.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'paper' || b.dataset.tab === 'supply') loadPapers(); if (b.dataset.tab === 'supply') supplyPrep(); if (b.dataset.tab === 'admins') loadAdmins(); }));
     app.querySelectorAll('[data-tab]').forEach(b => b.onclick = async () => { S.tab = b.dataset.tab; try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){} if (S.tab === 'jobs' || S.tab === 'inv' || S.tab === 'print') await refreshJobs(); if ((S.tab === 'inv' || S.tab === 'export' || S.tab === 'print') && !S.users.length) await refreshUsers(); render(); if (S.tab === 'print') prepPrint(); if (S.tab === 'clients'){ S.regCust = null; if (!S.reg || Date.now() - S.reg.at > 10 * 60e3) buildReg(); } });
     const tpl = $('tpl'); if (tpl) tpl.onclick = async () => { try { await xlsxReady();
       const wb = XLSX.utils.book_new(); const nx = new Date(Date.now() + 864e5); const ex = pad(nx.getDate()) + '/' + pad(nx.getMonth() + 1) + '/' + nx.getFullYear();
@@ -1297,7 +1297,7 @@
     app.querySelectorAll('[data-tsday]').forEach(b => b.onclick = () => downloadJob(b.dataset.tsday, 'ts', b, b.dataset.d));
     if (S.tab === 'jobs') loadProgress();
     wireInvAdd($);
-    wirePrint($); wireMail($); wirePaper($); wireAdmins($); wireTechs($); wireClients($);
+    wirePrint($); wireMail($); wirePaper($); wireSupply($); wireAdmins($); wireTechs($); wireClients($);
     const ij = $('ij'); if (ij) ij.onchange = () => { S.invJob = ij.value; render(); };
     app.querySelectorAll('[data-nj]').forEach(el => { const upd = () => { S.nj[el.dataset.nj] = el.value; const b = $('iload'); if (b){ const j = newJob(); const n = (S.inv || []).filter(r => !r.errs.length).length; b.disabled = !(j.ready && !S.busy); b.textContent = schedLabel(j, n); } if (el.dataset.nj === 'task') render(); };
       el.oninput = upd; el.onchange = upd; });
@@ -1563,7 +1563,7 @@
   const paperLocal = () => { try { return JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch(e){ return {}; } };
   const paperKeep = m => { try { localStorage.setItem(PKEY, JSON.stringify(m)); } catch(e){} };
   async function loadPapers(){
-    S.pjBusy = true; if (S.tab === 'paper') render();
+    S.pjBusy = true; if (S.tab === 'paper' || S.tab === 'supply') render();
     if (!S.users.length) await refreshUsers();
     const m = paperLocal(); let unshared = {}; try { unshared = JSON.parse(localStorage.getItem('bco-paper-unshared') || '{}') || {}; } catch(e){}
     // the office copy is shared by all admins and is what everyone sees; this computer's copy only adds what was made
@@ -1587,7 +1587,7 @@
     try { localStorage.setItem('bco-paper-unshared', JSON.stringify(unshared)); } catch(e){}
     S.paperSt = Object.assign(st, { at:new Date() });
     paperKeep(m); S.papers = Object.values(m).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.savedAt || 0) - (a.savedAt || 0));
-    S.pjBusy = false; if (S.tab === 'paper') render();
+    S.pjBusy = false; if (S.tab === 'paper' || S.tab === 'supply') render();
   }
   // how sharing went – shown at the top of Paper jobs; "shared" is only said once the server confirmed everything
   function paperShareCard(){ const st = S.paperSt; if (!st || S.pjBusy) return '';
@@ -1606,7 +1606,7 @@
     const em = u.by || '', usr = em && (S.users || []).find(x => String(x.email || '').toLowerCase() === em), who = u.name || (usr && usr.name) || (em ? em.split('@')[0] : '');
     return `<div class="hint" style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${esc(d.toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }))}, ${esc(d.toTimeString().slice(0, 5))}${who ? ' by <b>' + esc(who) + '</b>' : ''}</div>`; }
   function vPaper(){
-    const n = S.pj || (S.pj = { tech:'', job:'', customer:'', site:'', date:'', type:'' }), list = S.papers || [];
+    const n = S.pj || (S.pj = { tech:'', job:'', customer:'', site:'', date:'', type:'' }), list = (S.papers || []).filter(l => !l.supply);   // supplies have their own tab
     const ready = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type;
     const stat = l => { const rs = (l.rows || []).filter(r => r.serial || r.desc), un = rs.filter(r => r.status === 'UNSAFE').length, dn = rs.filter(r => r.status).length;
       return rs.length + (rs.length === 1 ? ' item' : ' items') + ' · ' + dn + ' marked' + (un ? ` · <span style="color:var(--bad);font-weight:700">${un} unsafe</span>` : '') + (dn && dn < rs.length ? ` · <span style="color:#0B3575;font-weight:700">${rs.length - dn} not found</span>` : ''); };
@@ -1724,6 +1724,105 @@
         <button class="btn primary" id="pdYes" style="background:var(--bad);border-color:var(--bad);color:#fff">Delete paper job</button><button class="btn secondary" id="pdNo">Keep it</button>`);
       m.querySelector('#pdNo').onclick = () => m.remove();
       m.querySelector('#pdYes').onclick = () => { m.remove(); window.Cloud.deleteItem(paperDoc(l.id)); const lm = paperLocal(); delete lm[l.id]; paperKeep(lm); S.papers = (S.papers || []).filter(x => x.id !== l.id); render(); toast('Paper job deleted'); }; });
+  }
+
+  // ---------- supply equipment: new equipment the office supplies to a client (rule: README "Supply equipment") ----------
+  // A supply is a paper job with supply:true – the same inventory page, certificates, downloads and shared copy (office/eq-paper-…)
+  // and the same certificate rules – with its own job number. Only the supplied items are on it: they start as Safe, are
+  // numbered on from the client's own item numbers, and join the client's inventory (Client inventories) as new items.
+  // Not in the print run or the exports – downloaded here, like paper jobs.
+  const supKey = v => String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '');
+  function supplyPrep(){ if (!S.reg && !S.regBusy) buildReg(true).then(() => { if (S.tab === 'supply') render(); }); if (!S.jobs.length) refreshJobs().then(() => { if (S.tab === 'supply') render(); }); }
+  // a job number may only be used once: not by a job with an inventory, a paper job or another supply
+  // (a scheduled "Delivery / supply" job has no certificates, so its number can be used for its supply)
+  function supJobUse(job){ const k = supKey(job); if (!k) return '';
+    const j = (S.jobs || []).find(x => supKey(x.card) === k && x.task !== 'Delivery / supply'); if (j) return 'a scheduled job (' + (j.customer || '') + ', ' + niceDate(j.date) + ')';
+    const p = (S.papers || []).find(x => supKey(x.job) === k); if (p) return (p.supply ? 'a supply' : 'a paper job') + ' (' + (p.customer || '') + ', ' + niceDate(p.date) + ')';
+    for (const c of ((S.reg && S.reg.clients) || [])) { const it = c.items.find(x => supKey(x.job) === k); if (it) return 'a job on ' + c.name + "'s inventory (" + niceDate(it.date) + ')'; }
+    return ''; }
+  function vSupply(){
+    const n = S.su || (S.su = { tech:'', job:'', customer:'', site:'', date:keyOf(new Date()), type:'', freq:6 }), list = (S.papers || []).filter(l => l.supply);
+    const c = n.customer.trim() ? regFind(n.customer) : null, used = supJobUse(n.job);
+    const ready = n.tech && n.job.trim() && !used && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type;
+    const formOpen = S.suNew || !!(n.tech || n.job || n.customer || n.type);
+    const stat = l => { const rs = (l.rows || []).filter(r => r.serial || r.desc), un = rs.filter(r => r.status === 'UNSAFE').length; return rs.length + (rs.length === 1 ? ' item' : ' items') + (un ? ` · <span style="color:var(--bad);font-weight:700">${un} unsafe</span>` : ''); };
+    return `<main><div style="display:flex;flex-direction:column;gap:14px;max-width:1100px;margin:0 auto">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:10px">${paperShareCard()}
+        ${formOpen ? '' : '<button class="btn primary" id="suNewOpen" style="width:auto">＋ New supply</button>'}</div>
+      ${formOpen ? `<section class="card"><div class="row" style="justify-content:space-between"><h2>📦 New supply</h2><button class="x" id="suNewClose" style="border-color:var(--navy);color:var(--navyDeep)">✕ Close</button></div>
+        <span class="hint">New equipment supplied to a client: it gets its own job number and certificates (the same certificates and rules as every job) and is added to the client's inventory. No report, time sheet or client sign-off. Not in the print run – download here.</span>
+        <div class="row"><div class="field" style="flex:2"><label for="suCust">Client</label><input id="suCust" data-su="customer" value="${esc(n.customer)}" list="suClients" autocomplete="off" placeholder="Start typing the client's name">
+            <datalist id="suClients">${((S.reg && S.reg.clients) || []).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+            <span class="hint" id="suCustHint">${c ? `✓ On Client inventories – ${c.items.length} items${BC.supNext(c.items.map(x => x.serial)) ? ' · next item no ' + esc(BC.supNext(c.items.map(x => x.serial))) : ''}` : n.customer.trim() ? (S.reg ? 'New client – not on Client inventories yet' : 'Looking up Client inventories…') : ''}</span></div>
+          <div class="field"><label for="suSite">Site</label><input id="suSite" data-su="site" value="${esc(n.site)}" list="suSites" placeholder="e.g. Paarl" autocomplete="off"><datalist id="suSites">${(c ? c.sites : []).map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>
+        <div class="row"><div class="field"><label for="suJob">Job number <span style="font-weight:400">(a new one for this supply)</span></label><input id="suJob" data-su="job" value="${esc(n.job)}" placeholder="e.g. 7105" autocomplete="off">
+            <span class="warn" id="suJobWarn" ${used ? '' : 'style="display:none"'}>${used ? 'Job ' + esc(n.job.trim().toUpperCase()) + ' is already used by ' + esc(used) + ' – use a new job number.' : ''}</span></div>
+          <div class="field"><label for="suDate">Date supplied</label><input id="suDate" type="date" data-su="date" value="${esc(n.date)}"></div></div>
+        <div class="field"><label for="suTech">Signed by <span style="font-weight:400">(the admin or the technician in charge of the supply)</span></label><select id="suTech" data-su="tech"><option value="">Choose who signs the certificates…</option>${(S.techs || []).map(t => `<option value="rec:${esc(t.id)}" ${'rec:' + t.id === n.tech ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' – LMI ' + esc(t.lmi) : ''}${t.sig ? '' : ' – no signature saved'}</option>`).join('')}${S.users.filter(u => !techRecOf(u.email)).map(u => `<option value="${esc(u.uid)}" ${u.uid === n.tech ? 'selected' : ''}>${esc(u.name || u.email)} – ${esc(u.email)}</option>`).join('')}</select>
+          <span class="hint">Their name and signature go on the certificates. Lifting machinery on a load test certificate needs an LMI number – theirs, or an understudy's (filled in on the next page). Not in the list? Add them under <b>Technicians</b>.</span></div>
+        <div class="field"><label>Lifting machinery in this supply</label><div class="row" style="gap:8px">${[['INSPECTION', 'Inspection', 'inspection certificates'], ['LOAD TEST', 'Load test', 'load test certificates']].map(([k, t, h]) => `<button type="button" class="btn ${n.type === k ? 'primary' : 'secondary'}" data-sutype="${k}" style="flex:1;flex-direction:column;height:auto;padding:10px 12px;gap:2px"><b>${t}</b><span style="font-size:12px;font-weight:500">Chain blocks, hoists, cranes… get ${h}</span></button>`).join('')}</div>
+          <span class="hint">Lifting tackle (shackles, slings, eye bolts…), harnesses and safety gear always get their inspection certificate.</span></div>
+        ${n.type === 'LOAD TEST' ? `<div class="field"><label>Inspections</label><div class="row" style="gap:8px">${[[6, '6 monthly'], [3, '3 monthly']].map(([v, t]) => `<button type="button" class="btn ${(Number(n.freq) === 3 ? 3 : 6) === v ? 'primary' : 'secondary'}" data-sufreq="${v}" style="flex:1;height:44px">${t}</button>`).join('')}</div>
+          <span class="hint">3 monthly: the load test certificates get INSPECTION, THOROUGH INSPECTION and INSPECTION signing lines.</span></div>` : ''}
+        <button class="btn primary" id="suGo" ${ready && !S.suMaking ? '' : 'disabled'}>${S.suMaking ? 'Starting…' : ready ? 'Start supply → add the items' : used ? 'Use a new job number' : n.tech && n.job.trim() && n.customer.trim() && n.date && !n.type ? 'Choose Inspection or Load test' : 'Fill in the client, job number, date and who signs'}</button>
+      </section>` : ''}
+      <section class="card"><h2>Supplies${list.length ? ` <span class="hint" style="font-weight:600">(${list.length})</span>` : ''}</h2>
+        ${S.pjBusy && !list.length ? '<span class="hint">Looking for supplies…</span>' : list.length ? `<div>${list.map(l => `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
+            <span style="flex:1;min-width:220px"><b>${esc(l.customer || 'Client')}</b> <span class="hint">· Job ${esc(l.job || '–')} · ${esc(niceDate(l.date))} · signed by ${esc(l.tech || '–')} · ${l.paperType === 'INSPECTION' ? 'Inspection' : 'Load test'}${l.paperType !== 'INSPECTION' && Number(l.freq) === 3 ? ' · 3 monthly' : ''}</span><div class="hint">📦 ${stat(l)}</div>${pjUpd(l)}</span>
+            <button class="x" data-sumore="${esc(l.id)}" aria-expanded="${S.suMore === l.id}" style="border-color:var(--navy);color:var(--navyDeep);padding:8px 12px">⬇ Files ${S.suMore === l.id ? '▴' : '▾'}</button>
+            <a class="btn primary" href="../equipment/?paper=${encodeURIComponent(l.id)}" style="padding:6px 18px;width:auto;flex:0 0 auto;text-decoration:none">Open</a>
+            ${S.suMore === l.id ? `<span style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#F3F5F9;border-radius:10px;padding:8px">${[['certs', '⬇ Certificates'], ['inv', '⬇ Inventory'], ['xls', '⬇ Excel'], ['all', '⬇ All files (zip)']].map(([w, t]) => `<button class="x" data-sudl="${esc(l.id)}" data-w="${w}" style="border-color:var(--navy);color:var(--navyDeep)">${t}</button>`).join('')}
+<span style="flex:1"></span><button class="x" data-sudel="${esc(l.id)}" style="border-color:var(--bad);color:var(--bad)">🗑 Delete</button></span>` : ''}</div>`).join('')}</div>`
+          : '<span class="hint" style="font-size:14px">No supplies yet.</span>'}
+      </section></div></main>`;
+  }
+  function wireSupply($){
+    if (S.tab !== 'supply') return;
+    { const o = $('suNewOpen'); if (o) o.onclick = () => { S.suNew = true; render(); }; const c = $('suNewClose'); if (c) c.onclick = () => { S.suNew = false; S.su = null; render(); }; }
+    app.querySelectorAll('[data-sumore]').forEach(b => b.onclick = () => { S.suMore = S.suMore === b.dataset.sumore ? null : b.dataset.sumore; render(); });
+    app.querySelectorAll('[data-sutype]').forEach(b => b.onclick = () => { S.su.type = b.dataset.sutype; render(); });
+    app.querySelectorAll('[data-sufreq]').forEach(b => b.onclick = () => { S.su.freq = Number(b.dataset.sufreq); render(); });
+    // typing: keep the focus (no full redraw); the job number check and the button text update as you type
+    app.querySelectorAll('[data-su]').forEach(el => { const upd = ev => { S.su[el.dataset.su] = el.value;
+        if (el.tagName === 'SELECT' || ev.type === 'change'){ const f = document.activeElement && document.activeElement.id; render(); const e2 = f && document.getElementById(f); if (e2 && el.tagName !== 'SELECT') e2.focus(); return; }
+        const n = S.su, used = supJobUse(n.job), w = $('suJobWarn'); if (w){ w.style.display = used ? '' : 'none'; w.textContent = used ? 'Job ' + n.job.trim().toUpperCase() + ' is already used by ' + used + ' – use a new job number.' : ''; }
+        const b = $('suGo'); if (b){ const ok = n.tech && n.job.trim() && !used && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type; b.disabled = !ok; b.textContent = ok ? 'Start supply → add the items' : used ? 'Use a new job number' : n.tech && n.job.trim() && n.customer.trim() && n.date && !n.type ? 'Choose Inspection or Load test' : 'Fill in the client, job number, date and who signs'; } };
+      el.oninput = upd; el.onchange = upd; });
+    const go = $('suGo'); if (go) go.onclick = async () => {
+      const n = S.su, rec = /^rec:/.test(n.tech) ? (S.techs || []).find(t => 'rec:' + t.id === n.tech) : null;
+      const u = rec ? S.users.find(x => rec.email && String(x.email).toLowerCase() === String(rec.email).toLowerCase()) : S.users.find(x => x.uid === n.tech); if (!rec && !u) return toast('Choose who signs the certificates');
+      if (supJobUse(n.job)) return toast('That job number is already used');
+      S.suMaking = true; render();
+      try {
+        const prof = u ? await profOf(u.uid) : {}, job = n.job.trim().toUpperCase().replace(/\s+/g, ''), c = regFind(n.customer);
+        const id = 'paper-' + job.replace(/[^\w-]+/g, '') + '-' + Date.now().toString(36);
+        // the client's item numbers as they are now: to number on from, and to warn when a number is already on their inventory
+        const known = {}; (c ? c.items : []).forEach(it => { const k = supKey(it.serial); if (k) known[k] = [it.desc, it.swl ? it.swl + ' kg' : '', it.site].filter(Boolean).join(' · '); });
+        const l = { id, paper:true, supply:true, paperType:n.type || 'INSPECTION', freq:n.type === 'LOAD TEST' && Number(n.freq) === 3 ? 3 : 6, date:n.date, job, customer:((c && c.name) || n.customer.trim()).toUpperCase(), location:n.site.trim(), rows:[],
+          supKnown:known, supNos:(c ? c.items.map(it => it.serial).filter(Boolean) : []),
+          tech:(rec && rec.name) || prof.name || (u && (u.name || u.email)) || '', techUid:(u && u.uid) || '', techEmail:(rec && rec.email) || (u && u.email) || '', techRec:(rec && rec.id) || '', techLmi:(rec && rec.lmi) || '',
+          techSig:(rec && rec.sig) || prof.signature || '', ut:{ name:'', lmi:'', sig:'' }, by:window.Cloud.email(), createdAt:new Date().toISOString(), savedAt:Date.now(), upd:{ at:Date.now(), by:window.Cloud.email(), name:meName() } };
+        if (!l.techSig) toast((l.tech || 'They') + ' have no signature saved – the certificates will have none');
+        await window.Cloud.setItem(paperDoc(id), Object.assign({ kind:'paper' }, l));
+        const m = paperLocal(); m[id] = l; paperKeep(m); S.su = null; S.suNew = false;
+        location.href = '../equipment/?paper=' + encodeURIComponent(id);
+      } catch(e){ console.error(e); toast('Could not start the supply'); S.suMaking = false; render(); }
+    };
+    app.querySelectorAll('[data-sudl]').forEach(b => b.onclick = async () => { const l = paperLocal()[b.dataset.sudl] || (S.papers || []).find(x => x.id === b.dataset.sudl); if (!l) return;
+      const w = b.dataset.w, old = b.textContent; b.disabled = true; b.textContent = 'Working…';
+      try { const files = await paperFiles(l, w);
+        if (!files.length){ toast(w === 'certs' ? 'No certificates yet – add the items first' : 'Nothing to download yet'); return; }
+        if (isPhone()) return phoneFiles(files);
+        if (w === 'all'){ for (let i = 0; i < 50 && !window.JSZip; i++){ if (!document.getElementById('jszipS')){ const sc = document.createElement('script'); sc.id = 'jszipS'; sc.src = '../vendor/jszip.min.js'; document.head.appendChild(sc); } await new Promise(r => setTimeout(r, 100)); }
+          const folder = BC.zipDir(l.job, l.customer), zip = new JSZip(), dir = zip.folder(folder); files.forEach(f => dir.file(BC.zipFile(f.name), f.blob));
+          dlFile({ blob:await zip.generateAsync({ type:'blob' }), name:folder + '.zip' }); toast(files.length + ' files in the zip folder'); }
+        else { files.forEach((f, i) => setTimeout(() => dlFile(f), i * 400)); toast(files.length === 1 ? 'Downloaded' : files.length + ' files downloaded'); }
+      } catch(e){ console.error(e); toast('Could not make the files'); } finally { b.disabled = false; b.textContent = old; } });
+    app.querySelectorAll('[data-sudel]').forEach(b => b.onclick = () => { const l = (S.papers || []).find(x => x.id === b.dataset.sudel); if (!l) return;
+      const m = exportBox(`<h2>Delete this supply?</h2><span class="hint" style="font-size:14px">${esc(l.customer)} · Job ${esc(l.job)} · ${esc(niceDate(l.date))}<br>Its certificates can't be made again afterwards, and its items leave the client's inventory at the next refresh.</span>
+        <button class="btn primary" id="sdYes" style="background:var(--bad);border-color:var(--bad);color:#fff">Delete supply</button><button class="btn secondary" id="sdNo">Keep it</button>`);
+      m.querySelector('#sdNo').onclick = () => m.remove();
+      m.querySelector('#sdYes').onclick = () => { m.remove(); window.Cloud.deleteItem(paperDoc(l.id)); const lm = paperLocal(); delete lm[l.id]; paperKeep(lm); S.papers = (S.papers || []).filter(x => x.id !== l.id); render(); toast('Supply deleted'); }; });
   }
 
   // ---------- admin accounts: only the owner adds and removes them ----------
@@ -1890,7 +1989,7 @@
     try { sessionStorage.setItem(cacheK, JSON.stringify({ jobs:S.jobs, users:S.users.map(u => ({ uid:u.uid, email:u.email, name:u.name || '' })) })); } catch(e){}
     window.scrollTo(0, shown ? y0 : (savedView.tab === S.tab && savedView.y) || 0);
     { const kf = await keptFiles(); if (kf) phoneFiles(kf.map(f => ({ blob:f.blob, name:f.name, type:f.type })), true); }
-    if (S.tab === 'paper') loadPapers(); if (S.tab === 'admins' && S.owner) loadAdmins();
+    if (S.tab === 'paper' || S.tab === 'supply') loadPapers(); if (S.tab === 'supply') supplyPrep(); if (S.tab === 'admins' && S.owner) loadAdmins();
     // the client inventories register: built when Client inventories opens, and refreshed in the background (at most every 6 hours) so the technicians' copy stays current
     if (S.tab === 'clients') buildReg();
     else if (!AUTOPRINT && !AUTOBACKUP){ let last = 0; try { last = Number(localStorage.getItem('bco-reg-built') || 0); } catch(e){} if (Date.now() - last > REG_AGE) setTimeout(() => { if (!S.regBusy) buildReg(true); }, 5000); }
