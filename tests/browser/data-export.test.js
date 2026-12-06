@@ -50,6 +50,8 @@ function seed() { const U = 'users/u-tiaanbccoza', V = 'users/u-johanbccoza';
   check('export: READ-ONLY – nothing was written to the server', (ctl.writes || 0) === w0, 'writes ' + ((ctl.writes || 0) - w0));
   check('export: every record of every collection and every person (' + Object.keys(DB).length + ')', Object.keys(r.m.records).length === Object.keys(DB).length && Object.keys(DB).every(k => r.m.records[k]), Object.keys(r.m.records).length);
   check('export: 2 passes, the second found no changes', r.m.passes === 2 && r.m.quiet && !r.m.changedDuring.length, r.m.passes);
+  check('consistency: passes 1 and 2 identical → consistent as at the (server) start of pass 2; marked NOT atomic', r.m.consistency.consistent && r.m.consistency.atomic === false && r.m.consistency.comparedPasses.join() === '1,2' && r.m.consistency.consistentAt === r.m.consistency.passStarts[1].at && r.m.consistency.consistentAtVerified && /Consistency: passes 1 and 2 were identical/.test(r.summary.text) && /Not an atomic snapshot/.test(r.summary.text), JSON.stringify(r.m.consistency));
+  check('gate: COMPLETE + consistent + verified server time → "MET for the backup itself" (the Drive check still needed)', r.m.gate.met && /Stage 1 acceptance gate \(this backup\): MET for the backup itself/.test(r.summary.text) && /real Google Drive check/.test(r.summary.text));
   check('export: counts per collection equal the server\'s own count', r.m.collections.every(c => c.count === c.serverCount), JSON.stringify(r.m.collections));
   check('export: photos and signatures are real image files (.jpg / .png)', r.m.photos.length === 5 && r.m.photos.some(f => /\.jpg$/.test(f.file)) && r.m.photos.some(f => /\.png$/.test(f.file)), JSON.stringify(r.m.photos.map(f => f.file)));
   const ident = await p.evaluate(async ([kf, PW, JPG, PNG]) => { const z = await (await BCBackup.loadZip()).loadAsync(await BCCrypto.openFile(LAST.files[0].bytes, await BCCrypto.unlockWithPassword(kf, PW)));
@@ -59,12 +61,19 @@ function seed() { const U = 'users/u-tiaanbccoza', V = 'users/u-johanbccoza';
   check('export: the backup file is encrypted (no readable names or photos inside)', !Buffer.from(r.files[0].b64, 'base64').toString('latin1').includes('Tiaan') && !Buffer.from(r.files[0].b64, 'base64').toString('latin1').includes('SPIER'));
   const sm = r.summary.text;
   check('summary: file name, size, SHA-256, counts per collection, last save per person; no photos or record contents', /SHA-256 [0-9a-f]{64}/.test(sm) && /jobs: 7 \(server count 7\)/.test(sm) && /Tiaan van Tonder: \d+ records, last save 2026-12-04/.test(sm) && !/Hook worn|base64/.test(sm), sm.slice(0, 300));
+  // ---------------- the backup code can only read: every server call it makes ----------------
+  { const calls = new Set(); ['shared/backup-export.js', 'shared/backup-check.js', 'shared/backup-crypto.js', 'shared/backup-ui.js', 'tools/open-backup.html'].forEach(f => (fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8').match(/Cloud\.[A-Za-z]+/g) || []).forEach(x => calls.add(x)));
+    const allowed = ['Cloud.readServerPage', 'Cloud.countServer', 'Cloud.serverTime'];
+    check('backup code: the only server functions it calls are the 3 read-only ones (readServerPage, countServer, serverTime)', [...calls].every(x => allowed.includes(x)), [...calls].join(', ')); }
   // ---------------- times: the server's own time, read-only ----------------
   { const tr = ctl.timeReads || [], db = 'projects/blue-cranes-timesheet/databases/(default)/documents';
     check('times: start and end are server time (Firestore read time), with this computer\'s clock beside them', r.m.time.server && Math.abs(Date.parse(r.m.tStart) - Date.parse(r.m.time.pcStart) - 90000) < 5000 && /Started: .+server time \(Firestore read time, read-only\)/.test(sm) && /90 seconds slow/.test(sm), JSON.stringify(r.m.time));
-    check('times: read with a batchGet of the person\'s OWN users record only (a read, with their sign-in) – no write', tr.length === 2 && tr.every(x => x.method === 'POST' && x.docs.length === 1 && x.docs[0] === db + '/users/u-abccoza' && x.auth === 'Bearer tok:a@bc.co.za') && (ctl.writes || 0) === w0, JSON.stringify(tr)); }
+    check('times: read (start, each later pass, end) with a batchGet of the person\'s OWN users record only (a read, with their sign-in) – no write', tr.length === r.m.passes + 1 && tr.every(x => x.method === 'POST' && x.docs.length === 1 && x.docs[0] === db + '/users/u-abccoza' && x.auth === 'Bearer tok:a@bc.co.za') && (ctl.writes || 0) === w0, JSON.stringify(tr)); }
   { const { p: pt, ctl: ct, ctx: xt } = await admin(seed(), { timeDenied: true }); const rt = await RUN(pt);
-    check('times: if the server time cannot be read, the backup is still made but says so clearly (computer clock, WARNING line)', rt.status === 'COMPLETE' && !rt.m.time.server && /this computer's clock – the server time could not be read/.test(rt.summary.text) && /WARNING: The start and end times are from this computer's clock/.test(rt.summary.text) && (ct.writes || 0) === 0, JSON.stringify(rt.m && rt.m.time));
+    check('times: server time cannot be read but the export worked → COMPLETE WITH WARNING, timestamps marked UNVERIFIED', rt.status === 'COMPLETE WITH WARNING' && !rt.m.time.verified && /Status: COMPLETE WITH WARNING/.test(rt.summary.text) && /Timestamps: UNVERIFIED/.test(rt.summary.text) && /WARNING: The timestamps are UNVERIFIED/.test(rt.summary.text) && (ct.writes || 0) === 0, JSON.stringify(rt.m && rt.m.time));
+    check('times: an unverified backup does NOT meet the Stage 1 acceptance gate (summary says so)', !rt.m.gate.met && !rt.m.gate.serverTimeVerified && /Stage 1 acceptance gate \(this backup\): NOT MET – timestamps unverified/.test(rt.summary.text), (rt.summary.text.match(/Stage 1 acceptance gate.*/) || [''])[0]);
+    const ck = await pt.evaluate(async ([kf, files, sum, PW]) => { const res = await BCBackupCheck.check({ files: files.map(f => ({ name: f.name, bytes: BCCrypto.util.unb64(f.b64) })), keyFile: kf, summaryText: sum, password: PW }); return { pass: res.pass, gate: res.gate, warns: res.warns }; }, [KS.kf, rt.files, rt.summary.text, PW]);
+    check('check of a COMPLETE WITH WARNING backup: the data PASSES, with a warning that it does NOT count for the Stage 1 gate (timestamps unverified)', ck.pass && !ck.gate.met && !ck.gate.serverTimeVerified && ck.warns.some(w => /COMPLETE WITH WARNING/.test(w)) && ck.warns.some(w => /does NOT count.*UNVERIFIED/.test(w)), JSON.stringify(ck));
     await xt.close(); }
   check('summary: ends with the owner\'s real Google Drive check still to do (upload, download on a different device, password AND recovery code)', /STILL TO DO BY THE OWNER/.test(sm) && /different device/.test(sm) && /password and once with the recovery code/.test(sm));
   // ---------------- Check a backup file ----------------
@@ -113,12 +122,39 @@ function seed() { const U = 'users/u-tiaanbccoza', V = 'users/u-johanbccoza';
   DB = seed(); let tick = 0;
   ({ p, ctl } = await admin(DB, { onList: (pth, body, D) => { if (pth === 'jobs') { tick++; D['jobs/J3'] = Object.assign({}, D['jobs/J3'], { tick }); } } }));
   r = await RUN(p);
-  check('F4 changes all the time: the backup ends after 4 passes, lists the record still changing, counts correct', r.m.passes === 4 && !r.m.quiet && r.m.changedDuring.filter(x => x.path === 'jobs/J3').length === 3 && r.m.collections.every(c => c.count === c.serverCount) && r.status === 'COMPLETE', JSON.stringify({ passes: r.m.passes, quiet: r.m.quiet, chg: r.m.changedDuring.map(x => x.path) }));
+  check('F4 changes all the time: the backup ends after 4 passes, lists the record still changing, counts correct', r.m.passes === 4 && !r.m.quiet && r.m.changedDuring.filter(x => x.path === 'jobs/J3').length === 3 && r.m.collections.every(c => c.count === c.serverCount), JSON.stringify({ passes: r.m.passes, quiet: r.m.quiet, chg: r.m.changedDuring.map(x => x.path) }));
+  check('F4 still changing after the 4th pass → INCOMPLETE ("NOT CONSISTENT"), no consistent-at time, gate NOT MET', r.status === 'INCOMPLETE' && /^NOT CONSISTENT/.test(r.m.problems[0]) && !r.m.consistency.consistent && r.m.consistency.consistentAt === null && !r.m.gate.met && /Consistency: NOT ESTABLISHED/.test(r.summary.text), JSON.stringify(r.m.problems));
+  c = await CHECK(p, r, 'pw', true); check('F4 check of the not-consistent backup: FAILS and says why', !c.pass && c.bad.some(x => /INCOMPLETE.*NOT CONSISTENT/.test(x)), c.bad.join(' | '));
   // ---------------- F5: a record added on a page already read ----------------
   DB = seed(); let added = false;
   ({ p, ctl } = await admin(DB, { onList: (pth, body, D) => { const a = (body.w || []).find(x => x.t === 'after'); if (pth === 'jobs' && a && a.v === 'J2' && !added) { added = true; D['jobs/J1a'] = { card: 'C1a', customer: 'ADDED BEHIND THE READER', tech: 'tiaan@bc.co.za', date: '2026-12-01', status: 'planned' }; } } }));
   r = await RUN(p, { pageSize: 2 });
   check('F5 paging (2 per page): a record added on a page already read is caught by pass 2', !!r.m.records['jobs/J1a'] && r.m.changedDuring.some(x => x.path === 'jobs/J1a' && x.change === 'added' && x.pass === 2), JSON.stringify(r.m.changedDuring));
+  // ---------------- F7: changes in pass 2 to records NOT yet read in that pass (added, changed, removed) ----------------
+  DB = seed(); let jobsReads = 0;
+  ({ p, ctl } = await admin(DB, { onList: (pth, body, D) => { if (pth === 'jobs' && ++jobsReads === 2) {   // the start of pass 2: the people's records are read later in this pass
+      D['users/u-tiaanbccoza/items/sheet-2026-12-04'] = Object.assign({}, D['users/u-tiaanbccoza/items/sheet-2026-12-04'], { jobs: [{ customer: 'SPIER', hrs: 7 }] });
+      delete D['users/u-johanbccoza/items/sheet-2026-12-03']; D['users/u-johanbccoza/items/sheet-2026-12-05'] = { kind: 'sheet', date: '2026-12-05', jobs: [] }; } } }));
+  r = await RUN(p); { const chg = r.m.changedDuring.map(x => x.path + ':' + x.change + ':' + x.pass);
+    check('F7 changed, removed and added in pass 2 (before being read) → found by comparing pass 2 with pass 1; pass 3 equal; consistent as at the start of pass 3', ['users/u-tiaanbccoza/items/sheet-2026-12-04:changed:2', 'users/u-johanbccoza/items/sheet-2026-12-03:removed:2', 'users/u-johanbccoza/items/sheet-2026-12-05:added:2'].every(x => chg.includes(x)) && r.m.passes === 3 && r.status === 'COMPLETE' && r.m.consistency.comparedPasses.join() === '2,3' && r.m.consistency.consistentAt === r.m.consistency.passStarts[2].at && !r.m.records['users/u-johanbccoza/items/sheet-2026-12-03'] && !!r.m.records['users/u-johanbccoza/items/sheet-2026-12-05'], JSON.stringify(chg)); }
+  // ---------------- F8: a change in the LAST pass to a record already read in it (between collection reads) ----------------
+  DB = seed(); let usersReads = 0;
+  ({ p, ctl } = await admin(DB, { onList: (pth, body, D) => { if (pth === 'users' && ++usersReads === 2) D['jobs/J4'] = Object.assign({}, D['jobs/J4'], { status: 'changed after jobs were read in pass 2' }); } }));
+  r = await RUN(p);
+  { const inCopy = await p.evaluate(async ([kf, PW]) => { const z = await (await BCBackup.loadZip()).loadAsync(await BCCrypto.openFile(LAST.files[0].bytes, await BCCrypto.unlockWithPassword(kf, PW))); return JSON.parse(await z.file('records/jobs.json').async('string')).docs.J4.status; }, [KS.kf, PW]);
+    check('F8 a record changed in pass 2 after its collection was read: passes 1 and 2 equal; the copy is the server as at the START of pass 2 (old J4); the change came after that moment and is in the next backup', r.m.passes === 2 && r.m.consistency.consistent && r.m.consistency.consistentAt === r.m.consistency.passStarts[1].at && inCopy === 'done' && DB['jobs/J4'].status !== 'done', inCopy);
+    const nx = await RUN(p); check('F8 the next backup has the new J4', nx.status === 'COMPLETE' && nx.m.records['jobs/J4'] && nx.m.records['jobs/J4'] !== r.m.records['jobs/J4']); }
+  // ---------------- F9: after the last pass, before the server counts ----------------
+  DB = seed(); let counted = false;
+  ({ p, ctl } = await admin(DB, { onCount: (pth, body, D) => { if (pth === 'jobs' && !counted) { counted = true; D['jobs/J9'] = { card: 'C9', customer: 'ADDED AFTER THE LAST PASS', status: 'planned' }; } } }));
+  r = await RUN(p);
+  check('F9 a record added after the last pass but before the counts → the server count differs → INCOMPLETE (never silently missing)', r.status === 'INCOMPLETE' && r.m.problems.some(x => /^jobs: 7 read but the server counts 8/.test(x)) && !r.m.gate.met, JSON.stringify(r.m.problems));
+  // ---------------- F10: the known limit, shown honestly ----------------
+  DB = seed(); let uR = 0, jR = 0; const orig5 = JSON.stringify(DB['jobs/J5']);
+  ({ p, ctl } = await admin(DB, { onList: (pth, body, D) => { if (pth === 'users' && ++uR === 1) D['jobs/J5'] = Object.assign({}, D['jobs/J5'], { status: 'briefly changed' });   // after J5 was read in pass 1
+      if (pth === 'jobs' && ++jR === 2) D['jobs/J5'] = JSON.parse(orig5); } }));                                                                                // undone before pass 2 reads it
+  r = await RUN(p);
+  check('F10 KNOWN LIMIT (documented, not an atomic snapshot): a change made AND undone between two reads of the same record cannot be seen – the copy holds the value the server had at both reads', r.m.passes === 2 && r.m.quiet && !r.m.changedDuring.length && r.m.consistency.atomic === false && /made and undone/.test(r.m.consistency.limits), JSON.stringify(r.m.changedDuring));
   // ---------------- F6 + P12: stopped during pass 2 → a new run from pass 1; nothing half-made is used ----------------
   DB = seed(); let pass1Done = false, cut = false, ctlRef = null;
   ({ p, ctl } = await admin(DB, { onList: (pth) => { if (pth === 'users/u-johanbccoza/items' && !pass1Done) { pass1Done = true; return; } if (pass1Done && pth === 'office' && !cut) { cut = true; ctlRef.offline = true; } } }));

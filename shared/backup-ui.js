@@ -123,7 +123,7 @@
   }
   const STYLE = `<style>.bkwords{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.bkwords label{display:flex;align-items:center;gap:6px}.bkwords span{width:22px;text-align:right;color:var(--muted,#566070);font-size:12px}.bkwords input{flex:1;min-width:0;height:38px;border:1.5px solid var(--field,#AEB8C7);border-radius:8px;padding:0 8px;font-size:15px}
     .bkbox{border:2px solid var(--navy,#21457F);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px} .bkstep{display:flex;justify-content:space-between;align-items:center} .bkshow{columns:3;font-size:18px;font-weight:700;letter-spacing:.5px;line-height:1.7;padding-left:30px}
-    .bkres{border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5} .bkres.ok{background:#E7F5EC;border:1px solid #15703a} .bkres.no{background:#FDECEA;border:1px solid #b3261e} .bkres div{margin:2px 0}
+    .bkres{border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5} .bkres.ok{background:#E7F5EC;border:1px solid #15703a} .bkres.no{background:#FDECEA;border:1px solid #b3261e} .bkres.wa{background:#FFF8E1;border:1px solid #B7791F} .bkres div.w{font-weight:700;color:#7A4B00} .bkres div{margin:2px 0}
     @media (max-width:600px){.bkshow{columns:2}}</style>`;
   function render() { root.innerHTML = STYLE + (ctx.mode === 'tools' ? vCheck() : vStatus() + vBackup() + vCheck()); wire(); }
 
@@ -189,14 +189,16 @@
         save(new TextEncoder().encode(r.summary.text), r.summary.name, 'text/plain');
         ls.set(LAST, { at: r.manifest.tEnd, status: r.status, files: r.files.length, run: r.manifest.runId, driveChecked: false });
         const m = r.manifest; prog.textContent = '';
-        out.innerHTML = `<div class="bkres ${r.status === 'COMPLETE' ? 'ok' : 'no'}"><div><b>${r.status === 'COMPLETE' ? '✓ COMPLETE' : '⚠ ' + esc(r.status)}</b> – ${Object.keys(m.records).length} records, ${m.photos.length} photos and signatures, ${m.passes} read passes${m.quiet ? '' : ' (still changing – latest versions kept)'}, ${Math.round((Date.now() - t0) / 1000)} s.</div>
+        out.innerHTML = `<div class="bkres ${r.status === 'COMPLETE' ? 'ok' : r.status === 'COMPLETE WITH WARNING' ? 'wa' : 'no'}"><div><b>${r.status === 'COMPLETE' ? '✓ COMPLETE' : '⚠ ' + esc(r.status)}</b> – ${Object.keys(m.records).length} records, ${m.photos.length} photos and signatures, ${m.passes} read passes${m.quiet ? '' : ' (still changing – latest versions kept)'}, ${Math.round((Date.now() - t0) / 1000)} s.</div>
           ${m.changedDuring.length ? `<div>Changed while the backup ran: ${m.changedDuring.length} (listed in the summary).</div>` : ''}${m.problems.map(p => `<div>⚠ ${esc(p)}</div>`).join('')}
           ${r.files.map(f => `<div>📦 ${esc(f.name)} – ${(f.size / 1048576).toFixed(1)} MB – SHA-256 ${esc(f.sha256.slice(0, 16))}…</div>`).join('')}<div>📝 ${esc(r.summary.name)}</div>
-          ${m.time.server ? `<div>🕒 Times are server time${Math.abs(m.time.pcOffsetSeconds) >= 2 ? ' – this computer\'s clock is ' + esc(m.time.pcOffsetText) : ''}.</div>` : `<div>⚠ ${esc(m.time.warning)}</div>`}</div>
+          ${m.time.verified ? `<div>🕒 Timestamps VERIFIED (server time)${Math.abs(m.time.pcOffsetSeconds) >= 2 ? ' – this computer\'s clock is ' + esc(m.time.pcOffsetText) : ''}.</div>` : `<div class="w">⚠ ${esc(m.time.warning)}</div>`}
+          <div>${m.consistency.consistent ? '✓ Consistent: read passes ' + m.consistency.comparedPasses.join(' and ') + ' were identical (the server as at ' + esc(nice(m.consistency.consistentAt)) + ').' : '⚠ Consistency NOT established – still changing after ' + m.consistency.passes + ' passes.'}</div>
+          <div><b>Stage 1 acceptance gate (this backup): ${m.gate.met ? 'met for the backup itself' : 'NOT MET'}</b>${m.gate.met ? '' : ' – ' + esc([!m.gate.complete && 'not complete', !m.gate.consistent && 'not consistent', !m.gate.serverTimeVerified && 'timestamps unverified'].filter(Boolean).join(', ')) + '. Make another backup.'}</div></div>
           <div class="bkres no" id="bkGate" style="margin-top:8px;background:#FFF8E1;border-color:#B7791F"><div><b>Not finished yet – the real Google Drive check is still to do by you.</b> This page cannot do it or see it. The backup only counts once all of these are done:</div>
           <div>1. Upload all ${r.files.length} backup file(s), the summary .txt and the key file to Blue Cranes backups on the business Google Drive. Wait until Drive shows them uploaded.</div>
           <div>2. On a <b>different</b> device, download them from drive.google.com (not from this computer's folder).</div>
-          <div>3. On that device, open them with <b>Check a backup file</b> (or the "Open backup file" page) – once with the <b>password</b> and once with the <b>recovery code</b> from the paper. Both must say ✓ PASS.</div>
+          <div>3. On that device, open them with <b>Check a backup file</b> (or the "Open backup file" page) – once with the <b>password</b> and once with the <b>recovery code</b> from the paper. Both must say ✓ PASS and "Stage 1 acceptance gate … timestamps VERIFIED server time".</div>
           <div>4. Tell the reviewer the result.</div></div>`; }
       catch (e) { prog.textContent = ''; out.innerHTML = `<div class="bkres no"><b>FAILED</b> – ${esc(e.message || e)}. Nothing was made; nothing was changed. Try again when the connection is back.</div>`; }
       go.disabled = false; };
@@ -213,7 +215,7 @@
         const res = await G.BCBackupCheck.check({ files, keyFile: kf, keepAll: ctx.mode === 'tools', summaryText: txt[0] ? await txt[0].text() : null, password: how === 'pw' ? $('ckPw').value : undefined, recovery: how === 'rc' ? ckWords() : undefined,
           onProgress: x => { prog.textContent = x.stage === 'open' ? 'Opening ' + x.name + '…' : x.stage === 'records' ? 'Checking every record…' : x.stage === 'photos' ? 'Checking every photo…' : 'Unlocking…'; } });
         prog.textContent = ''; ctx.lastCheck = res; files.length = 0;
-        out.innerHTML = `<div class="bkres ${res.pass ? 'ok' : 'no'}"><div style="font-size:16px"><b>${res.pass ? '✓ PASS' : '✗ FAIL'}</b>${txt[0] ? '' : ' <span class="hint">(no summary chosen – the file checksums were not compared)</span>'}</div>${res.lines.map(l => `<div>${l.ok ? '✓' : '✗'} ${esc(l.t)}</div>`).join('')}</div>`; }
+        out.innerHTML = `<div class="bkres ${res.pass ? (res.warns.length ? 'wa' : 'ok') : 'no'}"><div style="font-size:16px"><b>${res.pass ? (res.warns.length ? '✓ PASS – with a warning' : '✓ PASS') : '✗ FAIL'}</b>${txt[0] ? '' : ' <span class="hint">(no summary chosen – the file checksums were not compared)</span>'}</div>${res.lines.map(l => `<div${l.warn ? ' class="w"' : ''}>${l.warn ? '⚠' : l.ok ? '✓' : '✗'} ${esc(l.t)}</div>`).join('')}</div>`; }
       catch (e) { prog.textContent = ''; out.innerHTML = `<div class="bkres no"><b>✗ FAIL</b> – ${esc(e.message || e)}</div>`; }
       ck.disabled = false; };
   }

@@ -83,13 +83,13 @@
   const lastSaveOf = items => { let t = ''; items.forEach(r => { ['savedAt', 'updatedAt', 'date'].forEach(k => { const v = r.data && r.data[k]; if (typeof v === 'string' && v > t && /^\d{4}-\d{2}-\d{2}/.test(v)) t = v; }); }); return t; };
 
   // where the start and end times came from, for the manifest and the summary
-  function timeInfo(s0, s1, notes) {
-    const server = s0.src === 'server' && s1.src === 'server';
+  function timeInfo(s0, s1, notes, all) {
+    const server = (all || [s0, s1]).every(x => x.src === 'server');
     const off = server ? Math.round((Date.parse(s0.pc) - Date.parse(s0.at)) / 1000) : null;
-    return { source: server ? 'server time (Firestore read time, read-only)' : 'this computer\'s clock – the server time could not be read',
-      server, pcStart: s0.pc, pcEnd: s1.pc, pcOffsetSeconds: off,
+    return { source: server ? 'server time (Firestore read time, read-only)' : 'UNVERIFIED – this computer\'s clock; the server time could not be read',
+      server, verified: server, pcStart: s0.pc, pcEnd: s1.pc, pcOffsetSeconds: off,
       pcOffsetText: off === null ? '' : Math.abs(off) < 2 ? 'right (within 2 seconds of the server)' : Math.abs(off) + ' seconds ' + (off > 0 ? 'fast' : 'slow'),
-      warning: server ? '' : 'The start and end times are from this computer\'s clock, not the server (' + (notes.join('; ') || 'not available') + '). The records themselves are not affected.' };
+      warning: server ? '' : 'The timestamps are UNVERIFIED: they are from this computer\'s clock, not the server (' + (notes.join('; ') || 'not available') + '). The records themselves are not affected, but this backup cannot be the Stage 1 acceptance baseline – make another one when the server time can be read.' };
   }
   // ---------- the whole run ----------
   async function run(opts) {
@@ -103,20 +103,33 @@
       return { at: pc, pc, src: 'computer' }; };
     const s0 = await stamp('start'), tStart = s0.at;
     const runId = opts.runId || tStart.replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-') + '-' + U().hex(U().rnd(2));
-    const changed = []; let passes = 1;
+    // CONSISTENCY (not an atomic snapshot): every pass reads every record again from the server. Pass k is compared with
+    // pass k-1 record by record (SHA-256 of the record): a record only in pass k = added, only in pass k-1 = removed,
+    // a different SHA-256 = changed. The run stops at the first pass that equals the one before it. Every record was then
+    // read in pass k-1 (before the stamp at the start of pass k) and again in pass k (after it) with the same contents, so
+    // the copy is what the server held at that stamp ("consistent at") – unless a change was made and undone between a
+    // record's two reads, which no repeated read can see. No equal pass within MAX_PASSES = not consistent = INCOMPLETE.
+    const changed = [], passStarts = [{ pass: 1, at: s0.at, src: s0.src }], stamps = [s0]; let passes = 1;
     say({ stage: 'pass', pass: 1 });
     let cur = await onePass(opts, 1), quiet = false;
     for (let k = 2; k <= (opts.maxPasses || MAX_PASSES); k++) {
       const prev = new Map(); cur.recs.forEach((r, p) => prev.set(p, r.hash)); cur = null;   // only the checksums of the earlier pass are kept
+      const sk = await stamp('pass ' + k); stamps.push(sk); passStarts.push({ pass: k, at: sk.at, src: sk.src });
       say({ stage: 'pass', pass: k }); const nxt = await onePass(opts, k); passes = k;
       const d = diff(prev, nxt.recs, k); d.forEach(x => changed.push(x)); cur = nxt;
       if (!d.length) { quiet = true; break; }
     }
-    const s1 = await stamp('end'), tEnd = s1.at;
+    const s1 = await stamp('end'), tEnd = s1.at; stamps.push(s1);
+    const last = passStarts[passStarts.length - 1];
+    const consistency = { atomic: false, method: 'repeated complete reads; each pass compared with the one before, record by record (SHA-256): added, changed, removed',
+      passes, consistent: quiet, consistentAt: quiet ? last.at : null, consistentAtVerified: quiet ? last.src === 'server' : false,
+      comparedPasses: quiet ? [passes - 1, passes] : null, passStarts,
+      limits: 'Not an atomic snapshot. A change made and undone between two reads of the same record (or a record created and deleted between them) cannot be seen. Changes after the last pass are in the next backup.' };
     // counts: Firestore's own count for each collection and person, after the last pass
     say({ stage: 'count' });
     const byCol = new Map(); cur.recs.forEach(r => { byCol.set(r.col, (byCol.get(r.col) || []).concat([r])); });
     const cols = TOP.concat(cur.people.filter(p => !p.unreadable).map(p => 'users/' + p.uid + '/items')), collections = [], problems = cur.problems.slice();
+    if (!quiet) problems.unshift('NOT CONSISTENT: records were still changing in pass ' + passes + ' (the last allowed) – ' + changed.filter(x => x.pass === passes).length + ' change(s) in that pass, so a consistent copy could not be established. Make the backup again when fewer people are working.');
     for (const c of cols) { let n = null; try { n = await G.Cloud.countServer(c); } catch (e) { if (offline(e)) throw fail('offline', 'No connection to the server while counting'); }
       const got = (byCol.get(c) || []).length; collections.push({ path: c, count: got, serverCount: n });
       if (n !== null && n !== got) problems.push(c + ': ' + got + ' read but the server counts ' + n + (quiet ? '' : ' (records were still changing)')); }
@@ -127,9 +140,13 @@
     for (const c of cols) { const list = byCol.get(c) || [], docs = {};
       for (const r of list) { records[r.col + '/' + r.id] = r.hash; docs[r.id] = await splitPhotos(r, photos); stored[r.col + '/' + r.id] = await recHash(docs[r.id]); r.data = null; }
       recordFiles.push({ name: 'records/' + c + '.json', text: JSON.stringify({ path: c, count: list.length, docs }) }); }
-    const status = problems.length ? 'INCOMPLETE' : 'COMPLETE';
+    const time = timeInfo(s0, s1, clockNote, stamps);
+    const status = problems.length ? 'INCOMPLETE' : time.verified ? 'COMPLETE' : 'COMPLETE WITH WARNING';
+    // the Stage 1 acceptance gate needs: COMPLETE, consistent, and verified server timestamps (plus the owner's real Drive check)
+    const gate = { complete: !problems.length, consistent: quiet, serverTimeVerified: time.verified, met: !problems.length && quiet && time.verified,
+      note: 'The real Google Drive check by the owner is also needed (different device; password and recovery code).' };
     const manifest = { format: 'bco-data-backup', v: 1, app: 'Blue Cranes Online', runId, createdBy: opts.by || '', keyId: opts.keyFile.keyId,
-      tStart, tEnd, time: timeInfo(s0, s1, clockNote),
+      tStart, tEnd, time, consistency, gate,
       passes, quiet, changedDuring: changed, collections, people, records, stored, photos: photos.map(({ data, ...x }) => x),
       status, problems, notInUseYet: LATER,
       note: 'Photos are as held on the server; some report photos are smaller than on the phones until build step 2 (R15).' };
@@ -154,7 +171,13 @@
     L.push('Blue Cranes Online – complete data backup summary', '');
     L.push('Run: ' + m.runId, 'Status: ' + m.status + (m.problems.length ? ' – ' + m.problems.join('; ') : ''), 'Made by: ' + (m.createdBy || '–'), 'Key ID: ' + m.keyId);
     L.push('Started: ' + m.tStart + '   Finished: ' + m.tEnd + '   (UTC, ' + m.time.source + ')');
+    L.push('Timestamps: ' + (m.time.verified ? 'VERIFIED server time' : 'UNVERIFIED'));
     if (m.time.warning) L.push('WARNING: ' + m.time.warning);
+    const cs = m.consistency;
+    L.push('Consistency: ' + (cs.consistent ? 'passes ' + cs.comparedPasses.join(' and ') + ' were identical, record by record. The copy is what the server held at ' + cs.consistentAt + (cs.consistentAtVerified ? ' (server time)' : ' (UNVERIFIED time)') + ', the start of pass ' + cs.comparedPasses[1] + '.'
+      : 'NOT ESTABLISHED – still changing after ' + cs.passes + ' passes (INCOMPLETE).'));
+    L.push('  ' + cs.limits);
+    L.push('Stage 1 acceptance gate (this backup): ' + (m.gate.met ? 'MET for the backup itself' : 'NOT MET – ' + [!m.gate.complete && 'not complete', !m.gate.consistent && 'not consistent', !m.gate.serverTimeVerified && 'timestamps unverified'].filter(Boolean).join(', ')) + '. ' + m.gate.note);
     if (m.time.pcOffsetSeconds !== null) L.push('This computer\'s clock was ' + m.time.pcOffsetText + ' (computer clock at start: ' + m.time.pcStart + ').');
     L.push('Read passes: ' + m.passes + (m.quiet ? ' (the last pass found no changes)' : ' (records were still changing – latest versions kept)'));
     L.push('Changed during the backup: ' + m.changedDuring.length + (m.changedDuring.length ? ' – ' + m.changedDuring.slice(0, 30).map(c => c.path + ' (' + c.change + ')').join(', ') + (m.changedDuring.length > 30 ? ' …' : '') : ''), '');

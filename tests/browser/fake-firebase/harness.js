@@ -17,6 +17,7 @@ module.exports = async function fakeFirebase(ctx, DB, rules = {}){
     if (op === 'get') return send(r, 200, DB[b.path] ? { exists: true, data: DB[b.path] } : { exists: false });
     if ((op === 'list' || op === 'count') && rules.readDenied && rules.readDenied(b.path)) return send(r, 403, { code: 'permission-denied' });
     if (op === 'list' && rules.onList) await rules.onList(b.path, b, DB);
+    if (op === 'count' && rules.onCount) await rules.onCount(b.path, b, DB);
     if (op === 'list' || op === 'count') { const pre = b.path + '/', w = b.w || [], ws = w.filter(x => !x.t), after = w.find(x => x.t === 'after'), lim = w.find(x => x.t === 'limit');
       let ks = Object.keys(DB).filter(k => k.startsWith(pre) && !k.slice(pre.length).includes('/')).filter(k => ws.every(x => DB[k][x.f] === x.v));
       if (op === 'count') return send(r, 200, { count: ks.length });
@@ -24,7 +25,8 @@ module.exports = async function fakeFirebase(ctx, DB, rules = {}){
       return send(r, 200, ks.map(k => ({ id: k.slice(pre.length), data: DB[k] }))); }
     const ops = op === 'batch' ? b.ops : [Object.assign({ op }, b)];
     if (!ops.every(allowed)) return send(r, 403, { code: 'permission-denied' });   // all or nothing, like a batch
-    ctl.writes = (ctl.writes || 0) + ops.length; ctl.writeLog = (ctl.writeLog || []).concat(ops.map(o => o.op + ' ' + o.path)); ops.forEach(apply); return send(r, 200, true); });
+    ctl.writes = (ctl.writes || 0) + ops.length; ctl.writeLog = (ctl.writeLog || []).concat(ops.map(o => o.op + ' ' + o.path));
+    ctl.writeDetail = (ctl.writeDetail || []).concat(ops.map(o => ({ op: o.op, path: o.path, merge: !!o.merge, keys: Object.keys(o.data || {}).sort(), data: o.data, t: Date.now() }))); ops.forEach(apply); return send(r, 200, true); });
   // Firestore REST batchGet: the server's own read time (Cloud.serverTime). ctl.serverSkew = server time minus this computer's clock (ms)
   await ctx.route(/firestore\.googleapis\.com\/v1\/projects\/[^/]+\/databases\/\(default\)\/documents:batchGet/, async r => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST' };

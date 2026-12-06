@@ -9,7 +9,7 @@
   const dec = new TextDecoder();
   async function check(o) {
     const C = G.BCCrypto, U = C.util, lines = [], bad = [];
-    const ok = t => lines.push({ ok: true, t }), no = t => { lines.push({ ok: false, t }); bad.push(t); };
+    const ok = t => lines.push({ ok: true, t }), no = t => { lines.push({ ok: false, t }); bad.push(t); }, warns = [], warn = t => { lines.push({ ok: true, warn: true, t }); warns.push(t); };
     const say = x => { if (o.onProgress) o.onProgress(x); };
     // 1. the summary (optional)
     let sum = null;
@@ -68,8 +68,17 @@
     if (rN !== total) no(rN + ' records found, the manifest lists ' + total);
     ok(rOk + ' of ' + total + ' records: SHA-256 identical to the moment they were backed up' + (keep ? ' (each rebuilt with its photos, byte for byte)' : ' (with the SHA-256 of every photo they name)'));
     if (sum) { let same = true; sum.counts.forEach(([p, n]) => { if (counts[p] !== n) { same = false; no('Count for ' + p + ' differs from the summary (' + counts[p] + ' / ' + n + ')'); } }); if (same) ok('Record counts match the summary for all ' + sum.counts.length + ' collections'); }
-    if (m.status !== 'COMPLETE') no('The backup itself was marked ' + m.status + ': ' + (m.problems || []).join('; '));
-    return { pass: !bad.length, lines, bad, manifest: m, hashes, rebuilt: full, opened: allPhotos ? { records: recordsText, photos: allPhotos } : null };
+    // the backup's own status: INCOMPLETE fails; COMPLETE WITH WARNING (timestamps unverified) opens but is flagged
+    if (m.status === 'COMPLETE WITH WARNING') warn('The backup was marked COMPLETE WITH WARNING: ' + ((m.time && m.time.warning) || 'timestamps unverified'));
+    else if (m.status !== 'COMPLETE') no('The backup itself was marked ' + m.status + ': ' + (m.problems || []).join('; '));
+    const cs = m.consistency;
+    if (cs && cs.consistent) ok('Consistent: read passes ' + cs.comparedPasses.join(' and ') + ' were identical – the copy is the server as at ' + cs.consistentAt + (cs.consistentAtVerified ? ' (server time)' : ' (unverified time)') + '; not an atomic snapshot');
+    // the Stage 1 acceptance gate needs verified server timestamps (an older backup without them does not count)
+    const gate = { complete: m.status === 'COMPLETE' || m.status === 'COMPLETE WITH WARNING', consistent: !!(cs && cs.consistent), serverTimeVerified: !!(m.time && m.time.verified) };
+    gate.met = !bad.length && gate.complete && gate.consistent && gate.serverTimeVerified;
+    if (gate.met) ok('Stage 1 acceptance gate – this backup: COMPLETE, consistent, timestamps VERIFIED server time. (Do this check on a different device, from drive.google.com, with the password AND with the recovery code.)');
+    else warn('Stage 1 acceptance gate – this backup does NOT count: ' + [!gate.complete && 'not complete', !gate.consistent && 'consistency not established', !gate.serverTimeVerified && 'timestamps UNVERIFIED (not server time)', bad.length && 'the check failed'].filter(Boolean).join(', ') + '.');
+    return { pass: !bad.length, gate, warns, lines, bad, manifest: m, hashes, rebuilt: full, opened: allPhotos ? { records: recordsText, photos: allPhotos } : null };
   }
   function refs(v, out) { out = out || []; if (Array.isArray(v)) v.forEach(x => refs(x, out)); else if (v && typeof v === 'object') { if (typeof v.$file === 'string' && v.$sha256) out.push(v); else Object.keys(v).forEach(k => refs(v[k], out)); } return out; }
   function putBack(v, photos) {
