@@ -14,7 +14,7 @@
   .field{display:flex;flex-direction:column;gap:4px} .field label{font-weight:600;font-size:14px} .field input[type=password]{height:42px;border:1.5px solid var(--field);border-radius:8px;padding:0 10px;font-size:16px}
   .row{display:flex;align-items:center} .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;border:0;font-weight:700;font-size:15px;cursor:pointer}
   .btn.navy,.btn.primary{background:var(--navy);color:#fff} .btn.secondary{background:#E8EDF5;color:var(--navy)} .btn:disabled{opacity:.5}
-  .save{margin-top:8px}
+  .save{margin-top:8px} [hidden]{display:none !important}   /* .card sets display:flex, which would otherwise show hidden boxes */
 </style>
 </head>
 <body>

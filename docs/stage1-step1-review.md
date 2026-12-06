@@ -29,6 +29,7 @@ This report replaces all earlier Step 1 reports. It covers the whole build and a
 | 1 | Server-time fallback: COMPLETE WITH WARNING with the timestamp marked unverified; the gate still requires verified server time | **Done** – section 4 |
 | 2 | Export consistency explained precisely (additions, changes, deletions, between collection reads, after the 4th pass); no atomic-snapshot claim; INCOMPLETE if consistency cannot be established | **Done** – section 3. **Behaviour changed:** a backup still changing after 4 passes was COMPLETE and is now INCOMPLETE. |
 | 3 | Last-seen write: document and test the difference between the backup process (no writes) and the existing Admin page | **Done** – section 5. The stricter test also found a **second existing Admin-page write** (the client-register refresh). It is documented and tested, and it does not happen during the backup. |
+| – | Found while making the screenshots | **Fixed:** on the stand-alone "Open backup file" page, the "Save the opened data as a ZIP" box was **visible before any check and after a FAIL**. The page's card style overrode `hidden`. Its button did nothing without a PASS, but it should not be shown at all. The fix is one CSS line. The tests now check that the box is really **visible on screen** only after a PASS (before: they only checked the `hidden` marker). With the fix removed, the new tests fail. |
 
 Earlier rounds:
 - **Round 1:** the build itself.
@@ -204,10 +205,10 @@ After every backup, Admin shows a yellow "Not finished yet – the real Google D
 |---|---|---|
 | `backup-crypto` | 35 / 35 | E1 standard vectors (Wycheproof AES-GCM 66 and RSA-OAEP 37, RFC 7914 PBKDF2, RFC 5869 HKDF, BIP-39 Trezor), E2–E8, E10 independent Python `cryptography` both ways, E12 speed, P1–P11 (10,000 files with no repeated key or nonce) |
 | `data-export` | 46 / 46 | read-only (0 writes; the code calls only the 3 read functions), every record, counts, photos byte-identical, encrypted; consistency facts and "not atomic"; gate MET / NOT MET; server time (start, each pass, end) read only from the own users record; unverified time → COMPLETE WITH WARNING and gate NOT MET, check PASS with a gate warning; check PASS / FAIL cases (damaged, wrong password, tampered record or photo); F1–F10 (F4 → INCOMPLETE and its check FAILS; F7 changes before being read; F8 change between collection reads in the last pass; F9 after the last pass → INCOMPLETE; F10 the known limit); F6 / P12 connection lost; offline FAILED; unreadable person INCOMPLETE; 3-part ≈270 MB backup; missing part FAILS |
-| `admin-backup` | 52 / 52 | the real Admin page: owner-only setup, password rules, sheet printed and never saved, words gone after printing (and after a wrong word), not in storage, 4-word check, 3 reload tests, server-time key file, E11; **backup process 0 writes and 0 page loads; "last seen" one stamp per page open; register refresh the only other write and never during the backup; all other records unchanged**; first backup with server time and the "Not finished yet" box; second device offline from the file (recovery code and password PASS; wrong password and damaged file FAIL; no network request); second admin computer: **check process 0 writes**, gate line shown; untested key refused |
+| `admin-backup` | 53 / 53 | the real Admin page: owner-only setup, password rules, sheet printed and never saved, words gone after printing (and after a wrong word), not in storage, 4-word check, 3 reload tests, server-time key file, E11; **backup process 0 writes and 0 page loads; "last seen" one stamp per page open; register refresh the only other write and never during the backup; all other records unchanged**; first backup with server time and the "Not finished yet" box; second device offline from the file (recovery code and password PASS; wrong password and damaged file FAIL; no network request); second admin computer: **check process 0 writes**, gate line shown; untested key refused |
 | `backup-coverage` | 3 / 3 | every collection in `firestore.rules` is in the backup; adding one makes the test fail |
 | Existing: shared-office, office-sync, multi-day, client-register, admin-downloads | 15, 31, 18, 17, 14 (95 / 95) | the rest of the app is unaffected |
-| **Total** | **231 passed, 0 failed** | (was 214 in round 2; +17 new tests for consistency, timestamps and writes) |
+| **Total** | **232 passed, 0 failed** | (was 214 in round 2; +18 new tests for consistency, timestamps, writes and the save box) |
 
 **Where the output is:** the actual output of every run is in `test-results/`, one file per suite, plus `00-overview.txt`. Each line starts with PASS or FAIL.
 
@@ -218,6 +219,7 @@ After every backup, Admin shows a yellow "Not finished yet – the real Google D
 - short words found inside encoded key data;
 - the server-time read count, after adding a read per pass;
 - Admin-page writes not separated by kind. Fixing this one found the register refresh (section 5).
+- The save box was tested by its `hidden` marker rather than by what is visible on screen. Fixing this one found the bug above.
 
 ## 9. Differences from the specification wording, and open decisions
 
