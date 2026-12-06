@@ -20,6 +20,9 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
       { id:'a2', serial:'SW-002', desc:'Web sling', swl:'2000', len:'2', loc:'Workshop', status:'UNSAFE', reason:'Cut in the webbing', t:1 },
       { id:'a3', serial:'SW-003', desc:'Shackle', swl:'3250', loc:'Workshop', status:'SAFE', t:1 } ] },
     // scheduled: an inspection (its number may not be used) and a delivery (its number may be used for its supply)
+    // a second client, so the search has something to leave out
+    'users/u-tiaanbccoza/items/eq-2026-05-10_6990': { kind:'equipment', id:'2026-05-10_6990', customer:'Tulbagh Winery', location:'Tulbagh', date:'2026-05-10', job:'6990', tech:'Tiaan van Tonder', savedAt:1, signoff:{ at:'2026-05-10T14:00:00Z' }, rows:[
+      { id:'b1', serial:'TW-01', desc:'Shackle', swl:'2000', loc:'Cellar', status:'SAFE', t:1 } ] },
     'jobs/J-7002': { card:'7002', customer:'SPIER WINES', tech:'tiaan@bc.co.za', date:day(2), status:'planned', task:'Inspection' },
     'jobs/J-7003': { card:'7003', customer:'SPIER WINES', tech:'tiaan@bc.co.za', date:day(0), status:'planned', task:'Delivery / supply' } };
   const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:1000 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
@@ -33,7 +36,25 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   await p.click('[data-tab="supply"]'); await p.waitForTimeout(3000);
   await p.click('#suNewOpen'); await p.waitForTimeout(300);
   const typ = async (sel, v) => { await p.fill(sel, v); await p.locator(sel).dispatchEvent('input'); await p.locator(sel).dispatchEvent('change'); await p.waitForTimeout(250); };
-  await typ('#suCust', 'Spier Wines (Pty) Ltd');
+  // the client: tap ▾ for all clients, or type to search
+  await p.click('[data-combo="suCust"]'); await p.waitForTimeout(300);
+  let opts0 = await p.locator('#suCustList .comboOpt').allInnerTexts();
+  check('client ▾ opens the list of all clients (name, items, sites)', await p.isVisible('#suCustList') && opts0.length === 2 && /Spier Wines \(Pty\) Ltd\s+3 items · Stellenbosch/.test(opts0.join('|')) && /Tulbagh Winery\s+1 items · Tulbagh/.test(opts0.join('|')), opts0.join(' | '));
+  await p.screenshot({ path:path.join(SHOTS, 'supply-0-clients.png') });
+  await p.click('[data-combo="suCust"]'); await p.waitForTimeout(200);
+  check('tapping ▾ again closes it', !(await p.isVisible('#suCustList')));
+  await p.click('#suCust'); await p.keyboard.type('spi', { delay:40 }); await p.waitForTimeout(300);
+  opts0 = await p.locator('#suCustList .comboOpt').allInnerTexts();
+  check('typing searches the clients ("spi" → only Spier Wines)', opts0.length === 1 && /Spier Wines/.test(opts0[0]), opts0.join(' | '));
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+  check('choosing a client fills it in, and its only site (Stellenbosch)', (await p.inputValue('#suCust')) === 'Spier Wines (Pty) Ltd' && (await p.inputValue('#suSite')) === 'Stellenbosch', (await p.inputValue('#suCust')) + ' / ' + (await p.inputValue('#suSite')));
+  await p.click('#suCust'); await p.fill('#suCust', ''); await p.keyboard.type('xyz', { delay:30 }); await p.waitForTimeout(300);
+  check('no match: says it will be a new client', /No client found – "xyz" will be a new client/.test(await p.innerText('#suCustList')));
+  await p.keyboard.press('Escape'); await p.click('[data-combo="suCust"]'); await p.waitForTimeout(200);
+  await p.locator('#suCustList .comboOpt', { hasText:'Spier Wines' }).dispatchEvent('pointerdown'); await p.waitForTimeout(500);
+  check('choosing from the ▾ list with a tap works too', (await p.inputValue('#suCust')) === 'Spier Wines (Pty) Ltd');
+  await p.click('[data-combo="suSite"]'); await p.waitForTimeout(200);
+  check("site ▾ lists the client's sites", (await p.locator('#suSiteList .comboOpt').allInnerTexts()).join() === 'Stellenbosch'); await p.keyboard.press('Escape');
   const hint = await p.innerText('#suCustHint');
   check('client found on Client inventories, next item no worked out from their own numbers (SW-004)', /On Client inventories – 3 items/.test(hint) && /next item no SW-004/.test(hint), hint);
   await typ('#suJob', '7002'); let w = await p.innerText('#suJobWarn');
@@ -42,7 +63,6 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   check("job number already on the client's inventory is refused", /already used by a job on Spier Wines/.test(w), w);
   await typ('#suJob', '7003'); w = await p.isVisible('#suJobWarn');
   check('the scheduled Delivery / supply job\'s own number may be used', !w);
-  await typ('#suSite', 'Stellenbosch');
   await p.locator('#suTech').selectOption('rec:t2'); await p.waitForTimeout(300);
   await p.click('[data-sutype="LOAD TEST"]'); await p.waitForTimeout(200); await p.click('[data-sufreq="3"]'); await p.waitForTimeout(200);
   const opts = await p.locator('#suTech option').allInnerTexts();
@@ -93,6 +113,24 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   check('shackle and sling: lifting tackle inspection certificates', (flat.match(/LIFTING TACKLE/gi) || []).length >= 2, (flat.match(/LIFTING TACKLE/gi) || []).length + 'x');
   check('signed in the name of Office Admin, client and items on the certificates', /OFFICE ADMIN/i.test(flat) && /SPIER WINES/.test(flat) && /SW-004/.test(flat) && /SW-005/.test(flat) && /SW-006/.test(flat), ['OFFICE ADMIN', 'SPIER WINES', 'SW-004', 'SW-005', 'SW-006'].map(x => x + ':' + new RegExp(x, 'i').test(flat)).join(' ') + ' | rows ' + rows.map(r => r.serial + '/' + r.desc).join(', '));
   // ---- not on Paper jobs; joins Client inventories without changing anything there ----
+  // ---- is the client's inventory updated? ----
+  { const st = await p.getAttribute('[data-suinv]', 'data-suinv'), tx = await p.innerText('[data-suinv]'), at = await p.innerText('#suRegAt');
+    check("each supply shows that the client's inventory is updated (all 3 items on the list)", st === 'ok' && /✓ Client's inventory updated – all 3 items on Spier Wines \(Pty\) Ltd's list/.test(tx), tx);
+    check('and when Client inventories were last updated, shared with the technicians', /Client inventories updated today \d\d:\d\d · shared with the technicians/.test(at), at); }
+  // another admin adds a 4th item later: not on the client's list until it is updated
+  DB[id].rows = DB[id].rows.concat([{ id:'x4', serial:'SW-007', desc:'Eye bolt', swl:'500', status:'SAFE', t:Date.now() }]); DB[id].upd = { at:Date.now() + 1000, by:'b@bc.co.za', name:'Other Admin' }; DB[id].savedAt = Date.now() + 1000;   // as a real save by another admin
+  await p.click('[data-tab="paper"]'); await p.waitForTimeout(1500); await p.click('[data-tab="supply"]'); await p.waitForTimeout(2500);
+  { const st = await p.getAttribute('[data-suinv]', 'data-suinv'), tx = await p.innerText('[data-suinv]');
+    check("after a change, it says the client's inventory is not updated yet", st === 'no' && /⚠ Client's inventory not updated yet/.test(tx) && /Update client inventories/.test(tx), tx); }
+  await p.click('#suRegUpd'); await p.waitForFunction(() => { const e = document.querySelector('[data-suinv]'); return e && e.dataset.suinv === 'ok'; }, null, { timeout:30000 }).catch(() => {});
+  { const tx = await p.innerText('[data-suinv]');
+    check('↻ Update client inventories → updated, all 4 items on the list', /✓ Client's inventory updated – all 4 items/.test(tx), tx);
+    const reg = await p.evaluate(async () => (await window.Cloud.listRegister()).find(c => /spier/i.test(c.name)));
+    check('…and the shared Client inventories has the new item too', !!(reg && reg.items.find(x => x.serial === 'SW-007'))); }
+  await p.screenshot({ path:path.join(SHOTS, 'supply-3-list.png'), fullPage:true });
+  DB[id].rows = DB[id].rows.filter(r => r.id !== 'x4'); DB[id].savedAt = Date.now() + 2000; DB[id].upd = { at:Date.now() + 2000, by:'b@bc.co.za', name:'Other Admin' };   // back to the 3 supplied items
+  await p.click('[data-tab="paper"]'); await p.waitForTimeout(1500); await p.click('[data-tab="supply"]'); await p.waitForTimeout(2000);
+  await p.click('#suRegUpd'); await p.waitForTimeout(3000);
   await p.click('[data-tab="paper"]'); await p.waitForTimeout(2500); t = (await p.innerText('main')).replace(/\s+/g, ' ');
   check('the supply is not listed under Paper jobs', !/Job 7003/.test(t));
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(5000);
