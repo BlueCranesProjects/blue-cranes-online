@@ -104,7 +104,7 @@
   function vBackup() {
     const kf = keyFile(), ready = kf && kf.tested && kf.tested.pw && kf.tested.rc, last = ls.get(LAST);
     return `<section class="card wide" id="bkRun"><h2>Download data backup</h2>
-      <p class="hint">A complete copy of every record on the server – jobs, paper jobs, settings, client inventories, admins, people, and every technician's time sheets, inventories, reports, photos and signatures – locked with the backup key. <b>Read-only: it changes nothing.</b> It reads everything again until nothing changes, so work saved while it runs is not missed. Then copy the file(s) and the summary into Blue Cranes backups on Google Drive and check them from another device.</p>
+      <p class="hint">A complete copy of every record on the server – jobs, paper jobs, settings, client inventories, admins, people, and every technician's time sheets, inventories, reports, photos and signatures – locked with the backup key. <b>Read-only: it changes nothing.</b> It reads everything at least twice, until two complete reads match (a stable two-pass export – not a point-in-time snapshot; the summary lists its limits). Then copy the file(s) and the summary into Blue Cranes backups on Google Drive and check them from another device.</p>
       ${last ? `<p class="hint">Last data backup on this computer: <b>${esc(nice(last.at))}</b> – ${esc(last.status)}, ${esc(last.files)} file(s).</p>` : ''}
       <button class="btn primary" id="bkGo" style="width:auto" ${ready ? '' : 'disabled'}>⬇ Download data backup</button>
       ${ready ? '' : '<p class="hint">Set up or load the backup key first.</p>'}
@@ -193,8 +193,8 @@
           ${m.changedDuring.length ? `<div>Changed while the backup ran: ${m.changedDuring.length} (listed in the summary).</div>` : ''}${m.problems.map(p => `<div>⚠ ${esc(p)}</div>`).join('')}
           ${r.files.map(f => `<div>📦 ${esc(f.name)} – ${(f.size / 1048576).toFixed(1)} MB – SHA-256 ${esc(f.sha256.slice(0, 16))}…</div>`).join('')}<div>📝 ${esc(r.summary.name)}</div>
           ${m.time.verified ? `<div>🕒 Timestamps VERIFIED (server time)${Math.abs(m.time.pcOffsetSeconds) >= 2 ? ' – this computer\'s clock is ' + esc(m.time.pcOffsetText) : ''}.</div>` : `<div class="w">⚠ ${esc(m.time.warning)}</div>`}
-          <div>${m.consistency.consistent ? '✓ Consistent: read passes ' + m.consistency.comparedPasses.join(' and ') + ' were identical (the server as at ' + esc(nice(m.consistency.consistentAt)) + ').' : '⚠ Consistency NOT established – still changing after ' + m.consistency.passes + ' passes.'}</div>
-          <div><b>Stage 1 acceptance gate (this backup): ${m.gate.met ? 'met for the backup itself' : 'NOT MET'}</b>${m.gate.met ? '' : ' – ' + esc([!m.gate.complete && 'not complete', !m.gate.consistent && 'not consistent', !m.gate.serverTimeVerified && 'timestamps unverified'].filter(Boolean).join(', ')) + '. Make another backup.'}</div></div>
+          <div>${m.stability.stable ? '✓ Stable two-pass export: read passes ' + m.stability.matchedPasses.join(' and ') + ' matched, record by record. Not a point-in-time snapshot (limits in the summary).' : '⚠ Not stable – still changing after ' + m.stability.passes + ' passes.'}</div>
+          <div><b>Stage 1 acceptance gate (this backup): ${m.gate.met ? 'met for the backup itself' : 'NOT MET'}</b>${m.gate.met ? '' : ' – ' + esc([!m.gate.complete && 'not complete', !m.gate.stable && 'not stable', !m.gate.serverTimeVerified && 'timestamps unverified'].filter(Boolean).join(', ')) + '. Make another backup.'}</div></div>
           <div class="bkres no" id="bkGate" style="margin-top:8px;background:#FFF8E1;border-color:#B7791F"><div><b>Not finished yet – the real Google Drive check is still to do by you.</b> This page cannot do it or see it. The backup only counts once all of these are done:</div>
           <div>1. Upload all ${r.files.length} backup file(s), the summary .txt and the key file to Blue Cranes backups on the business Google Drive. Wait until Drive shows them uploaded.</div>
           <div>2. On a <b>different</b> device, download them from drive.google.com (not from this computer's folder).</div>
@@ -212,7 +212,7 @@
       const how = root.querySelector('input[name="ckHow"]:checked').value; ck.disabled = true; prog.textContent = 'Opening…';
       try { const files = [], txt = chosen.filter(f => /\.txt$/i.test(f.name));
         for (const f of chosen.filter(f => !/\.txt$/i.test(f.name))) files.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
-        const res = await G.BCBackupCheck.check({ files, keyFile: kf, keepAll: ctx.mode === 'tools', summaryText: txt[0] ? await txt[0].text() : null, password: how === 'pw' ? $('ckPw').value : undefined, recovery: how === 'rc' ? ckWords() : undefined,
+        const res = await G.BCBackupCheck.check({ files, keyFile: kf, summaryText: txt[0] ? await txt[0].text() : null, password: how === 'pw' ? $('ckPw').value : undefined, recovery: how === 'rc' ? ckWords() : undefined,
           onProgress: x => { prog.textContent = x.stage === 'open' ? 'Opening ' + x.name + '…' : x.stage === 'records' ? 'Checking every record…' : x.stage === 'photos' ? 'Checking every photo…' : 'Unlocking…'; } });
         prog.textContent = ''; ctx.lastCheck = res; files.length = 0;
         out.innerHTML = `<div class="bkres ${res.pass ? (res.warns.length ? 'wa' : 'ok') : 'no'}"><div style="font-size:16px"><b>${res.pass ? (res.warns.length ? '✓ PASS – with a warning' : '✓ PASS') : '✗ FAIL'}</b>${txt[0] ? '' : ' <span class="hint">(no summary chosen – the file checksums were not compared)</span>'}</div>${res.lines.map(l => `<div${l.warn ? ' class="w"' : ''}>${l.warn ? '⚠' : l.ok ? '✓' : '✗'} ${esc(l.t)}</div>`).join('')}</div>`; }

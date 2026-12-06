@@ -29,7 +29,7 @@
     // each part is opened, its files checked by SHA-256 and then let go, so large backups fit in memory;
     // photos are kept (to rebuild every record exactly, byte for byte) only while the photos total less than 64 MB
     const JSZip = await G.BCBackup.loadZip(), FULL_MAX = 64 * 1048576; let runId = null, of = null, m = null; const seen = new Set();
-    const parts = [], photoHash = {}, photoKeep = {}, recordsText = {}, allPhotos = o.keepAll ? {} : null; let keepBytes = 0, keep = true;
+    const parts = [], photoHash = {}, photoKeep = {}, recordsText = {}; let keepBytes = 0, keep = true;
     for (const f of files) { say({ stage: 'open', name: f.name });
       let z; try { const h = C.readHeader(f.bytes); if (h.keyId !== o.keyFile.keyId) { no(f.name + ': made with key ' + h.keyId + ', not ' + o.keyFile.keyId); continue; }
         z = await JSZip.loadAsync(await C.openFile(f.bytes, priv)); }
@@ -40,7 +40,7 @@
       for (const name of part.entries) { const e = z.file(name); if (!e) { no(f.name + ': ' + name + ' is missing inside'); continue; }
         if (name === 'manifest.json') m = JSON.parse(await e.async('string'));
         else if (/^records\//.test(name)) recordsText[name] = await e.async('string');
-        else { const bytes = await e.async('uint8array'); photoHash[name] = { sha256: await U.sha256hex(bytes), bytes: bytes.length }; if (allPhotos) allPhotos[name] = bytes;
+        else { const bytes = await e.async('uint8array'); photoHash[name] = { sha256: await U.sha256hex(bytes), bytes: bytes.length };
           if (keep) { keepBytes += bytes.length; if (keepBytes > FULL_MAX) { keep = false; Object.keys(photoKeep).forEach(k => delete photoKeep[k]); } else photoKeep[name] = bytes; } } }
       parts.push(part.part); z = null;
       ok(f.name + ': opened – every piece passed (part ' + part.part + ' of ' + part.of + ', ' + part.entries.length + ' files inside)'); }
@@ -71,14 +71,14 @@
     // the backup's own status: INCOMPLETE fails; COMPLETE WITH WARNING (timestamps unverified) opens but is flagged
     if (m.status === 'COMPLETE WITH WARNING') warn('The backup was marked COMPLETE WITH WARNING: ' + ((m.time && m.time.warning) || 'timestamps unverified'));
     else if (m.status !== 'COMPLETE') no('The backup itself was marked ' + m.status + ': ' + (m.problems || []).join('; '));
-    const cs = m.consistency;
-    if (cs && cs.consistent) ok('Consistent: read passes ' + cs.comparedPasses.join(' and ') + ' were identical – the copy is the server as at ' + cs.consistentAt + (cs.consistentAtVerified ? ' (server time)' : ' (unverified time)') + '; not an atomic snapshot');
+    const sb = m.stability;
+    if (sb && sb.stable) ok('Stable two-pass export: read passes ' + sb.matchedPasses.join(' and ') + ' matched, record by record. Not a point-in-time snapshot – a change undone between two reads cannot be detected (see the summary).');
     // the Stage 1 acceptance gate needs verified server timestamps (an older backup without them does not count)
-    const gate = { complete: m.status === 'COMPLETE' || m.status === 'COMPLETE WITH WARNING', consistent: !!(cs && cs.consistent), serverTimeVerified: !!(m.time && m.time.verified) };
-    gate.met = !bad.length && gate.complete && gate.consistent && gate.serverTimeVerified;
-    if (gate.met) ok('Stage 1 acceptance gate – this backup: COMPLETE, consistent, timestamps VERIFIED server time. (Do this check on a different device, from drive.google.com, with the password AND with the recovery code.)');
-    else warn('Stage 1 acceptance gate – this backup does NOT count: ' + [!gate.complete && 'not complete', !gate.consistent && 'consistency not established', !gate.serverTimeVerified && 'timestamps UNVERIFIED (not server time)', bad.length && 'the check failed'].filter(Boolean).join(', ') + '.');
-    return { pass: !bad.length, gate, warns, lines, bad, manifest: m, hashes, rebuilt: full, opened: allPhotos ? { records: recordsText, photos: allPhotos } : null };
+    const gate = { complete: m.status === 'COMPLETE' || m.status === 'COMPLETE WITH WARNING', stable: !!(sb && sb.stable), serverTimeVerified: !!(m.time && m.time.verified) };
+    gate.met = !bad.length && gate.complete && gate.stable && gate.serverTimeVerified;
+    if (gate.met) ok('Stage 1 acceptance gate – this backup: COMPLETE, stable two-pass export, timestamps VERIFIED server time. (Do this check on a different device, from drive.google.com, with the password AND with the recovery code.)');
+    else warn('Stage 1 acceptance gate – this backup does NOT count: ' + [!gate.complete && 'not complete', !gate.stable && 'not a stable two-pass export', !gate.serverTimeVerified && 'timestamps UNVERIFIED (not server time)', bad.length && 'the check failed'].filter(Boolean).join(', ') + '.');
+    return { pass: !bad.length, gate, warns, lines, bad, manifest: m, hashes, rebuilt: full };   // the opened records and photos are never handed out: Step 1 only verifies the encrypted backup
   }
   function refs(v, out) { out = out || []; if (Array.isArray(v)) v.forEach(x => refs(x, out)); else if (v && typeof v === 'object') { if (typeof v.$file === 'string' && v.$sha256) out.push(v); else Object.keys(v).forEach(k => refs(v[k], out)); } return out; }
   function putBack(v, photos) {

@@ -2,10 +2,10 @@
 
 For: independent reviewer (ChatGPT)
 From: Claude (implementation)
-Date: 6 December 2026 (review round 3)
+Date: 6 December 2026 (review round 4 – final)
 Specification: Stage 1 Repair Specification v3.6 (final)
 
-This report replaces all earlier Step 1 reports. It covers the whole build and all three review rounds.
+This report replaces all earlier Step 1 reports. It covers the whole build and all four review rounds.
 
 ---
 
@@ -22,18 +22,22 @@ This report replaces all earlier Step 1 reports. It covers the whole build and a
 | `sw.js` version, README, project brief | Unchanged |
 | Step 2 | Not started |
 
-## 1. Review round 3 – the three points
+## 1. Review round 4 – the two final requirements
 
 | # | Request | Done |
 |---|---|---|
-| 1 | Server-time fallback: COMPLETE WITH WARNING with the timestamp marked unverified; the gate still requires verified server time | **Done** – section 4 |
-| 2 | Export consistency explained precisely (additions, changes, deletions, between collection reads, after the 4th pass); no atomic-snapshot claim; INCOMPLETE if consistency cannot be established | **Done** – section 3. **Behaviour changed:** a backup still changing after 4 passes was COMPLETE and is now INCOMPLETE. |
-| 3 | Last-seen write: document and test the difference between the backup process (no writes) and the existing Admin page | **Done** – section 5. The stricter test also found a **second existing Admin-page write** (the client-register refresh). It is documented and tested, and it does not happen during the backup. |
-| – | Found while making the screenshots | **Fixed:** on the stand-alone "Open backup file" page, the "Save the opened data as a ZIP" box was **visible before any check and after a FAIL**. The page's card style overrode `hidden`. Its button did nothing without a PASS, but it should not be shown at all. The fix is one CSS line. The tests now check that the box is really **visible on screen** only after a PASS (before: they only checked the `hidden` marker). With the fix removed, the new tests fail. |
+| 1 | Describe the export as a **stable two-pass export** with documented limits, never as an unconditional point-in-time snapshot – in the manifest, the summary and the wording users see | **Done** – section 3. The manifest block is now `stability` (`method: "stable two-pass export"`, `pointInTimeSnapshot: false`, `limits`). It replaces `consistency`, `consistentAt` and `atomic`. The summary says "Export: STABLE TWO-PASS EXPORT … Limits: Not a point-in-time snapshot…". The Admin result and the check say "Stable two-pass export … Not a point-in-time snapshot". Tests fail if the words "consistent", "atomic" or "the copy is what the server held" come back. |
+| 2 | **Remove the unencrypted ZIP export** from Step 1 | **Done** – section 7.1. Removed: the save box, its button and script from `tools/open-backup.html`; the `keepAll` option and the `opened` data (decrypted records and photos) from `shared/backup-check.js`; the option's use in `shared/backup-ui.js`. Nothing in Step 1 can now make an unencrypted copy. Tests updated: see section 8. |
+| – | Admin client-register refresh | **Left unchanged**, as instructed. Recorded as a **future review item** (section 9). |
 
 Earlier rounds:
 - **Round 1:** the build itself.
-- **Round 2:** recovery words cleared from the screen after printing; server time read without writing; the real Google Drive check kept as an outstanding manual gate. Sections 4, 6 and 7.
+- **Round 2:** recovery words cleared from the screen after printing; server time read without writing; the real Google Drive check kept as an outstanding manual gate.
+- **Round 3:**
+  - COMPLETE WITH WARNING when the server time cannot be read;
+  - INCOMPLETE when no two passes match (it used to be COMPLETE);
+  - the backup process tested as making 0 writes, separately from the existing Admin-page writes;
+  - a display fault in the (now removed) save box fixed.
 
 ## 2. What was built
 
@@ -47,9 +51,9 @@ Earlier rounds:
 | Verification on a second device | "Check a backup file" in Admin, plus the stand-alone **Open backup file** page (one file that works offline) | `shared/backup-check.js`, `tools/open-backup.html` |
 | Automated tests and a report | Section 8, plus this report | `tests/…`, `docs/stage1-step1-review.md` |
 
-## 3. Export consistency – exactly how it works
+## 3. The export: a stable two-pass export
 
-**It is not an atomic snapshot**, and it is not described as one. The manifest says `"atomic": false`.
+It is a **stable two-pass export with documented limits**. It is **not a point-in-time snapshot**, and nothing in the app, the manifest or the summary calls it one. The manifest says `"method": "stable two-pass export"` and `"pointInTimeSnapshot": false`, and gives the limits in words.
 
 ### 3.1 One pass
 - **Order:** `jobs`, `office`, `settings`, `register`, `admins`, `users`, then each person's `users/{uid}/items`. The list of people comes from the `users` read in the same pass.
@@ -66,29 +70,29 @@ Pass k is compared with pass k−1, record by record, using each record's path a
 Every difference is listed in the manifest and the summary, with the pass in which it was found.
 
 ### 3.3 The stop rule
-- The run stops at the **first pass that is identical to the pass before it**. That backup is **consistent**.
-- At most 4 passes. **If pass 4 still differs from pass 3, consistency is not established and the backup is INCOMPLETE** ("NOT CONSISTENT…"). Its "consistent at" time is empty, and the check of such a backup FAILS. *(Changed in this round: it used to be COMPLETE.)*
+- The run stops at the **first pass that matches the pass before it**, record by record. That backup is a **stable two-pass export**: two complete reads found no difference.
+- At most 4 passes. **If pass 4 still differs from pass 3, no two passes matched, and the backup is INCOMPLETE** ("NOT STABLE…"). The check of such a backup FAILS.
 
-### 3.4 Why two identical passes give a consistent copy, and what that means
-- **Timing:** let T be the server time read at the start of the last pass (k). Every record's read in pass k−1 happened **before** T, because pass k−1 had finished. Its read in pass k happened **after** T.
-- **Same content:** both reads returned the same content. So each record held that content at T, unless it was changed and changed back between its two reads.
-- **Existence:** the same holds for whether a record existed. If it is in both passes, it existed at T. If it is in neither, it did not exist at T, unless it was created and deleted between the reads.
-- **Result:** this is true for every record **at the same moment T**. So the copy equals what the server held at T. The manifest records this as `consistency.consistentAt`, with whether that time is server-verified, and the passes that were compared.
+### 3.4 What two matching passes show – and what they cannot
+- **What they show:** every record was read in pass k−1 and again in pass k, and both reads returned the same content. Every record found in one pass was found in the other.
+- **Timing:** pass k−1 had finished before pass k started. Pass k's start time is recorded as `stability.secondPassStartedAt`, server time.
+- **What they cannot show:** two matching passes **cannot rule out a record changing and changing back** between its two reads, or a record being **created and deleted** between them. Such changes are not detected, so the export is not described as a snapshot of any single moment.
+- **Changes after the matching pass** are not in this backup. They are in the next one.
 
 ### 3.5 Every case
 
 | When the change happens | What the backup does | Test |
 |---|---|---|
 | During a pass, to a record **not yet read** in that pass (any collection) | This pass differs from the one before, so another pass runs. The latest version is kept, and the change is listed. | F1, F2, F7 |
-| During a pass, to a record **already read** in that pass – including **between collection reads** (e.g. a job changed while `users` is being read) | This pass may equal the one before. If it does, T is the start of this pass and the change came after T. It is **not** in this copy, which is still exactly the server at T. It is in the next backup. | F8 |
+| During a pass, to a record **already read** in that pass – including **between collection reads** (e.g. a job changed while `users` is being read) | This pass may match the one before. If it does, the copy holds the version both passes read. The change came after this pass started, so it is in the next backup. | F8 |
 | A record added on a page already read (paging) | Caught by the next pass as **added** | F5 |
 | A record **deleted** during a pass | Caught as **removed** by the next comparison | F2, F7 |
 | A new person signs up during the run | Their `users` record is **added**, and their items are read in the next pass | (same rule) |
-| **After the last pass, before the counts** | The server's own count for each collection is compared with what was read. A record added or deleted then makes the count differ, so the backup is **INCOMPLETE**. An edit then does not change a count: it is after T, so it is not in this copy and is in the next backup. | F9, F3 |
-| **Still changing in pass 4** | **INCOMPLETE – NOT CONSISTENT** | F4 |
+| **After the last pass, before the counts** | The server's own count for each collection is compared with what was read. A record added or deleted then makes the count differ, so the backup is **INCOMPLETE**. An edit then does not change a count. It came after the matching pass, so it is not in this copy and is in the next backup. | F9, F3 |
+| **Still changing in pass 4** | **INCOMPLETE – NOT STABLE** | F4 |
 | A person's records cannot be read | **INCOMPLETE**, naming the person | test "unreadable person" |
 | Connection lost at any point | **FAILED**, and nothing is made | F6, "offline" |
-| **Known limit:** a change made **and undone** between two reads of the same record, or a record created **and deleted** between them | Cannot be seen by any repeated read. The copy holds the value the server had at both reads. This is stated in the manifest and the summary. | F10 (shows the limit) |
+| **Known limit:** a record **changed and changed back** between its two reads, or **created and deleted** between them | Not detected: the two passes still match. This is stated in the manifest, the summary and the check. | F10 (shows the limit) |
 
 ### 3.6 Practical effect
 - Every app page open stamps that person's "last seen" (section 5). So if technicians are opening the app during a backup, a pass will differ and more passes are needed.
@@ -96,7 +100,7 @@ Every difference is listed in the manifest and the summary, with the pass in whi
 
 ### 3.7 A possible true snapshot (not used, not verified)
 - **What Google documents:** Firestore can read at a fixed past `readTime` – up to about one hour back without point-in-time recovery (PITR), and up to 7 days with PITR enabled. All read methods support it, including `batchGet` and `runQuery`, by passing `readTime` in `readOptions` over REST. The web SDK this app uses does not support it. (Source: Google Cloud, "Work with point-in-time recovery (PITR)", https://docs.cloud.google.com/firestore/docs/use-pitr)
-- **What it would give:** reading every collection at one `readTime` through REST would give a genuine point-in-time snapshot.
+- **What it would give:** reading every collection at one `readTime` through REST would give a genuine point-in-time snapshot, unlike the stable two-pass export.
 - **Status:** Step 1 does **not** use it, and it has not been tried against this project. It would be a separate change for review.
 
 ## 4. Timestamps
@@ -106,7 +110,7 @@ Every difference is listed in the manifest and the summary, with the pass in whi
 - **What it reads:** `Cloud.serverTime()` reads the signed-in person's **own** `users/{uid}` record, which the rules already let them read. A field mask asks for a field that does not exist, so only the time comes back.
 - **How:** with their normal sign-in token, and an 8-second timeout. Each call is one document read.
 - **When:** at the backup's start, at the start of every later pass, and at the end.
-- **Used for:** start, end, "consistent at", the run ID, the date in the file names, "last data backup", and the key file's test times.
+- **Used for:** start, end, each pass's start (including `secondPassStartedAt`), the run ID, the date in the file names, "last data backup", and the key file's test times.
 - **Clock difference:** this computer's clock is recorded beside the server time. For example: "This computer's clock was 300 seconds fast".
 
 ### 4.2 If the server time cannot be read
@@ -119,9 +123,9 @@ This means the export succeeds but the time call is refused or fails, while the 
 - No connection at all is still **FAILED**.
 
 **Status values:**
-- **COMPLETE** – everything read, consistent, server time verified.
-- **COMPLETE WITH WARNING** – everything read and consistent, but the timestamps are unverified.
-- **INCOMPLETE** – not consistent, a count differs, or a person could not be read.
+- **COMPLETE** – everything read, a stable two-pass export, server time verified.
+- **COMPLETE WITH WARNING** – everything read, stable, but the timestamps are unverified.
+- **INCOMPLETE** – not stable, a count differs, or a person could not be read.
 - **FAILED** – no connection, and nothing is made.
 
 **The live call is not yet proven.** The build machine cannot reach googleapis.com. The tests use a fake server whose clock is 5 minutes behind (Admin test) or 90 seconds ahead (export test) of the computer. The first real backup must say "Timestamps: VERIFIED server time".
@@ -145,9 +149,7 @@ This means the export succeeds but the time call is refused or fails, while the 
    - Test: apart from the "last seen" stamps, the only writes while the Data backup tab was used were to `register/…`, and **none happened during the backup**.
    - Every other record – jobs, office, settings, admins, people and every technician's records – was unchanged.
 
-**Decision for the reviewer (optional):** the Data backup tab could switch off the automatic register refresh. Then the setup's reloads would write only the "last seen" stamp. That changes existing Admin behaviour, so it has **not** been done without approval. If a refresh happens during a backup, the consistency rules handle it: the change is seen and another pass runs.
-
-**Side observation, not in scope:** the register refresh deletes `register/…` records it did not rebuild. That is existing behaviour, but it may deserve its own review later.
+**Left unchanged, as instructed.** It is recorded as a future review item (section 9). If a refresh happens during a backup, the stable two-pass rule handles it: the change is seen and another pass runs.
 
 ## 6. Backup encryption and recovery-code setup
 
@@ -179,16 +181,24 @@ This means the export succeeds but the time call is refused or fails, while the 
 - **Photos:** every photo's SHA-256 is checked.
 - **Records:** every record's SHA-256 is checked. Records are also rebuilt with their photos and compared byte for byte when the photos total up to 64 MB.
 - **Counts:** compared with the manifest and the summary.
-- **Status:** shows the backup's status and its "consistent at" time. An INCOMPLETE backup FAILS.
-- **Gate line:** "Stage 1 acceptance gate – this backup: COMPLETE, consistent, timestamps VERIFIED server time", or a warning saying why it does not count.
+- **Status:** shows the backup's status, and "Stable two-pass export: read passes 1 and 2 matched, record by record. Not a point-in-time snapshot – a change undone between two reads cannot be detected". An INCOMPLETE backup FAILS.
+- **Gate line:** "Stage 1 acceptance gate – this backup: COMPLETE, stable two-pass export, timestamps VERIFIED server time", or a warning saying why it does not count.
 - **Writes:** none, anywhere.
-- **The Open backup file page:** one self-contained file that works with no network. After a PASS it offers to save the opened data as an **unencrypted** ZIP, with a warning and a confirmation step.
+- **No unencrypted copy (removed in round 4):**
+  - The check verifies the encrypted backup only.
+  - It opens each part in memory, checks it, and lets it go. It hands back **no** opened records or photos.
+  - Neither Admin nor the Open backup file page has any way to save the opened data.
+- **The Open backup file page:** one self-contained file that works with no network. Its header says: "Checks the encrypted backup only: nothing is sent anywhere, nothing is written to the server, and no unencrypted copy is made."
+- **Removed code:**
+  - the "Save the opened backup" box and its "Save the opened data as a ZIP" button and script (`tools/open-backup.html`);
+  - the `keepAll` option and the `opened` result (`shared/backup-check.js`);
+  - its use (`shared/backup-ui.js`).
 
 ### 7.2 The Stage 1 acceptance gate (all must be true)
 1. The reviewer accepts this report, and all automated tests pass.
 2. The owner approves publishing, and Step 1 is released.
 3. The owner sets up backup encryption on the office PC, and the three tests pass.
-4. The first complete backup is **COMPLETE** – consistent, with **verified server timestamps**. COMPLETE WITH WARNING does not count.
+4. The first complete backup is **COMPLETE** – a stable two-pass export with **verified server timestamps**. COMPLETE WITH WARNING does not count.
 5. **The real Google Drive check:**
    - the encrypted baseline, the summary and the key file are uploaded to the business Google Drive;
    - they are downloaded from drive.google.com on a **different** device;
@@ -204,11 +214,11 @@ After every backup, Admin shows a yellow "Not finished yet – the real Google D
 | Suite | Result | Covers |
 |---|---|---|
 | `backup-crypto` | 35 / 35 | E1 standard vectors (Wycheproof AES-GCM 66 and RSA-OAEP 37, RFC 7914 PBKDF2, RFC 5869 HKDF, BIP-39 Trezor), E2–E8, E10 independent Python `cryptography` both ways, E12 speed, P1–P11 (10,000 files with no repeated key or nonce) |
-| `data-export` | 46 / 46 | read-only (0 writes; the code calls only the 3 read functions), every record, counts, photos byte-identical, encrypted; consistency facts and "not atomic"; gate MET / NOT MET; server time (start, each pass, end) read only from the own users record; unverified time → COMPLETE WITH WARNING and gate NOT MET, check PASS with a gate warning; check PASS / FAIL cases (damaged, wrong password, tampered record or photo); F1–F10 (F4 → INCOMPLETE and its check FAILS; F7 changes before being read; F8 change between collection reads in the last pass; F9 after the last pass → INCOMPLETE; F10 the known limit); F6 / P12 connection lost; offline FAILED; unreadable person INCOMPLETE; 3-part ≈270 MB backup; missing part FAILS |
-| `admin-backup` | 53 / 53 | the real Admin page: owner-only setup, password rules, sheet printed and never saved, words gone after printing (and after a wrong word), not in storage, 4-word check, 3 reload tests, server-time key file, E11; **backup process 0 writes and 0 page loads; "last seen" one stamp per page open; register refresh the only other write and never during the backup; all other records unchanged**; first backup with server time and the "Not finished yet" box; second device offline from the file (recovery code and password PASS; wrong password and damaged file FAIL; no network request); second admin computer: **check process 0 writes**, gate line shown; untested key refused |
+| `data-export` | 46 / 46 | read-only (0 writes; the code calls only the 3 read functions), every record, counts, photos byte-identical, encrypted; stable two-pass export wording and limits in the manifest and summary (and none of "consistent", "atomic" or "the copy is what the server held"); gate MET / NOT MET; server time (start, each pass, end) read only from the own users record; unverified time → COMPLETE WITH WARNING and gate NOT MET, check PASS with a gate warning; check PASS / FAIL cases (damaged, wrong password, tampered record or photo); F1–F10 (F4 → INCOMPLETE "NOT STABLE" and its check FAILS; F7 changes before being read; F8 change between collection reads in the last pass; F9 after the last pass → INCOMPLETE; F10 the known limit); F6 / P12 connection lost; offline FAILED; unreadable person INCOMPLETE; 3-part ≈270 MB backup; missing part FAILS |
+| `admin-backup` | 53 / 53 | the real Admin page: owner-only setup, password rules, sheet printed and never saved, words gone after printing (and after a wrong word), not in storage, 4-word check, 3 reload tests, server-time key file, E11; **backup process 0 writes and 0 page loads; "last seen" one stamp per page open; register refresh the only other write and never during the backup; all other records unchanged**; first backup with server time and the "Not finished yet" box; first backup result says "Stable two-pass export … Not a point-in-time snapshot"; second device offline from the file (recovery code and password PASS; wrong password and damaged file FAIL; no network request); **no unencrypted copy: no save box or ZIP button anywhere on the page, none after a PASS, no download, and the check keeps no opened records or photos**; second admin computer: **check process 0 writes**, gate line and stable two-pass wording shown; untested key refused |
 | `backup-coverage` | 3 / 3 | every collection in `firestore.rules` is in the backup; adding one makes the test fail |
 | Existing: shared-office, office-sync, multi-day, client-register, admin-downloads | 15, 31, 18, 17, 14 (95 / 95) | the rest of the app is unaffected |
-| **Total** | **232 passed, 0 failed** | (was 214 in round 2; +18 new tests for consistency, timestamps, writes and the save box) |
+| **Total** | **232 passed, 0 failed** | Round 4 changed tests but not their number. The 3 save-box tests were replaced by 2 "no unencrypted copy" tests plus the wording check on the second-device page, and the stable-two-pass wording was added to existing tests. |
 
 **Where the output is:** the actual output of every run is in `test-results/`, one file per suite, plus `00-overview.txt`. Each line starts with PASS or FAIL.
 
@@ -219,7 +229,9 @@ After every backup, Admin shows a yellow "Not finished yet – the real Google D
 - short words found inside encoded key data;
 - the server-time read count, after adding a read per pass;
 - Admin-page writes not separated by kind. Fixing this one found the register refresh (section 5).
-- The save box was tested by its `hidden` marker rather than by what is visible on screen. Fixing this one found the bug above.
+- The save box was tested by its `hidden` marker rather than by what is visible on screen (round 3). The box has now been removed.
+
+**Proof the new tests work:** with the old page that had the ZIP option put back, the two "no unencrypted copy" tests fail (51 passed, 2 failed). With it removed, all 53 pass.
 
 ## 9. Differences from the specification wording, and open decisions
 
@@ -231,10 +243,14 @@ After every backup, Admin shows a yellow "Not finished yet – the real Google D
 5. **Memory.** The byte-for-byte rebuild is done when the photos total up to 64 MB. Above that, every photo and record is checked by SHA-256.
 6. **R15 report photos.** Some are smaller on the server until Step 2. The manifest says so.
 
-**Decisions for the reviewer / owner:**
-1. Switch off the automatic register refresh on the Data backup tab (section 5.2)? Not done without approval.
-2. Tidy the spec wording? "So a change cannot fall between two backups" and "nothing falls between two backups" could be read as "every change is kept". The tidy would also add that a record changed and then deleted before the next backup is lost. The design would not change.
-3. Permission to publish Step 1, after this review.
+**Future review items (not part of Step 1):**
+1. **Admin client-register refresh** (section 5.2). Left unchanged, as instructed. To be reviewed separately:
+   - should it run when Admin is opened for a backup?
+   - should it delete `register/…` records it did not rebuild?
+2. **A true point-in-time export** using Firestore `readTime` reads (section 3.7), if ever wanted.
+3. **Spec wording tidy.** "So a change cannot fall between two backups" and "nothing falls between two backups" could be read as "every change is kept". The tidy would also add that a record changed and then deleted before the next backup is lost. The design would not change.
+
+**Decision for the reviewer / owner:** permission to publish Step 1, after this final review.
 
 ## 10. Files changed (main → stage1-step1)
 
@@ -269,8 +285,8 @@ The full diff is in `stage1-step1-full.diff` in the review pack.
 | `bk-2c-paper-check.png` | Step 3: 4 words from the paper |
 | `bk-2d-test1-password.png`, `bk-2e-test2-recovery-code.png`, `bk-2f-test3-wrong-password.png` | The three tests after reloads |
 | `bk-3-ready.png` | Ready, with the key ID |
-| `bk-4-backup-done.png` | First backup: COMPLETE, verified server time, consistent, gate line, "Not finished yet" box |
-| `bk-5-second-device-pass.png` | Open backup file page on a 390 px phone screen, offline: PASS |
+| `bk-4-backup-done.png` | First backup: COMPLETE, verified server time, stable two-pass export, gate line, "Not finished yet" box |
+| `bk-5-second-device-pass.png` | Open backup file page on a 390 px phone screen, offline: PASS, and no save option |
 | `bk-5b-second-device-wrong-password.png` | The same page: wrong password, FAIL |
 | `bk-6-check-pass-admin.png` | Check a backup file on a second admin computer: PASS, with the gate line |
 
