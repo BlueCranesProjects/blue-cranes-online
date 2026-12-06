@@ -82,14 +82,28 @@
   const safe = s => String(s).replace(/[^\w.\-]+/g, '_').slice(0, 120);
   const lastSaveOf = items => { let t = ''; items.forEach(r => { ['savedAt', 'updatedAt', 'date'].forEach(k => { const v = r.data && r.data[k]; if (typeof v === 'string' && v > t && /^\d{4}-\d{2}-\d{2}/.test(v)) t = v; }); }); return t; };
 
+  // where the start and end times came from, for the manifest and the summary
+  function timeInfo(s0, s1, notes) {
+    const server = s0.src === 'server' && s1.src === 'server';
+    const off = server ? Math.round((Date.parse(s0.pc) - Date.parse(s0.at)) / 1000) : null;
+    return { source: server ? 'server time (Firestore read time, read-only)' : 'this computer\'s clock – the server time could not be read',
+      server, pcStart: s0.pc, pcEnd: s1.pc, pcOffsetSeconds: off,
+      pcOffsetText: off === null ? '' : Math.abs(off) < 2 ? 'right (within 2 seconds of the server)' : Math.abs(off) + ' seconds ' + (off > 0 ? 'fast' : 'slow'),
+      warning: server ? '' : 'The start and end times are from this computer\'s clock, not the server (' + (notes.join('; ') || 'not available') + '). The records themselves are not affected.' };
+  }
   // ---------- the whole run ----------
   async function run(opts) {
     opts = opts || {}; const say = x => { if (opts.onProgress) opts.onProgress(x); };
     if (!G.Cloud || !G.Cloud.readServerPage) throw fail('no-cloud', 'Not connected to the server');
     if (!opts.keyFile) throw fail('no-key', 'Backup encryption is not set up on this computer');
     G.BCCrypto.checkKeyFile(opts.keyFile);
-    const runId = opts.runId || new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-') + '-' + U().hex(U().rnd(2));
-    const tStart = new Date().toISOString(); const changed = []; let passes = 1;
+    // times: the server's own time (Firestore readTime, read-only) – this computer's clock is kept beside it to show any difference
+    const clockNote = [], stamp = async (what) => { const pc = new Date().toISOString();
+      if (G.Cloud.serverTime) { try { return { at: await G.Cloud.serverTime(), pc, src: 'server' }; } catch (e) { if (offline(e)) throw fail('offline', 'No connection to the server'); clockNote.push(what + ': ' + (e.message || e)); } }
+      return { at: pc, pc, src: 'computer' }; };
+    const s0 = await stamp('start'), tStart = s0.at;
+    const runId = opts.runId || tStart.replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-') + '-' + U().hex(U().rnd(2));
+    const changed = []; let passes = 1;
     say({ stage: 'pass', pass: 1 });
     let cur = await onePass(opts, 1), quiet = false;
     for (let k = 2; k <= (opts.maxPasses || MAX_PASSES); k++) {
@@ -98,7 +112,7 @@
       const d = diff(prev, nxt.recs, k); d.forEach(x => changed.push(x)); cur = nxt;
       if (!d.length) { quiet = true; break; }
     }
-    const tEnd = new Date().toISOString();
+    const s1 = await stamp('end'), tEnd = s1.at;
     // counts: Firestore's own count for each collection and person, after the last pass
     say({ stage: 'count' });
     const byCol = new Map(); cur.recs.forEach(r => { byCol.set(r.col, (byCol.get(r.col) || []).concat([r])); });
@@ -115,7 +129,7 @@
       recordFiles.push({ name: 'records/' + c + '.json', text: JSON.stringify({ path: c, count: list.length, docs }) }); }
     const status = problems.length ? 'INCOMPLETE' : 'COMPLETE';
     const manifest = { format: 'bco-data-backup', v: 1, app: 'Blue Cranes Online', runId, createdBy: opts.by || '', keyId: opts.keyFile.keyId,
-      tStart, tEnd, clock: 'this computer\'s clock (step 1 writes nothing to the server, so no server time is recorded)',
+      tStart, tEnd, time: timeInfo(s0, s1, clockNote),
       passes, quiet, changedDuring: changed, collections, people, records, stored, photos: photos.map(({ data, ...x }) => x),
       status, problems, notInUseYet: LATER,
       note: 'Photos are as held on the server; some report photos are smaller than on the phones until build step 2 (R15).' };
@@ -139,7 +153,9 @@
     const L = [];
     L.push('Blue Cranes Online – complete data backup summary', '');
     L.push('Run: ' + m.runId, 'Status: ' + m.status + (m.problems.length ? ' – ' + m.problems.join('; ') : ''), 'Made by: ' + (m.createdBy || '–'), 'Key ID: ' + m.keyId);
-    L.push('Started: ' + m.tStart + '   Finished: ' + m.tEnd + '   (' + m.clock + ')');
+    L.push('Started: ' + m.tStart + '   Finished: ' + m.tEnd + '   (UTC, ' + m.time.source + ')');
+    if (m.time.warning) L.push('WARNING: ' + m.time.warning);
+    if (m.time.pcOffsetSeconds !== null) L.push('This computer\'s clock was ' + m.time.pcOffsetText + ' (computer clock at start: ' + m.time.pcStart + ').');
     L.push('Read passes: ' + m.passes + (m.quiet ? ' (the last pass found no changes)' : ' (records were still changing – latest versions kept)'));
     L.push('Changed during the backup: ' + m.changedDuring.length + (m.changedDuring.length ? ' – ' + m.changedDuring.slice(0, 30).map(c => c.path + ' (' + c.change + ')').join(', ') + (m.changedDuring.length > 30 ? ' …' : '') : ''), '');
     L.push('Files (encrypted) – check these after downloading from drive.google.com:');
@@ -151,6 +167,11 @@
     m.people.forEach(p => L.push('  ' + (p.name || p.email || p.uid) + ': ' + p.records + ' records, last save ' + (p.lastSave || '–') + (p.unreadable ? '  ** COULD NOT BE READ **' : '')));
     L.push('', 'Not in use yet (added in later build steps): ' + m.notInUseYet.join(', '));
     L.push(m.note, 'Work saved on a phone but not yet sent to the server is not in any backup (R1).');
+    L.push('', 'STILL TO DO BY THE OWNER (real Google Drive check – this backup only counts once done):',
+      '  1. Upload the backup file(s), this summary and the key file to Blue Cranes backups on the business Google Drive.',
+      '  2. On a different device, download them from drive.google.com.',
+      '  3. Open them there with "Check a backup file" – once with the password and once with the recovery code. Both must PASS.',
+      '  4. Write here: date ________  device ____________  password PASS / FAIL  recovery code PASS / FAIL  signed ________');
     return L.join('\r\n');
   }
   async function loadZip() { if (G.JSZip) return G.JSZip; const base = (document.currentScript && document.currentScript.src) || '';

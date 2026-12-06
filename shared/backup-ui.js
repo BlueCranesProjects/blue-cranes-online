@@ -29,6 +29,8 @@
       inp.addEventListener('keydown', e => { if (e.key === 'Enter' && ins[i + 1]) { e.preventDefault(); ins[i + 1].focus(); } }); });
     return () => ins.map(x => x.value);
   }
+  // the server's time (read-only Firestore read time) when it can be read; otherwise this computer's clock, marked as such
+  const now = async () => { try { if (G.Cloud && G.Cloud.serverTime) return { at: await G.Cloud.serverTime(), src: 'server' }; } catch (e) {} return { at: new Date().toISOString(), src: 'computer clock' }; };
   const msg = (el, t, bad) => { if (el) { el.textContent = t; el.style.color = bad ? 'var(--bad, #b3261e)' : 'var(--ok, #15703a)'; } };
 
   // ---------------- the recovery sheet (printed straight to the printer; never saved as a file) ----------------
@@ -49,7 +51,8 @@
       ol{font-size:13px;line-height:1.5;padding-left:18px} .w2{font-size:12.5px;border:2px solid #C62828;padding:8px 10px;margin-top:14px}</style></head><body>${one}${one}</body></html>`;
     const w = G.open('', '_blank', 'width=900,height=1000'); if (!w) return false;
     w.document.open(); w.document.write(html); w.document.close(); w.focus();
-    setTimeout(() => { try { w.print(); } catch (e) {} setTimeout(() => { try { w.close(); } catch (e) {} }, 500); }, 300);
+    // after printing, the words are cleared from the print window too, and it is closed
+    setTimeout(() => { try { w.print(); } catch (e) {} try { w.document.body.innerHTML = ''; } catch (e) {} setTimeout(() => { try { w.close(); } catch (e) {} }, 300); }, 300);
     return true;
   }
 
@@ -76,12 +79,17 @@
       <div class="field"><label for="bkPw1">Password</label><input type="password" id="bkPw1" autocomplete="new-password"></div>
       <div class="field"><label for="bkPw2">Type it again</label><input type="password" id="bkPw2" autocomplete="new-password"></div>
       <button class="btn primary" id="bkMake" style="width:auto">Create the key and the recovery code</button><p class="hint" id="bkSetMsg"></p></div>`;
+    // the 24 words are on the screen only until the sheet is printed (or written by hand); after that they are removed from the
+    // page and kept only in this page's memory for the 4-word check (step 3). "Print again" prints from memory without showing them.
     if (st.stage === 'print') return `<div class="bkbox">${head(2)}<h3>Print the recovery sheet</h3>
-      ${mem ? `<p class="hint">Key ID <b>${esc(st.kf.keyId)}</b>. These 24 words are shown <b>once</b>. Print two copies straight to the printer – choose the printer, never "Save as PDF".</p>
-      <ol class="bkshow">${mem.map(w => `<li>${esc(w)}</li>`).join('')}</ol>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="bkPrint" style="width:auto">🖨 Print the recovery sheet (2 copies)</button><button class="btn secondary" id="bkHand" style="width:auto">Printing failed – I wrote the 24 words by hand, twice</button></div>
-      <button class="btn navy" id="bkToCheck" style="width:auto" ${st.printed ? '' : 'disabled'}>Next: check the printed sheet</button>`
-      : '<p class="warn">The page was reloaded before the sheet was checked, so the words are gone (they are never stored). Cancel and start the setup again.</p>'}</div>`;
+      ${!mem ? '<p class="warn">The page was reloaded before the sheet was checked, so the words are gone (they are never stored). Cancel and start the setup again.</p>'
+      : !st.printed ? `<p class="hint">Key ID <b>${esc(st.kf.keyId)}</b>. These 24 words are shown <b>once</b> and disappear from this screen as soon as the sheet is printed. Print two copies straight to the printer – choose the printer, never "Save as PDF".</p>
+      <ol class="bkshow" id="bkWordsShown">${mem.map(w => `<li>${esc(w)}</li>`).join('')}</ol>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="bkPrint" style="width:auto">🖨 Print the recovery sheet (2 copies)</button><button class="btn secondary" id="bkHand" style="width:auto">Printing failed – I wrote the 24 words by hand, twice</button></div>`
+      : `<p id="bkWordsGone"><b style="color:var(--ok,#15703a)">✓ ${st.byHand && !st.reprinted ? 'Written by hand.' : 'Sent to the printer.'}</b> The 24 words have been removed from this screen. They are kept only in this page's memory for the check in the next step, and are never saved.</p>
+      ${st.needReprint ? '<p class="warn">A word on the sheet was wrong. Print it again, shred the bad copy, then check again.</p>' : `<p class="hint">Check that both copies printed clearly${st.byHand && !st.reprinted ? ' (both hand-written copies)' : ''}. If a copy did not print properly, use Print again and shred the bad copy.</p>`}
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn secondary" id="bkPrintAgain" style="width:auto">🖨 Print again (2 copies)</button>
+      <button class="btn navy" id="bkToCheck" style="width:auto" ${st.needReprint ? 'disabled' : ''}>Next: check the printed sheet</button></div>`}</div>`;
     if (st.stage === 'confirm') return `<div class="bkbox">${head(3)}<h3>Check the printed sheet</h3><p class="hint">Type these words from the <b>paper</b> (the words are no longer on the screen).</p>
       ${st.ask.map(n => `<div class="field"><label for="bkAsk${n}">Word ${n + 1}</label><input id="bkAsk${n}" data-ask="${n}" autocomplete="off" autocapitalize="none" spellcheck="false"></div>`).join('')}
       <button class="btn primary" id="bkAskGo" style="width:auto">Check</button><p class="hint" id="bkSetMsg"></p></div>`;
@@ -140,13 +148,14 @@
       catch (e) { make.disabled = false; make.textContent = 'Create the key and the recovery code'; setMsg(e.message); } };
     // step 2: print
     const pr = $('bkPrint'); if (pr) pr.onclick = () => { if (!printSheet(mem, st.kf.keyId)) return alert('The browser blocked the print window – allow pop-ups for this page and try again.'); ss.set(SETUP, Object.assign(st, { printed: true })); render(); };
-    const hand = $('bkHand'); if (hand) hand.onclick = () => { ss.set(SETUP, Object.assign(st, { printed: true, byHand: true })); render(); };
+    const again = $('bkPrintAgain'); if (again) again.onclick = () => { if (!printSheet(mem, st.kf.keyId)) return alert('The browser blocked the print window – allow pop-ups for this page and try again.'); ss.set(SETUP, Object.assign(st, { needReprint: false, reprinted: true })); render(); };
+    const hand = $('bkHand'); if (hand) hand.onclick = () => { if (!confirm('Have you written all 24 words by hand, twice, and checked them? They disappear from the screen now.')) return; ss.set(SETUP, Object.assign(st, { printed: true, byHand: true })); render(); };
     const toCheck = $('bkToCheck'); if (toCheck) toCheck.onclick = () => { const ask = []; while (ask.length < 4) { const n = Math.floor(Math.random() * 24); if (!ask.includes(n)) ask.push(n); } ask.sort((x, y) => x - y); ss.set(SETUP, Object.assign(st, { stage: 'confirm', ask })); render(); };
     // step 3: 4 words from the paper -> the test file, then a reload
     const askGo = $('bkAskGo'); if (askGo) askGo.onclick = async () => {
       if (!mem) return setMsg('The page was reloaded, so the words are gone. Cancel and start again.');
       const wrong = st.ask.filter(n => G.BCCrypto.normaliseWord(root.querySelector('[data-ask="' + n + '"]').value) !== mem[n]);
-      if (wrong.length) { ss.set(SETUP, Object.assign(st, { stage: 'print', printed: false })); render(); return msg(root.querySelector('#bkKeyMsg'), 'Word ' + (wrong[0] + 1) + ' on the sheet is wrong. Print the sheet again and shred the bad copy.', true); }
+      if (wrong.length) { ss.set(SETUP, Object.assign(st, { stage: 'print', printed: true, needReprint: true })); render(); return msg(root.querySelector('#bkKeyMsg'), 'Word ' + (wrong[0] + 1) + ' on the sheet is wrong. Print the sheet again and shred the bad copy.', true); }
       const sample = new TextEncoder().encode(JSON.stringify({ test: 'Blue Cranes backup key test', keyId: st.kf.keyId, made: new Date().toISOString() }));
       const test = G.BCCrypto.util.b64(await G.BCCrypto.encryptFile(sample, st.kf));
       mem = null; ss.set(SETUP, { stage: 'testpw', kf: st.kf, test, byHand: !!st.byHand }); location.reload(); };
@@ -154,18 +163,18 @@
     const openTest = async (priv) => JSON.parse(new TextDecoder().decode(await G.BCCrypto.openFile(G.BCCrypto.util.unb64(st.test), priv)));
     const tpw = $('bkTpwGo'); if (tpw) tpw.onclick = async () => { tpw.disabled = true;
       try { const t = await openTest(await G.BCCrypto.unlockWithPassword(st.kf, $('bkTpw').value)); if (t.keyId !== st.kf.keyId) throw new Error('Test file mismatch');
-        ss.set(SETUP, Object.assign(st, { stage: 'testrc', pwOk: new Date().toISOString() })); location.reload(); }
+        ss.set(SETUP, Object.assign(st, { stage: 'testrc', pwOk: (await now()).at })); location.reload(); }
       catch (e) { tpw.disabled = false; setMsg(e.code === 'wrong-secret' ? 'Wrong password – the test file did not open. Try again.' : e.message); } };
     let words = null; const trcBox = $('bkTrc'); if (trcBox) words = wireWords(trcBox);
     const trc = $('bkTrcGo'); if (trc) trc.onclick = async () => { trc.disabled = true;
       try { const t = await openTest(await G.BCCrypto.unlockWithRecovery(st.kf, words())); if (t.keyId !== st.kf.keyId) throw new Error('Test file mismatch');
-        ss.set(SETUP, Object.assign(st, { stage: 'testwrong', rcOk: new Date().toISOString() })); location.reload(); }
+        ss.set(SETUP, Object.assign(st, { stage: 'testwrong', rcOk: (await now()).at })); location.reload(); }
       catch (e) { trc.disabled = false; setMsg(e.message); } };
     // step 5: a wrong password is refused -> the key is ready; the key file is downloaded for Blue Cranes backups/Keys
     const tw = $('bkTwGo'); if (tw) tw.onclick = async () => { tw.disabled = true;
       try { await G.BCCrypto.unlockWithPassword(st.kf, $('bkTw').value); tw.disabled = false; return setMsg('That password opened the key – it is the right password. Type a WRONG one.'); }
       catch (e) { if (e.code !== 'wrong-secret') { tw.disabled = false; return setMsg(e.message); } }
-      const kf = Object.assign({}, st.kf, { tested: { at: new Date().toISOString(), by: ctx.email || '', pw: true, rc: true, wrongRefused: true, password: st.pwOk, recovery: st.rcOk, sheet: st.byHand ? 'written by hand' : 'printed' } });
+      const t = await now(), kf = Object.assign({}, st.kf, { tested: { at: t.at, clock: t.src, by: ctx.email || '', pw: true, rc: true, wrongRefused: true, password: st.pwOk, recovery: st.rcOk, sheet: st.byHand ? 'written by hand' : 'printed' } });
       ls.set(KEY, kf); ss.del(SETUP); save(new TextEncoder().encode(JSON.stringify(kf, null, 1)), 'backup-key-' + kf.keyId + '.json', 'application/json'); render();
       msg(root.querySelector('#bkKeyMsg'), 'Backup encryption is ready. The key file was downloaded: put it in Blue Cranes backups/Keys on Google Drive. Put the two sealed envelopes away now.'); };
     const tl = $('bkTools'); if (tl) tl.onclick = async () => { try { save(new TextEncoder().encode(await standalonePage(new URL(ctx.base, location.href).href)), 'Open backup file.html', 'text/html'); } catch (e) { alert(e.message); } };
@@ -178,12 +187,17 @@
             else if (x.stage === 'encrypt') prog.textContent = 'Locking part ' + x.part + ' of ' + x.of + ' with key ' + keyFile().keyId + '…'; } });
         for (const f of r.files) save(f.bytes, f.name);
         save(new TextEncoder().encode(r.summary.text), r.summary.name, 'text/plain');
-        ls.set(LAST, { at: new Date().toISOString(), status: r.status, files: r.files.length, run: r.manifest.runId });
+        ls.set(LAST, { at: r.manifest.tEnd, status: r.status, files: r.files.length, run: r.manifest.runId, driveChecked: false });
         const m = r.manifest; prog.textContent = '';
         out.innerHTML = `<div class="bkres ${r.status === 'COMPLETE' ? 'ok' : 'no'}"><div><b>${r.status === 'COMPLETE' ? '✓ COMPLETE' : '⚠ ' + esc(r.status)}</b> – ${Object.keys(m.records).length} records, ${m.photos.length} photos and signatures, ${m.passes} read passes${m.quiet ? '' : ' (still changing – latest versions kept)'}, ${Math.round((Date.now() - t0) / 1000)} s.</div>
           ${m.changedDuring.length ? `<div>Changed while the backup ran: ${m.changedDuring.length} (listed in the summary).</div>` : ''}${m.problems.map(p => `<div>⚠ ${esc(p)}</div>`).join('')}
           ${r.files.map(f => `<div>📦 ${esc(f.name)} – ${(f.size / 1048576).toFixed(1)} MB – SHA-256 ${esc(f.sha256.slice(0, 16))}…</div>`).join('')}<div>📝 ${esc(r.summary.name)}</div>
-          <div><b>Next:</b> copy these files into Blue Cranes backups on Google Drive, wait until Drive shows them uploaded, then download them from drive.google.com on another device and use <b>Check a backup file</b>.</div></div>`; }
+          ${m.time.server ? `<div>🕒 Times are server time${Math.abs(m.time.pcOffsetSeconds) >= 2 ? ' – this computer\'s clock is ' + esc(m.time.pcOffsetText) : ''}.</div>` : `<div>⚠ ${esc(m.time.warning)}</div>`}</div>
+          <div class="bkres no" id="bkGate" style="margin-top:8px;background:#FFF8E1;border-color:#B7791F"><div><b>Not finished yet – the real Google Drive check is still to do by you.</b> This page cannot do it or see it. The backup only counts once all of these are done:</div>
+          <div>1. Upload all ${r.files.length} backup file(s), the summary .txt and the key file to Blue Cranes backups on the business Google Drive. Wait until Drive shows them uploaded.</div>
+          <div>2. On a <b>different</b> device, download them from drive.google.com (not from this computer's folder).</div>
+          <div>3. On that device, open them with <b>Check a backup file</b> (or the "Open backup file" page) – once with the <b>password</b> and once with the <b>recovery code</b> from the paper. Both must say ✓ PASS.</div>
+          <div>4. Tell the reviewer the result.</div></div>`; }
       catch (e) { prog.textContent = ''; out.innerHTML = `<div class="bkres no"><b>FAILED</b> – ${esc(e.message || e)}. Nothing was made; nothing was changed. Try again when the connection is back.</div>`; }
       go.disabled = false; };
     // check a backup file

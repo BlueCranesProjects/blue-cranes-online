@@ -258,6 +258,17 @@ window.Cloud = api;
       const q = after ? F.query(col, F.orderBy(F.documentId()), F.startAfter(after), F.limit(size)) : F.query(col, F.orderBy(F.documentId()), F.limit(size));
       return (await F.getDocsFromServer(q)).docs.map(d => ({ id: d.id, data: d.data() })); };
     api.countServer = async path => (await F.getCountFromServer(F.collection(fs, ...String(path).split('/')))).data().count;
+    // server time (Stage 1, read-only): Firestore's own "readTime" from a REST batchGet of the signed-in person's own users/{uid}
+    // record (only an unused field is asked for). It reads; it never writes. Returns the server's ISO time.
+    api.serverTime = async () => { const u = auth.currentUser; if (!u) throw new Error('Not signed in');
+      const db = 'projects/' + cfg.projectId + '/databases/(default)/documents';
+      const r = await within(fetch('https://firestore.googleapis.com/v1/' + db + ':batchGet', { method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await u.getIdToken() },
+        body: JSON.stringify({ documents: [db + '/users/' + u.uid], mask: { fieldPaths: ['__serverTime'] } }) }), 8000);
+      if (!r.ok) throw new Error('Server time: HTTP ' + r.status);
+      const j = await r.json(), t = String((Array.isArray(j) && j[0] && j[0].readTime) || '').replace(/(\.\d{3})\d+/, '$1');   // micro/nanoseconds -> ms
+      if (!/^\d{4}-\d\d-\d\dT/.test(t) || isNaN(Date.parse(t))) throw new Error('Server time: no readTime in the answer');
+      return new Date(t).toISOString(); };
     api.signIn = (email, pw) => A.signInWithEmailAndPassword(auth, email, pw);
     // a new account gets a "confirm your email" link: only confirmed emails can open jobs or Admin
     api.signUp = async (email, pw) => { const c = await A.createUserWithEmailAndPassword(auth, email, pw); try { localStorage.setItem('bco-vsent-' + c.user.uid, String(Date.now())); await A.sendEmailVerification(c.user); } catch(e){} return c; };

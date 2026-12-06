@@ -35,7 +35,7 @@ function seed() { const U = 'users/u-tiaanbccoza', V = 'users/u-johanbccoza';
     await p.evaluate(async u => { await BCCrypto.loadWords(u); }, B + 'shared/bip39-english.txt');
     return { p, ctl, ctx }; }
   // one key file for every run
-  let DB = seed(); let { p, ctl } = await admin(DB);
+  let DB = seed(); let { p, ctl } = await admin(DB); ctl.serverSkew = 90 * 1000;   // the server's clock is 90 s ahead of this computer
   const KS = await p.evaluate(async PW => { const ent = BCCrypto.util.rnd(32); const kf = await BCCrypto.makeKeyFile(PW, ent); return { kf, words: await BCCrypto.wordsFromEntropy(ent) }; }, PW);
   const RUN = async (page, extra) => page.evaluate(async ([kf, extra]) => { try { const r = await BCBackup.run(Object.assign({ keyFile: kf, by: 'a@bc.co.za' }, extra || {}));
       window.LAST = r; return { status: r.status, m: r.manifest, files: r.files.map(f => ({ name: f.name, size: f.size, sha256: f.sha256, b64: BCCrypto.util.b64(f.bytes) })), summary: r.summary }; }
@@ -59,6 +59,14 @@ function seed() { const U = 'users/u-tiaanbccoza', V = 'users/u-johanbccoza';
   check('export: the backup file is encrypted (no readable names or photos inside)', !Buffer.from(r.files[0].b64, 'base64').toString('latin1').includes('Tiaan') && !Buffer.from(r.files[0].b64, 'base64').toString('latin1').includes('SPIER'));
   const sm = r.summary.text;
   check('summary: file name, size, SHA-256, counts per collection, last save per person; no photos or record contents', /SHA-256 [0-9a-f]{64}/.test(sm) && /jobs: 7 \(server count 7\)/.test(sm) && /Tiaan van Tonder: \d+ records, last save 2026-12-04/.test(sm) && !/Hook worn|base64/.test(sm), sm.slice(0, 300));
+  // ---------------- times: the server's own time, read-only ----------------
+  { const tr = ctl.timeReads || [], db = 'projects/blue-cranes-timesheet/databases/(default)/documents';
+    check('times: start and end are server time (Firestore read time), with this computer\'s clock beside them', r.m.time.server && Math.abs(Date.parse(r.m.tStart) - Date.parse(r.m.time.pcStart) - 90000) < 5000 && /Started: .+server time \(Firestore read time, read-only\)/.test(sm) && /90 seconds slow/.test(sm), JSON.stringify(r.m.time));
+    check('times: read with a batchGet of the person\'s OWN users record only (a read, with their sign-in) – no write', tr.length === 2 && tr.every(x => x.method === 'POST' && x.docs.length === 1 && x.docs[0] === db + '/users/u-abccoza' && x.auth === 'Bearer tok:a@bc.co.za') && (ctl.writes || 0) === w0, JSON.stringify(tr)); }
+  { const { p: pt, ctl: ct, ctx: xt } = await admin(seed(), { timeDenied: true }); const rt = await RUN(pt);
+    check('times: if the server time cannot be read, the backup is still made but says so clearly (computer clock, WARNING line)', rt.status === 'COMPLETE' && !rt.m.time.server && /this computer's clock – the server time could not be read/.test(rt.summary.text) && /WARNING: The start and end times are from this computer's clock/.test(rt.summary.text) && (ct.writes || 0) === 0, JSON.stringify(rt.m && rt.m.time));
+    await xt.close(); }
+  check('summary: ends with the owner\'s real Google Drive check still to do (upload, download on a different device, password AND recovery code)', /STILL TO DO BY THE OWNER/.test(sm) && /different device/.test(sm) && /password and once with the recovery code/.test(sm));
   // ---------------- Check a backup file ----------------
   let c = await CHECK(p, r, 'pw', true); check('check with the password and the summary: PASS', c.pass, c.bad.join(' | ') || c.lines.join(' | '));
   c = await CHECK(p, r, 'rc', true); check('check with the recovery code and the summary: PASS', c.pass, c.bad.join(' | '));

@@ -34,7 +34,7 @@ function seed() { const U = 'users/u-tiaanbccoza';
   async function adminPage(email, opts) { opts = opts || {};
     const ctx = await b.newContext(Object.assign({ serviceWorkers: 'block', acceptDownloads: true }, opts.ctx || {})); const ctl = await fake(ctx, DB, {}); await ctx.route(/fonts\.g/, r => r.abort());
     // the printer: the sheet window's print() is caught so the test can read what would go to paper
-    await ctx.addInitScript(() => { const o = window.open; window.open = function () { const w = o.apply(window, arguments); if (w) { const ww = w; ww.print = () => { window.__printed = (window.__printed || []).concat([ww.document.documentElement.outerHTML]); }; } return w; }; });
+    await ctx.addInitScript(() => { const o = window.open; window.open = function () { const w = o.apply(window, arguments); if (w) { const ww = w; window.__pw = ww; ww.print = () => { window.__printed = (window.__printed || []).concat([ww.document.documentElement.outerHTML]); }; } return w; }; });
     const p = await ctx.newPage(); p._errs = []; p.on('pageerror', e => p._errs.push(String(e))); p._dl = [];
     p.on('download', async d => { const dir = path.join(OUT, email.split('@')[0]); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, d.suggestedFilename()); await d.saveAs(f); p._dl.push(f); });
     await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await p.evaluate(async e => { await window.Cloud.ready; await window.Cloud.signIn(e, 'x'); }, email); await p.waitForTimeout(1200);
@@ -53,6 +53,19 @@ function seed() { const U = 'users/u-tiaanbccoza';
 
   // ---------------- the owner sets up backup encryption ----------------
   const { p, ctl, ctx } = await adminPage('a@bc.co.za'); const w0 = ctl.writes || 0; const before2 = JSON.stringify(DB);
+  ctl.serverSkew = -5 * 60 * 1000;   // this computer's clock is 5 minutes fast: every time must still be the server's
+  // can any of the 24 words be seen on the page? A word that is not ordinary page or app text must not appear anywhere in the
+  // page (text or code); a word that is (e.g. "again", "file") must not stand on its own in any element or box, and no two
+  // words may appear side by side in their order.
+  const VOCAB = (fs.readFileSync(path.join(ROOT, 'shared/backup-ui.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'admin/index.html'), 'utf8') + await p.evaluate(() => document.body.innerText + document.body.innerHTML)).toLowerCase();
+  const re = w => new RegExp('(^|[^a-z])' + w + '([^a-z]|$)');
+  const baseLeaf = await p.evaluate(() => [...document.querySelectorAll('body *')].filter(e => !e.children.length).map(e => (e.textContent || '').trim().toLowerCase()));   // e.g. the "Check" button
+  const seen = async ws => { const r = await p.evaluate(() => ({ t: (document.body.innerText + ' ' + document.body.innerHTML).toLowerCase(),
+      leaf: [...document.querySelectorAll('body *')].filter(e => !e.children.length).map(e => (e.textContent || '').trim().toLowerCase()),
+      vals: [...document.querySelectorAll('input, textarea')].map(e => e.value.toLowerCase()) }));
+    const bad = ws.filter(w => (!re(w).test(VOCAB) && re(w).test(r.t)) || (r.leaf.includes(w) && !baseLeaf.includes(w)) || r.vals.some(v => re(w).test(v)));
+    ws.slice(0, -1).forEach((w, i) => { if (new RegExp(w + '[^a-z]{1,40}' + ws[i + 1] + '([^a-z]|$)').test(r.t)) bad.push(w + ' ' + ws[i + 1]); });
+    return bad; };
   await p.screenshot({ path: path.join(SHOTS, 'bk-1-not-set-up.png'), fullPage: true });
   check('owner: "Set up backup encryption" shown; backup disabled', (await p.$('#bkSetup')) && await p.$eval('#bkGo', e => e.disabled));
   await p.click('#bkSetup'); await p.waitForSelector('#bkPw1');
@@ -67,8 +80,14 @@ function seed() { const U = 'users/u-tiaanbccoza';
   const kid = await p.evaluate(() => JSON.parse(sessionStorage.getItem('BlueCranesBackupSetup')).kf.keyId);
   check('24 recovery words shown once, with the key ID ' + kid, words.length === 24 && /^BK-[0-9A-F]{4}-[0-9A-F]{4}$/.test(kid), words.length);
   await p.screenshot({ path: path.join(SHOTS, 'bk-2-recovery-words.png'), fullPage: true });
-  check('"Next" stays disabled until the sheet is printed', await p.$eval('#bkToCheck', e => e.disabled));
+  check('"Next" is not offered until the sheet is printed', !(await p.$('#bkToCheck')));
   await p.click('#bkPrint'); await p.waitForTimeout(800);
+  { const left = await seen(words), gone = await p.$('#bkWordsGone'), pw = await p.evaluate(() => { const w = window.__pw; return !w || w.closed || !w.document.body || w.document.body.innerHTML === ''; });
+    check('after printing: all 24 words removed from the page at once (none visible in the text or the page code); the print window is cleared and closed', !left.length && !(await p.$('.bkshow')) && gone && /removed from this screen/.test(await p.$eval('#bkWordsGone', e => e.innerText)) && pw, 'still seen: ' + left.join(', ') + ' / print window cleared: ' + pw);
+    { const all = await p.evaluate(() => (JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href).toLowerCase());
+      const pairs = words.slice(0, -1).filter((w, i) => new RegExp('(^|[^a-z])' + w + '[^a-z]{1,6}' + words[i + 1] + '([^a-z]|$)').test(all));
+      check('after printing: the words are not in localStorage, sessionStorage or the address (as a list, a phrase or two side by side)', !pairs.length && !all.includes(words.join(' ')) && !all.includes(JSON.stringify(words)), pairs.join(' | ')); }
+    await p.screenshot({ path: path.join(SHOTS, 'bk-2b-after-print.png'), fullPage: true }); }
   const printed = await p.evaluate(() => window.__printed || []);
   check('the recovery sheet goes to the printer: 2 copies, all 24 words in order, the key ID, no password', printed.length === 1 && (printed[0].match(/Backup recovery sheet<\/h1>/g) || []).length === 2 && words.every(w => printed[0].includes('>' + w + '<')) && printed[0].includes(kid) && !printed[0].includes(PW));
   check('the sheet is never saved as a file (no download while printing)', p._dl.length === 0, p._dl.join(', '));
@@ -78,8 +97,11 @@ function seed() { const U = 'users/u-tiaanbccoza';
   check('the check asks for 4 different words, words not on screen', asks.length === 4 && new Set(asks).size === 4 && !(await p.$('.bkshow')));
   for (const n of asks) await p.fill('[data-ask="' + n + '"]', n === asks[0] ? 'zoo' === words[n] ? 'abandon' : 'zoo' : words[n]);
   await p.click('#bkAskGo'); await p.waitForTimeout(400);
-  check('a wrong word: back to print, with a message to shred the bad copy', (await p.$('#bkPrint')) && /wrong/.test(await p.$eval('#bkKeyMsg', e => e.textContent)));
-  await p.click('#bkPrint'); await p.waitForTimeout(500); await p.click('#bkToCheck'); await p.waitForSelector('[data-ask]');
+  check('a wrong word: back to print, with a message to shred the bad copy; the words are NOT shown again; "Next" waits for a reprint', (await p.$('#bkPrintAgain')) && /wrong/.test(await p.$eval('#bkKeyMsg', e => e.textContent)) && !(await seen(words)).length && await p.$eval('#bkToCheck', e => e.disabled));
+  await p.click('#bkPrintAgain'); await p.waitForTimeout(500);
+  { const pr2 = await p.evaluate(() => window.__printed || []);
+    check('"Print again" prints all 24 words from memory without showing them; the page still shows none', pr2.length === 2 && words.every(w => pr2[1].includes('>' + w + '<')) && !(await seen(words)).length && !(await p.$eval('#bkToCheck', e => e.disabled))); }
+  await p.click('#bkToCheck'); await p.waitForSelector('[data-ask]');
   asks = await p.$$eval('[data-ask]', l => l.map(x => +x.dataset.ask));
   for (const n of asks) await p.fill('[data-ask="' + n + '"]', n % 2 ? words[n].toUpperCase() : ' ' + words[n] + ' ');
   await Promise.all([p.waitForNavigation({ timeout: 30000 }), p.click('#bkAskGo')]); await p.waitForSelector('#bkTpw', { timeout: 20000 });
@@ -98,6 +120,8 @@ function seed() { const U = 'users/u-tiaanbccoza';
   const keyDl = (await waitDl(p, 1)).find(f => /backup-key-BK-/.test(f));
   const kf = keyDl && JSON.parse(fs.readFileSync(keyDl, 'utf8'));
   check('ready: key file downloaded (backup-key-' + kid + '.json), tested with password, recovery code and a wrong password', kf && kf.keyId === kid && kf.tested && kf.tested.pw && kf.tested.rc && kf.tested.wrongRefused && kf.tested.by === 'a@bc.co.za', keyDl);
+  { const near = t => Math.abs(Date.parse(t) - (Date.now() - 300000)) < 120000;
+    check('key file test times are server time, not this computer\'s (5 min fast) clock', kf && kf.tested.clock === 'server' && near(kf.tested.at) && near(kf.tested.password) && near(kf.tested.recovery), kf && JSON.stringify(kf.tested)); }
   check('ready: the status says "Ready" with the key ID', /Ready/.test(await p.$eval('#bkKey', e => e.innerText)) && (await p.$eval('#bkKey', e => e.innerText)).includes(kid));
   await p.screenshot({ path: path.join(SHOTS, 'bk-3-ready.png'), fullPage: true });
 
@@ -108,6 +132,11 @@ function seed() { const U = 'users/u-tiaanbccoza';
   check('first complete backup: COMPLETE, the backup file and the summary downloaded', /COMPLETE/.test(outT) && !/INCOMPLETE/.test(outT) && parts.length === 1 && sumF, outT);
   const sum = sumF ? fs.readFileSync(sumF, 'utf8') : '';
   check('summary names the file with its SHA-256 and the key ID', parts[0] && sum.includes(path.basename(parts[0])) && sum.includes(kid), sum.slice(0, 300));
+  { const st = (sum.match(/Started: (\S+)/) || [])[1], tr = ctl.timeReads || [];
+    check('first backup: start and end are server time (this computer\'s 5-minute-fast clock is shown beside it)', st && Math.abs(Date.parse(st) - (Date.now() - 300000)) < 120000 && /server time \(Firestore read time, read-only\)/.test(sum) && /300 seconds fast/.test(sum) && /Times are server time – this computer's clock is 300 seconds fast/.test(outT), (sum.match(/Started.*\r?\n.*\r?\n?.*/) || [''])[0]);
+    check('server time is read only from the owner\'s own users record, with their sign-in (POST batchGet – a read)', tr.length >= 2 && tr.every(x => x.method === 'POST' && x.docs.length === 1 && /\/documents\/users\/u-abccoza$/.test(x.docs[0]) && x.auth === 'Bearer tok:a@bc.co.za'), JSON.stringify(tr.slice(0, 2))); }
+  { const g = await p.$eval('#bkGate', e => e.innerText).catch(() => '');
+    check('after the backup: the real Google Drive check is shown as NOT finished – upload, download on a different device, check with the password AND the recovery code', /Not finished yet/.test(g) && /business Google Drive/.test(g) && /different/.test(g) && /drive\.google\.com/.test(g) && /password/.test(g) && /recovery code/.test(g), g); }
   await p.screenshot({ path: path.join(SHOTS, 'bk-4-backup-done.png'), fullPage: true });
   // Opening Admin has always stamped the admin's own "last seen" time on users/{uid} (shared/app.js, unchanged). The setup's
   // reloads open Admin again, so that stamp is the only write allowed; the backup code itself writes nothing.

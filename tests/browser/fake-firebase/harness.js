@@ -25,5 +25,16 @@ module.exports = async function fakeFirebase(ctx, DB, rules = {}){
     const ops = op === 'batch' ? b.ops : [Object.assign({ op }, b)];
     if (!ops.every(allowed)) return send(r, 403, { code: 'permission-denied' });   // all or nothing, like a batch
     ctl.writes = (ctl.writes || 0) + ops.length; ctl.writeLog = (ctl.writeLog || []).concat(ops.map(o => o.op + ' ' + o.path)); ops.forEach(apply); return send(r, 200, true); });
+  // Firestore REST batchGet: the server's own read time (Cloud.serverTime). ctl.serverSkew = server time minus this computer's clock (ms)
+  await ctx.route(/firestore\.googleapis\.com\/v1\/projects\/[^/]+\/databases\/\(default\)\/documents:batchGet/, async r => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+    if (ctl.offline) return r.abort('internetdisconnected');
+    const b = JSON.parse(r.request().postData() || '{}'), auth = r.request().headers()['authorization'] || '';
+    ctl.timeReads = (ctl.timeReads || []).concat([{ method: r.request().method(), docs: b.documents, mask: b.mask, auth }]);
+    if (rules.timeDenied) return r.fulfill({ status: 403, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: { code: 403, status: 'PERMISSION_DENIED' } }) });
+    const t = new Date(Date.now() + (ctl.serverSkew || 0)).toISOString().replace('Z', '417Z');   // microseconds, like the real server
+    ctl.lastServerTime = t;
+    return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify([{ missing: (b.documents || [])[0], readTime: t }]) }); });
   return ctl;
 };
