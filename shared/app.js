@@ -2,6 +2,11 @@
 // Load after firebase-config.js and cloud.js:  <script src="../shared/app.js"></script>
 (function(){
   'use strict';
+  // one look for every search box in the app (input type=search, and the inventory's .isrch box): the same height, border and
+  // corners as the other fields, with a magnifier – added after the page's own styles
+  const searchCss = () => { if (document.getElementById('bc-search-css')) return; const st = document.createElement('style'); st.id = 'bc-search-css';
+    st.textContent = 'html body input[type=search],html body .isrch{box-sizing:border-box;height:46px;border:1.5px solid #AEB8C7;border-radius:10px;background:#fff url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'20\' height=\'20\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%23566070\' stroke-width=\'2.2\' stroke-linecap=\'round\'%3E%3Ccircle cx=\'11\' cy=\'11\' r=\'7\'/%3E%3Cpath d=\'m20 20-3.6-3.6\'/%3E%3C/svg%3E") no-repeat 12px center;background-size:20px;font:inherit;font-size:16px;color:#2B2C30;width:100%;min-width:0;-webkit-appearance:none;appearance:none;margin-left:0;margin-right:0}html body input[type=search]{padding:0 12px 0 42px}html body input[type=search]::placeholder,html body .isrch input::placeholder{color:#7A8392}html body input[type=search]:focus,html body .isrch:focus-within{outline:3px solid #F5B826;outline-offset:1px;border-color:#21457F}html body input[type=search]::-webkit-search-cancel-button{cursor:pointer}html body .isrch{display:flex;align-items:center;gap:6px;padding:0 4px 0 42px}html body .isrch input{flex:1;height:100%;border:0;outline:0;background:none;padding:0;font:inherit;font-size:16px;min-width:0}html body .isrch button{border:0;background:none;font-size:16px;color:#566070;cursor:pointer;width:36px;height:36px;border-radius:8px}html body .isrch button:hover{background:#EEF2F7}'; document.head.appendChild(st); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', searchCss); else searchCss();
   const PKEY = 'bco-profile';
   const BC = window.BC = {};
 

@@ -124,6 +124,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Per client: search, **⬇ Census Excel** (REPORT column as on the inventory: report nr, else the unsafe reason), **＋ New job with this inventory**, and **Add to a scheduled job** for that client. **New job from the client's file** and **⬆ Add inventory** also have **📋 Or load from Client inventories** (client, site, include condemned). Items go onto the job (`job.inv`, with length / HOL / thread size) **without results**; condemned items are left out unless ticked. The technician's phone picks them up as before (`loadOffice`).
 - Shared copy for the technicians: Admin writes the build to Firestore `register/{id}` (split in parts of 700 items; old documents removed) when Client inventories opens, on ↻ Refresh and in the background at most every 6 hours (not in the auto print / backup runs). Rules: admins and technicians on Admin → Technicians read it, only admins write it. The technician's **All client inventories** merges it with their own jobs (read-only; their own same-day or newer item wins) and notes "Includes the office's shared list". Nothing in the jobs or the technicians' inventories is changed. Test: tests/browser/client-register.test.js.
 
+## Search boxes (rule)
+
+- Every search box in the app looks the same as the other fields: 46 px high, the grey field border, rounded corners, 16 px text and a magnifier on the left; yellow focus ring (7 Dec 2026). The style is defined once in `shared/app.js` (added after each page's own styles) for every `input type="search"` and the inventory's item search (`.isrch`). A new search box only needs `type="search"` – no style of its own.
+
 ## Client inventories – admin corrections (rule)
 
 - Admin → Client inventories → a client: **✎ Edit** on any item (item no, description, make, SWL in kg, length or HOL, location, site), **＋ Add item**, and **Remove from the list** (with an optional reason; removed items are listed under "Removed from the list by the office" with **↩ Put back**) (7 Dec 2026).
