@@ -1,4 +1,4 @@
-// Blue Cranes Online – sends the client's reports after the job is signed off.        (script version 2)
+// Blue Cranes Online – sends the client's reports after the job is signed off.        (script version 3)
 // Runs in YOUR Google account, so the emails come from your Gmail address.
 // No secret key: every request must carry the sender's Blue Cranes Online sign-in, which this script checks with Google.
 // Only admins and Blue Cranes technicians may send. Every send is written to the sheet "Blue Cranes – email log" in your Google Drive.
@@ -6,6 +6,7 @@ const PROJECT = '@@PROJECT@@';      // Firebase project
 const API_KEY = '@@APIKEY@@';       // Firebase web key (public – it only identifies the project)
 const FROM_NAME = '@@FROM@@';       // set here, not by the app
 const REPLY_TO = '@@REPLY@@';
+const COPY_TO = 'reports.bluecranes@gmail.com';   // the office gets a hidden copy (Bcc) of every client email
 const MAX_FILES = 12, MAX_MB = 20, PER_PERSON_PER_DAY = 60;
 const TYPES = { 'application/pdf': /\.pdf$/i, 'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i };
 // what the first bytes of each kind of file must be (a renamed .exe is not a PDF)
@@ -72,6 +73,7 @@ function doPost(e) {
     const opts = { attachments: files, name: FROM_NAME };
     if (d.html) opts.htmlBody = String(d.html);
     if (REPLY_TO) opts.replyTo = REPLY_TO;
+    if (COPY_TO && String(to).toLowerCase().indexOf(COPY_TO) < 0) opts.bcc = COPY_TO;
     try {
       GmailApp.sendEmail(to, String(d.subject || 'Blue Cranes').slice(0, 200), String(d.text || ''), opts);
     } catch (err) {
@@ -184,5 +186,5 @@ function tidy(props) {
 // public: only says the service is there and which version (no error details – those are in Apps Script → Executions)
 function stateTime(v) { try { const o = JSON.parse(v); return Number(o && o.t != null ? o.t : o) || 0; } catch (e) { return Number(v) || 0; } }
 
-function doGet() { return reply({ ok: true, service: 'Blue Cranes email', version: 2 }); }
+function doGet() { return reply({ ok: true, service: 'Blue Cranes email', version: 3 }); }
 function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
