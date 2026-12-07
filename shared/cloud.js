@@ -84,7 +84,7 @@ window.Cloud = api;
     // Deleting a paper job writes its id into office/paper-deleted in the same batch. Before every write the deleted list is
     // read from the server, and the Firebase rules refuse any write to a deleted paper job – so a save still queued on an
     // offline computer can never bring it back. Older copies in one admin's own account are moved in once (and kept there).
-    const isOffice = id => /^eq-paper-/.test(id) || id === 'paper-ut' || id === 'backup' || id === 'backup-daily';
+    const isOffice = id => /^eq-paper-/.test(id) || /^reg-edit-/.test(id) || id === 'paper-ut' || id === 'backup' || id === 'backup-daily';   // reg-edit-…: admins' corrections to Client inventories
     const officeCol = () => F.collection(fs, 'office');
     const TOMB = 'paper-deleted';
     let gone = {};   // { 'eq-paper-…': deletedAt } – last known
@@ -184,6 +184,10 @@ window.Cloud = api;
       try { s = await F.getDocs(q); } catch (e) { s = await F.getDocsFromCache(q); }
       return s.docs.map(d => ({ id: d.id, data: d.data() }));
     };
+    // admins' corrections to Client inventories (office/reg-edit-…, one per client) – read-only here; saved with setItem
+    api.listRegEdits = async () => { const q = F.query(officeCol(), F.where('kind', '==', 'regedit')); let s;
+      try { s = await within(F.getDocsFromServer(q), 8000); } catch (e) { try { s = await F.getDocsFromCache(q); } catch (_) { return []; } }
+      return s.docs.map(d => JSON.parse(JSON.stringify(d.data()))); };
     // ---- client inventories register (register/{id}): Admin writes it, admins and listed technicians read it ----
     // A client with many items is split over several documents (part 0, 1 …) so no document gets too big.
     // Cloud.registerStatus = { ok, code, from:'server'|'cache', at }

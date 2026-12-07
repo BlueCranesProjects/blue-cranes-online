@@ -2,6 +2,11 @@
 // Load after firebase-config.js and cloud.js:  <script src="../shared/app.js"></script>
 (function(){
   'use strict';
+  // one look for every search box in the app (input type=search, and the inventory's .isrch box): the same height, border and
+  // corners as the other fields, with a magnifier – added after the page's own styles
+  const searchCss = () => { if (document.getElementById('bc-search-css')) return; const st = document.createElement('style'); st.id = 'bc-search-css';
+    st.textContent = 'html body input[type=search],html body .isrch{box-sizing:border-box;height:46px;border:1.5px solid #AEB8C7;border-radius:10px;background:#fff url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'20\' height=\'20\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%23566070\' stroke-width=\'2.2\' stroke-linecap=\'round\'%3E%3Ccircle cx=\'11\' cy=\'11\' r=\'7\'/%3E%3Cpath d=\'m20 20-3.6-3.6\'/%3E%3C/svg%3E") no-repeat 12px center;background-size:20px;font:inherit;font-size:16px;color:#2B2C30;width:100%;min-width:0;-webkit-appearance:none;appearance:none;margin-left:0;margin-right:0}html body input[type=search]{padding:0 12px 0 42px}html body input[type=search]::placeholder,html body .isrch input::placeholder{color:#7A8392}html body input[type=search]:focus,html body .isrch:focus-within{outline:3px solid #F5B826;outline-offset:1px;border-color:#21457F}html body input[type=search]::-webkit-search-cancel-button{cursor:pointer}html body .isrch{display:flex;align-items:center;gap:6px;padding:0 4px 0 42px}html body .isrch input{flex:1;height:100%;border:0;outline:0;background:none;padding:0;font:inherit;font-size:16px;min-width:0}html body .isrch button{border:0;background:none;font-size:16px;color:#566070;cursor:pointer;width:36px;height:36px;border-radius:8px}html body .isrch button:hover{background:#EEF2F7}'; document.head.appendChild(st); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', searchCss); else searchCss();
   const PKEY = 'bco-profile';
   const BC = window.BC = {};
 
@@ -349,6 +354,37 @@
     });
     return [...by.values()].filter(c => c.items.size).map(c => ({ key:c.key, name:c.name, last:c.last, sites:[...c.sites].sort(), jobs:c.jobs.size, items:[...c.items.values()] }))
       .sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  // ---------- admins' corrections to Client inventories (rule: README "Client inventories – admin corrections") ----------
+  // One document per client (office/reg-edit-…): items = { <item key>: { set:{ serial, desc, make, swl, loc, len, hol, site },
+  // del, add, why, at, by, name } }. They are put on top of the list built from the jobs every time, so a rebuild keeps them.
+  // A technician's job on a later day than the correction wins for that item (newest wins, like the results).
+  // Results (Safe / Unsafe / condemned / report) only ever come from the jobs. Past jobs and certificates never change.
+  BC.regEditDocId = key => 'reg-edit-' + BC.regDocId(key);
+  BC.dayOf = at => { const d = new Date(at || 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  BC.REG_EDIT_FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'site'];
+  BC.applyRegEdits = (clients, docs) => {
+    const by = new Map(clients.map(c => [c.key, c]));
+    (docs || []).forEach(doc => { const ck = (doc && (doc.key || BC.custKey(doc.customer))) || ''; const ents = Object.entries((doc && doc.items) || {}); if (!ck || !ents.length) return;
+      let c = by.get(ck); if (!c){ c = { key:ck, name:doc.customer || ck, last:'', sites:[], jobs:0, items:[] }; by.set(ck, c); clients.push(c); }
+      c.removed = c.removed || [];
+      ents.sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).forEach(([k, e]) => {
+        let i = c.items.findIndex(it => it.k === k), it = i >= 0 ? c.items[i] : null;
+        if (it && String(it.date || '') > BC.dayOf(e.at)) return;   // a technician's job on a later day wins
+        if (!it){ if (!e.add || e.del) return;
+          it = { k, serial:'', desc:'', make:'', swl:'', loc:'', len:'', hol:'', size:'', site:'', status:'', reason:'', report:'', condemned:false, resDate:'', job:'', date:'', tech:'', src:'admin', nf:'' };
+          c.items.push(it); i = c.items.length - 1; }
+        BC.REG_EDIT_FIELDS.forEach(f => { if (e.set && e.set[f] != null) it[f] = String(e.set[f]).trim(); });
+        it.edit = { at:e.at || 0, name:e.name || e.by || '', add:!!e.add && it.src === 'admin' };
+        if (e.del){ c.items.splice(i, 1); c.removed.push(Object.assign({}, it, { removedAt:e.at || 0, removedBy:e.name || e.by || '', why:e.why || '' })); } });
+      // an item number the office changed and a technician has since used: one item – the newest
+      const best = new Map(), sk = it => String(it.serial || '').trim() ? 'S:' + rUp(it.serial) : '';
+      c.items.forEach(it => { const s = sk(it); if (!s) return; const o = best.get(s);
+        if (!o || String(it.date || '') > String(o.date || '') || (String(it.date || '') === String(o.date || '') && ((it.edit && it.edit.at) || 0) > ((o.edit && o.edit.at) || 0))) best.set(s, it); });
+      c.items = c.items.filter(it => !sk(it) || best.get(sk(it)) === it);
+      c.sites = [...new Set([...(c.sites || []), ...c.items.map(it => it.site).filter(Boolean)])].sort(); });
+    return clients.filter(c => c.items.length || (c.removed || []).length).sort((a, b) => a.name.localeCompare(b.name));
   };
 
   // ---------- time sheet days: two devices can't undo each other ----------

@@ -42,6 +42,7 @@
   .chip[aria-pressed="true"]{background:var(--navyDeep);color:#fff}
   .rbad{color:var(--bad);font-size:12.5px}
   nav.seg button.gear{flex:0 0 auto;padding:0 16px;margin-left:auto}
+  @media (max-width:599px){ nav.seg{gap:4px;padding-left:10px;padding-right:10px} nav.seg button{font-size:13px} nav.seg button.gear{padding:0 12px;font-size:17px} nav.seg button.gear .gtxt{display:none} }
   nav.seg .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#E5484D;vertical-align:middle;margin-left:4px}
   nav.sub{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:10px 14px 0;max-width:1100px;margin:0 auto}
   nav.sub button{border:0;background:none;font:inherit;font-weight:700;font-size:14.5px;color:var(--muted);padding:6px 2px;cursor:pointer;border-bottom:3px solid transparent}
@@ -106,6 +107,10 @@
   .comboBtn{position:absolute;right:4px;top:4px;bottom:4px;width:38px;border:0;border-radius:8px;background:#E8EDF5;color:var(--navyDeep);font-size:16px;cursor:pointer}
   .comboList{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:#fff;border:1.5px solid var(--field);border-radius:10px;box-shadow:0 8px 24px rgba(11,53,117,.18);max-height:320px;overflow:auto}
   .comboOpt{padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:1px;border-top:1px solid var(--line)} .comboOpt:first-child{border-top:0}
+  .regCards{display:none;flex-direction:column;gap:8px} .rcard{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;background:#fff}
+  .rcard.bad{border-color:#E8B4AE} .rcard .rtop{display:flex;justify-content:space-between;align-items:center;gap:8px} .rcard .rbtm{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-top:2px}
+  @media (max-width:699px){ .regTable{display:none} .regCards{display:flex} .regSearch{flex-direction:column;align-items:stretch} .regSearch input{flex:none!important} .regSearch .btn{width:100%!important;max-width:none} }
+  .regSearch .btn{height:46px}
   .comboOpt span{font-size:12.5px;color:var(--muted)} .comboOpt:hover,.comboOpt.act{background:#EEF3FB} .comboNone{padding:12px;color:var(--muted);font-size:14px}
 </style>
 </head>
@@ -392,15 +397,37 @@
         let papers = []; try { papers = await window.Cloud.listKind('paper'); } catch(e){ console.warn('paper jobs', e); }
         papers.forEach(d => { const l = d.data || d; if (l && Array.isArray(l.rows)) src.push({ list:Object.assign({}, l, { location:l.location || l.site || '' }), tech:l.tech || '', src:'paper' }); });
         (S.jobs || []).forEach(j => { if ((j.inv || []).length) src.push({ list:{ customer:j.customer, location:j.invSite || j.site || '', date:j.date, job:j.card, rows:j.inv }, src:'office' }); });
-        S.reg = { clients:BC.buildRegister(src), at:Date.now(), share:'busy' };
+        // the admins' corrections go on top every time (rule: README "Client inventories – admin corrections")
+        let edits = []; try { edits = await window.Cloud.listRegEdits(); } catch(e){ console.warn('client inventory corrections', e); }
+        S.regEditDocs = {}; edits.forEach(d => { if (d && d.key) S.regEditDocs[d.key] = d; });
+        S.regBase = BC.buildRegister(src);
+        S.reg = { clients:BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase)), edits), at:Date.now(), share:'busy' };
         try { localStorage.setItem('bco-reg-built', String(S.reg.at)); } catch(e){}
         if (S.tab === 'clients' || S.tab === 'inv' || S.invAdd) render();
-        try { await window.Cloud.putRegister(S.reg.clients, window.Cloud.email()); S.reg.share = 'ok'; }
-        catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); }
+        await regShareLatest();
       } catch(e){ console.error(e); if (!quiet) toast('Could not collect the client inventories'); if (!S.reg) S.reg = { clients:[], at:0, share:'' }; }
       S.regBusy = null; if (S.tab === 'clients' || S.tab === 'inv' || S.invAdd) render();
       return S.reg; })();
     S.regBusy = run; return run; }
+  // what the technicians get: the clients and their items (not the office's list of removed items)
+  const regShareList = () => S.reg.clients.filter(c => c.items.length).map(c => { const o = Object.assign({}, c); delete o.removed; return o; });
+  // save one correction (newest wins per item), put it on top of the list again and share it with the technicians
+  async function saveRegEdit(c, k, patch){
+    const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
+    doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+    const old = doc.items[k] || {};
+    doc.items[k] = Object.assign({}, old, patch, { set:Object.assign({}, old.set || {}, patch.set || {}), at:Date.now(), by:window.Cloud.email(), name:meName() });
+    await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
+    S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); render();
+    regShareLatest(); }
+  // share with the technicians one at a time, always the newest list (two quick corrections can't arrive in the wrong order)
+  function regShareLatest(){ S.regShareDirty = true; S.reg.share = 'busy';
+    if (S.regSharing) return S.regSharing;
+    S.regSharing = (async () => { while (S.regShareDirty){ S.regShareDirty = false;
+        try { await window.Cloud.putRegister(regShareList(), window.Cloud.email()); if (!S.regShareDirty) S.reg.share = 'ok'; }
+        catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); } }
+      S.regSharing = null; render(); })();
+    return S.regSharing; }
   const regFind = name => { const k = BC.custKey(name); return k && S.reg ? S.reg.clients.find(c => c.key === k) : null; };
   const regSort = (a, b) => String(a.site || '').localeCompare(String(b.site || '')) || String(a.loc || '').localeCompare(String(b.loc || '')) || String(a.desc || '').localeCompare(String(b.desc || '')) || String(a.serial || '').localeCompare(String(b.serial || ''), undefined, { numeric:true });
   // a client's items as rows for a new job: no results (this inspection starts blank), condemned items left out unless ticked
@@ -448,6 +475,20 @@
         : `<div class="hint" style="padding:16px 0">${q ? 'Nothing matches “' + esc(S.regQ) + '”.' : 'No client inventories yet.'}</div>`}
       </section></div></main>`;
   }
+  // the correction form (an item of the client, or a new one)
+  function regEdForm(c, it){ const v = f => esc((S.regEd.v && S.regEd.v[f] != null) ? S.regEd.v[f] : it ? (it[f] || '') : f === 'site' && c.sites.length === 1 ? c.sites[0] : '');
+    const fall = it && (it.hol || /arrest|inertia|retract|lifeline/i.test(it.desc || ''));
+    return `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:6px;align-items:flex-end">
+      <div class="field" style="flex:1;min-width:120px"><label for="reSerial">Item no</label><input id="reSerial" value="${v('serial')}" autocomplete="off"></div>
+      <div class="field" style="flex:2;min-width:200px"><label for="reDesc">Description</label><input id="reDesc" value="${v('desc')}" list="reDescs" autocomplete="off"><datalist id="reDescs">${[...new Set(c.items.map(x => x.desc).filter(Boolean))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+      <div class="field" style="flex:1;min-width:130px"><label for="reMake">Make</label><input id="reMake" value="${v('make')}" autocomplete="off"></div>
+      <div class="field" style="flex:1;min-width:110px"><label for="reSwl">SWL (kg)</label><input id="reSwl" value="${v('swl')}" inputmode="decimal" autocomplete="off"></div>
+      <div class="field" style="flex:1;min-width:110px"><label for="reLen">${fall ? 'HOL (m)' : 'Length (m)'}</label><input id="reLen" value="${fall ? v('hol') : v('len')}" data-hol="${fall ? 1 : ''}" inputmode="decimal" autocomplete="off"></div>
+      <div class="field" style="flex:1;min-width:140px"><label for="reLoc">Location</label><input id="reLoc" value="${v('loc')}" autocomplete="off"></div>
+      <div class="field" style="flex:1;min-width:140px"><label for="reSite">Site</label><input id="reSite" value="${v('site')}" list="reSites" autocomplete="off"><datalist id="reSites">${c.sites.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>
+      <span class="warn" id="reWarn" style="display:none"></span>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn primary" id="reSave" style="width:auto">${it ? 'Save correction' : 'Add to the list'}</button><button class="btn secondary" id="reCancel" style="width:auto">Cancel</button>
+        ${it ? `<span style="flex:1"></span><button class="btn secondary" id="reDel" style="width:auto;border-color:var(--bad);color:var(--bad)">Remove from the list</button>` : ''}</div>`; }
   function vClient(c){
     const site = c.sites.includes(S.regSite) ? S.regSite : '', q = up(S.regIQ || '');
     const inSite = c.items.filter(it => !site || it.site === site);
@@ -455,17 +496,32 @@
     const nCond = inSite.filter(it => it.condemned).length, nUse = regRows(c, site, S.regCond).length;
     const open = invJobs().filter(j => BC.custKey(j.customer) === c.key);
     const len = it => it.len ? ' · ' + esc(it.len) + ' m' : it.hol ? ' · HOL ' + esc(it.hol) + ' m' : '';
-    return `<main><div class="steps"><section class="card wide">
+    return `<main><div class="steps" style="grid-template-columns:1fr"><section class="card wide">
       <button class="x" id="regBack" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)">← All clients</button>
       <h2>${esc(c.name)}</h2>
       <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
-      <input type="search" id="regIQ" placeholder="Search item no, description, make, location…" value="${esc(S.regIQ || '')}">
-      <div class="scroll" style="max-height:60vh"><table><thead><tr><th>Item no</th><th>Description</th><th>Make</th><th>SWL</th><th>Last result</th><th>Last job</th></tr></thead><tbody>
-      ${items.map(it => `<tr${it.status === 'UNSAFE' ? ' style="color:var(--bad)"' : ''}><td style="font-weight:800">${esc(it.serial) || '–'}</td><td>${esc(it.desc)}${it.size ? ' ' + esc(it.size) : ''}<div class="hint">${esc([it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).join(' · '))}${len(it)}</div></td><td>${esc(it.make)}</td>
+      <span class="hint">✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span>
+      <div class="row regSearch" style="gap:8px;flex-wrap:nowrap"><input type="search" id="regIQ" placeholder="Search item no, description, make, location…" value="${esc(S.regIQ || '')}" style="flex:1">
+        <button class="btn secondary" id="regAdd" style="width:auto" ${S.regEd ? 'disabled' : ''}>＋ Add item</button></div>
+      ${S.regEd ? (() => { const e = S.regEd.k === '__new' ? null : c.items.find(x => x.k === S.regEd.k); return S.regEd.k !== '__new' && !e ? '' : `<div class="card" id="regEdCard" style="border-color:var(--navy);gap:8px;background:#F3F6FB"><b>${e ? '✎ ' + esc(e.serial || e.desc) + (e.serial && e.desc ? ' · ' + esc(e.desc) : '') : '＋ New item for ' + esc(c.name)}</b>${regEdForm(c, e)}</div>`; })() : ''}
+      <div class="scroll regTable" style="max-height:60vh"><table><thead><tr><th>Item no</th><th>Description</th><th>Make</th><th>SWL</th><th>Last result</th><th>Last job</th><th></th></tr></thead><tbody>
+      ${items.map(it => `<tr${S.regEd && S.regEd.k === it.k ? ' style="background:#E8EFFA"' : ''}${it.status === 'UNSAFE' ? ' style="color:var(--bad)"' : ''}><td style="font-weight:800;white-space:nowrap">${esc(it.serial) || '–'}</td><td>${esc(it.desc)}${it.size ? ' ' + esc(it.size) : ''}<div class="hint">${esc([it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).join(' · '))}${len(it)}</div>${it.edit ? `<div class="hint" style="color:var(--navy)">${it.edit.add ? '＋ Added' : '✎ Corrected'} by ${esc(it.edit.name || 'the office')} · ${esc(niceDate(BC.dayOf(it.edit.at)))}</div>` : ''}</td><td>${esc(it.make)}</td>
         <td style="white-space:nowrap">${esc(tonText(it.swl))}</td><td>${regRes(it)}${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}${it.report ? `<div class="hint">Report ${esc(it.report)}</div>` : ''}</td>
-        <td>${it.job ? esc(it.job) : it.src === 'office' ? '<span class="hint">From the office</span>' : '–'}${it.date ? `<div class="hint">${esc(niceDate(it.date))}${it.tech ? ' · ' + esc(it.tech) : ''}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">Nothing matches.</td></tr>'}
+        <td>${it.job ? esc(it.job) : it.src === 'office' ? '<span class="hint">From the office</span>' : it.src === 'admin' ? '<span class="hint">Added by the office</span>' : '–'}${it.date ? `<div class="hint">${esc(niceDate(it.date))}${it.tech ? ' · ' + esc(it.tech) : ''}</div>` : ''}</td>
+        <td><button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)" ${S.regEd ? 'disabled' : ''}>✎ Edit</button></td></tr>`).join('') || '<tr><td colspan="7" class="hint">Nothing matches.</td></tr>'}
       </tbody></table></div>
+      <div class="regCards">${items.map(it => `<div class="rcard${it.status === 'UNSAFE' ? ' bad' : ''}"${S.regEd && S.regEd.k === it.k ? ' style="border-color:var(--navy);background:#E8EFFA"' : ''}>
+          <div class="rtop"><b style="font-size:16px${it.status === 'UNSAFE' ? ';color:var(--bad)' : ''}">${esc(it.serial) || '–'}</b><span>${regRes(it)}</span></div>
+          <div>${esc(it.desc)}${it.size ? ' ' + esc(it.size) : ''}${it.make ? ' · ' + esc(it.make) : ''}${it.swl ? ' · <b>' + esc(tonText(it.swl)) + '</b>' : ''}</div>
+          ${[it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).length || len(it) ? `<div class="hint">${esc([it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).join(' · '))}${len(it)}</div>` : ''}
+          ${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}
+          ${it.edit ? `<div class="hint" style="color:var(--navy)">${it.edit.add ? '＋ Added' : '✎ Corrected'} by ${esc(it.edit.name || 'the office')} · ${esc(niceDate(BC.dayOf(it.edit.at)))}</div>` : ''}
+          <div class="rbtm"><span class="hint">${it.job ? 'Job ' + esc(it.job) + (it.date ? ' · ' + esc(niceDate(it.date)) : '') + (it.tech ? ' · ' + esc(it.tech) : '') : it.src === 'admin' ? 'Added by the office' : it.src === 'office' ? 'From the office' : ''}${it.report ? ' · Report ' + esc(it.report) : ''}</span>
+            <button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep);flex:0 0 auto" ${S.regEd ? 'disabled' : ''}>✎ Edit</button></div></div>`).join('') || '<span class="hint">Nothing matches.</span>'}</div>
+      ${(c.removed || []).length ? `<details${S.regRmOpen ? ' open' : ''} id="regRm"><summary style="cursor:pointer;font-weight:700;color:var(--navyDeep)">Removed from the list by the office (${c.removed.length})</summary>
+        ${c.removed.map(it => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(it.serial || '–')}</b> ${esc(it.desc)}${it.swl ? ' · ' + esc(tonText(it.swl)) : ''}<div class="hint">Removed by ${esc(it.removedBy || 'the office')} · ${esc(niceDate(BC.dayOf(it.removedAt)))}${it.why ? ' · ' + esc(it.why) : ''}</div></span>
+          <button class="x" data-regback="${esc(it.k)}" style="border-color:var(--navy);color:var(--navyDeep)">↩ Put back</button></div>`).join('')}</details>` : ''}
       <button class="btn secondary" id="regXls" style="width:auto;align-self:flex-start">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button></section>
       <section class="card wide"><h2>Use this inventory on a job</h2>
         ${nCond ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="regCond" ${S.regCond ? 'checked' : ''}> Include ${nCond} condemned item${nCond === 1 ? '' : 's'} (removed from site last time – normally left out)</label>` : ''}
@@ -485,13 +541,44 @@
     const q = $('regQ'); if (q) q.oninput = () => { S.regQ = q.value; const pos = q.selectionStart; render(); const n = $('regQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     const iq = $('regIQ'); if (iq) iq.oninput = () => { S.regIQ = iq.value; const pos = iq.selectionStart; render(); const n = $('regIQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     app.querySelectorAll('[data-regc]').forEach(b => b.onclick = () => { S.regCust = b.dataset.regc; S.regSite = ''; S.regIQ = ''; S.regCond = false; render(); window.scrollTo(0, 0); });
-    const bk = $('regBack'); if (bk) bk.onclick = () => { S.regCust = null; render(); };
+    const bk = $('regBack'); if (bk) bk.onclick = () => { S.regCust = null; S.regEd = null; render(); };
     app.querySelectorAll('[data-regsite]').forEach(b => b.onclick = () => { S.regSite = b.dataset.regsite; render(); });
     const cd = $('regCond'); if (cd) cd.onchange = () => { S.regCond = cd.checked; render(); };
     const c = S.reg && S.regCust && S.reg.clients.find(x => x.key === S.regCust); if (!c) return;
     const site = c.sites.includes(S.regSite) ? S.regSite : '';
     const nj = $('regNewJob'); if (nj) nj.onclick = async () => { if (!S.users.length) await refreshUsers(); S.nj = {}; useReg('nj', c, site, S.regCond); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); };
     app.querySelectorAll('[data-regto]').forEach(b => b.onclick = () => { S.invAdd = b.dataset.regto; S.editJob = null; useReg('ia', c, site, S.regCond); S.rp = null; S.tab = 'jobs'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'jobs'); } catch(e){} render(); window.scrollTo(0, 0); });
+    // corrections (rule: README "Client inventories – admin corrections")
+    { const a = $('regAdd'); if (a) a.onclick = () => { S.regEd = { k:'__new' }; render(); const f = $('reSerial'); if (f) f.focus(); }; }
+    app.querySelectorAll('[data-regedit]').forEach(b => b.onclick = () => { S.regEd = { k:b.dataset.regedit }; render(); const cd = $('regEdCard'); if (cd) cd.scrollIntoView({ block:'nearest' }); const f = $('reSerial'); if (f) f.focus({ preventScroll:true }); });
+    { const rm = $('regRm'); if (rm) rm.ontoggle = () => { S.regRmOpen = rm.open; }; }
+    app.querySelectorAll('[data-regback]').forEach(b => b.onclick = async () => { b.disabled = true; try { await saveRegEdit(c, b.dataset.regback, { del:false, why:'' }); toast('Put back on the list'); } catch(e){ console.error(e); toast('Could not save'); b.disabled = false; } });
+    if (S.regEd && !$('reSave')) S.regEd = null;   // the item being edited is no longer shown (e.g. just removed)
+    if (S.regEd){ const it = S.regEd.k === '__new' ? null : c.items.find(x => x.k === S.regEd.k);
+      const read = () => { const lh = $('reLen'), o = { serial:$('reSerial').value.trim(), desc:$('reDesc').value.trim(), make:$('reMake').value.trim(), swl:$('reSwl').value.trim().replace(',', '.'), loc:$('reLoc').value.trim(), site:$('reSite').value.trim() };
+        o[lh && lh.dataset.hol ? 'hol' : 'len'] = lh ? lh.value.trim().replace(',', '.') : ''; return o; };
+      ['reSerial', 'reDesc', 'reMake', 'reSwl', 'reLen', 'reLoc', 'reSite'].forEach(id => { const e = $(id); if (e) e.oninput = () => { S.regEd.v = read(); }; });
+      const warn = t => { const w = $('reWarn'); if (w){ w.textContent = t; w.style.display = t ? '' : 'none'; } };
+      $('reCancel').onclick = () => { S.regEd = null; render(); };
+      $('reSave').onclick = async () => { const o = read();
+        if (!o.serial && !o.desc) return warn('Fill in the item no or the description.');
+        if (o.swl && !/^\d+(\.\d+)?$/.test(o.swl)) return warn('SWL in kg, as a number (e.g. 2000).');
+        const clash = o.serial && c.items.find(x => x !== it && up(x.serial) === up(o.serial));
+        if (clash) return warn('Item no ' + o.serial + ' is already on ' + c.name + "'s list (" + [clash.desc, clash.swl ? tonText(clash.swl) : ''].filter(Boolean).join(', ') + ').');
+        let set = o, k = it && it.k;
+        if (it){ set = {}; Object.keys(o).forEach(f => { if (String(o[f]) !== String(it[f] || '')) set[f] = o[f]; }); if (!Object.keys(set).length){ S.regEd = null; render(); return; } }
+        else { k = BC.regItemKey(o); if (c.items.some(x => x.k === k)) return warn('This item is already on the list.'); }
+        const b = $('reSave'); b.disabled = true; b.textContent = 'Saving…';
+        try { await saveRegEdit(c, k, it ? { set, del:false } : { set, add:true, del:false }); S.regEd = null; render(); toast(it ? 'Correction saved' : 'Item added to ' + c.name + "'s list"); }
+        catch(e){ console.error(e); b.disabled = false; b.textContent = it ? 'Save correction' : 'Add to the list'; warn('Could not save – check the connection and try again.'); } };
+      const del = $('reDel'); if (del && it) del.onclick = () => {
+        const m = exportBox(`<h2>Remove ${esc(it.serial || it.desc)} from ${esc(c.name)}'s list?</h2><span class="hint" style="font-size:14px">${esc([it.desc, it.swl ? tonText(it.swl) : '', it.loc].filter(Boolean).join(' · '))}<br>It won't be loaded into the next job. Past jobs and certificates don't change, and it can be put back. If a technician lists it on a later job, it comes back by itself.</span>
+          <div class="field"><label for="rdWhy">Why (optional)</label><input id="rdWhy" placeholder="e.g. sold, scrapped, moved to another site" list="rdWhys"><datalist id="rdWhys"><option value="Sold"><option value="Scrapped"><option value="Moved to another site"><option value="Duplicate"><option value="Not the client's"></datalist></div>
+          <button class="btn primary" id="rdYes" style="background:var(--bad);border-color:var(--bad);color:#fff">Remove from the list</button><button class="btn secondary" id="rdNo">Keep it</button>`);
+        m.querySelector('#rdNo').onclick = () => m.remove();
+        m.querySelector('#rdYes').onclick = async () => { const why = m.querySelector('#rdWhy').value.trim(); m.remove();
+          try { await saveRegEdit(c, it.k, { del:true, why }); S.regEd = null; render(); toast('Removed from ' + c.name + "'s list"); } catch(e){ console.error(e); toast('Could not save'); } }; };
+    }
     const xl = $('regXls'); if (xl) xl.onclick = async () => { const old = xl.innerHTML; xl.disabled = true; xl.textContent = 'Making…';
       try { const items = c.items.filter(it => !site || it.site === site).slice().sort((a, b) => (a.nf ? 1 : 0) - (b.nf ? 1 : 0) || regSort(a, b)).map(it => ({ serial:it.serial, desc:it.desc + (it.size && !up(it.desc).includes(up(it.size)) ? ' ' + it.size : ''), make:it.make && !/^unknown$/i.test(it.make) ? it.make : '', swl:tonText(it.swl), loc:it.loc,
           unsafe:it.status === 'UNSAFE' && !it.nf, report:it.nf ? 'NOT FOUND ' + dmyOf(it.nf) : it.report || (it.status === 'UNSAFE' ? String(it.reason || 'UNSAFE').toUpperCase() : it.status === 'REFURB' ? 'REFURBISH' : '') }));
@@ -504,7 +591,7 @@
   function head(){ return `<header><img src="../icons/logo.png" alt="Blue Cranes" style="width:44px;height:44px;border-radius:50%;background:#fff;object-fit:contain">
       <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><a href="../?home=1" style="border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
       <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs'],['supply','Supply equipment']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
-        <button data-tab="techs" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings">⚙ Settings${backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button></nav>
+        <button data-tab="techs" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings">⚙<span class="gtxt"> Settings</span>${backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button></nav>
       ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],['print','Print run'],['export','Export'],...(S.owner ? [['admins','Admins']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : ''}`; }
   const SETTINGS = ['techs', 'mail', 'print', 'export', 'admins'];   // Print run and Export live under ⚙ Settings
   const backupDue = () => { const n = backupDays(); return n == null || n >= 7; };
@@ -1786,12 +1873,12 @@
         ${formOpen ? '' : '<button class="btn primary" id="suNewOpen" style="width:auto">＋ New supply</button>'}</div>
       ${formOpen ? `<section class="card"><div class="row" style="justify-content:space-between"><h2>📦 New supply</h2><button class="x" id="suNewClose" style="border-color:var(--navy);color:var(--navyDeep)">✕ Close</button></div>
         <span class="hint">New equipment supplied to a client: it gets its own job number and certificates (the same certificates and rules as every job) and is added to the client's inventory. No report, time sheet or client sign-off. Not in the print run – download here.</span>
-        <div class="row"><div class="field" style="flex:2"><label for="suCust">Client</label>${supCombo('suCust', 'customer', n.customer, 'Search, or tap ▾ for all clients', 'Show all clients')}
+        <div class="row" style="align-items:flex-start"><div class="field" style="flex:2;min-width:230px"><label for="suCust">Client</label>${supCombo('suCust', 'customer', n.customer, 'Search, or tap ▾ for all clients', 'Show all clients')}
             <span class="hint" id="suCustHint">${c ? `✓ On Client inventories – ${c.items.length} items${BC.supNext(c.items.map(x => x.serial)) ? ' · next item no ' + esc(BC.supNext(c.items.map(x => x.serial))) : ''} · updated ${esc(supWhen(S.reg && S.reg.at))}` : n.customer.trim() ? (S.reg ? 'New client – not on Client inventories yet' : 'Looking up Client inventories…') : ''}</span></div>
-          <div class="field"><label for="suSite">Site</label>${supCombo('suSite', 'site', n.site, c && c.sites.length ? 'Search, or tap ▾' : 'e.g. Paarl', "Show the client's sites")}</div></div>
-        <div class="row"><div class="field"><label for="suJob">Job number <span style="font-weight:400">(a new one for this supply)</span></label><input id="suJob" data-su="job" value="${esc(n.job)}" placeholder="e.g. 7105" autocomplete="off">
+          <div class="field" style="flex:1;min-width:170px"><label for="suSite">Site</label>${supCombo('suSite', 'site', n.site, c && c.sites.length ? 'Search, or tap ▾' : 'e.g. Paarl', "Show the client's sites")}</div></div>
+        <div class="row" style="align-items:flex-end"><div class="field" style="flex:1;min-width:150px"><label for="suJob">Job number <span style="font-weight:400">(a new one for this supply)</span></label><input id="suJob" data-su="job" value="${esc(n.job)}" placeholder="e.g. 7105" autocomplete="off">
             <span class="warn" id="suJobWarn" ${used ? '' : 'style="display:none"'}>${used ? 'Job ' + esc(n.job.trim().toUpperCase()) + ' is already used by ' + esc(used) + ' – use a new job number.' : ''}</span></div>
-          <div class="field"><label for="suDate">Date supplied</label><input id="suDate" type="date" data-su="date" value="${esc(n.date)}"></div></div>
+          <div class="field" style="flex:1;min-width:150px"><label for="suDate">Date supplied</label><input id="suDate" type="date" data-su="date" value="${esc(n.date)}"></div></div>
         <div class="field"><label for="suTech">Signed by <span style="font-weight:400">(the admin or the technician in charge of the supply)</span></label><select id="suTech" data-su="tech"><option value="">Choose who signs the certificates…</option>${(S.techs || []).map(t => `<option value="rec:${esc(t.id)}" ${'rec:' + t.id === n.tech ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' – LMI ' + esc(t.lmi) : ''}${t.sig ? '' : ' – no signature saved'}</option>`).join('')}${S.users.filter(u => !techRecOf(u.email)).map(u => `<option value="${esc(u.uid)}" ${u.uid === n.tech ? 'selected' : ''}>${esc(u.name || u.email)} – ${esc(u.email)}</option>`).join('')}</select>
           <span class="hint">Their name and signature go on the certificates. Lifting machinery on a load test certificate needs an LMI number – theirs, or an understudy's (filled in on the next page). Not in the list? Add them under <b>Technicians</b>.</span></div>
         <div class="field"><label>Lifting machinery in this supply</label><div class="row" style="gap:8px">${[['INSPECTION', 'Inspection', 'inspection certificates'], ['LOAD TEST', 'Load test', 'load test certificates']].map(([k, t, h]) => `<button type="button" class="btn ${n.type === k ? 'primary' : 'secondary'}" data-sutype="${k}" style="flex:1;flex-direction:column;height:auto;padding:10px 12px;gap:2px"><b>${t}</b><span style="font-size:12px;font-weight:500">Chain blocks, hoists, cranes… get ${h}</span></button>`).join('')}</div>

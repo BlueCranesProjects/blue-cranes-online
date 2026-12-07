@@ -1264,7 +1264,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     if (!all.length) return '';
     const show = state._allJobs ? all : all.slice(0, 15);
     return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><h2>JOBS</h2>
-      ${all.length > 5 ? `<input id="jobSearch" type="search" placeholder="Search job card no. or customer" aria-label="Search jobs" style="height:46px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;font:inherit;font-size:15px">` : ''}
+      ${all.length > 5 ? `<input id="jobSearch" type="search" placeholder="Search job card no. or customer" aria-label="Search jobs">` : ''}
       ${show.map(({ k, i, j }) => `<button type="button" data-pjk="${k}" data-pji="${i}" data-text="${esc([j.card, j.customer || j.desc, j.contact].join(' ').toLowerCase())}" style="display:flex;align-items:center;gap:10px;text-align:left;width:100%;border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:10px;font-family:inherit;cursor:pointer;color:var(--ink)">
         <span style="background:var(--navyDeep);color:#fff;border-radius:8px;padding:6px 8px;font-weight:800;font-size:13px;min-width:58px;text-align:center;line-height:1.2">${esc(niceDate(k).replace(/,? \d{4}$/, '').replace(/^\w+,? /, ''))}</span>
         <span style="flex:1;min-width:0"><b style="font-size:15px">${esc([j.card, j.customer || j.desc].filter(Boolean).join(' · ') || 'Job')}</b>

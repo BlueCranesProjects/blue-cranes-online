@@ -894,7 +894,7 @@
         const q = String(S.q || '').trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean), cq = v => String(v || '').toLowerCase().replace(/[\s-]+/g, '');
         const hit = r => { const t = [r.serial, r.desc, r.make, r.loc, r.report && r.report.no, groupOf(r), gname(l, groupOf(r))].join(' ').toLowerCase(), tc = cq(t); return words.every(w => t.includes(w) || tc.includes(cq(w))); };
         const all = q ? all0.filter(([r]) => hit(r)) : all0;
-        const srch = `<div class="isrch">🔍<input id="iq" type="text" placeholder="Search items – e.g. eye bolt, EB12, cellar" value="${esc(S.q || '')}" autocomplete="off" enterkeyhint="search" aria-label="Search items">${q ? '<button type="button" id="iqX" aria-label="Clear the search">✕</button>' : ''}</div>`
+        const srch = `<div class="isrch"><input id="iq" type="text" placeholder="Search items – e.g. eye bolt, EB12, cellar" value="${esc(S.q || '')}" autocomplete="off" enterkeyhint="search" aria-label="Search items">${q ? '<button type="button" id="iqX" aria-label="Clear the search">✕</button>' : ''}</div>`
           + (q ? `<div class="hint" style="margin:-2px 4px 6px">${all.length ? all.length + (all.length === 1 ? ' item found' : ' items found') : 'Nothing found for “' + esc(S.q) + '”'}</div>` : '');
         const todo = all.filter(([r]) => !itemDone(r)), done = all.filter(([r]) => itemDone(r));
         // inside each folder the items are grouped by type, each group folds open on its own

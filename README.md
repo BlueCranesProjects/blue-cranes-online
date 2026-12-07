@@ -124,6 +124,20 @@ Everything for a person is under `users/{uid}/items/`:
 - Per client: search, **⬇ Census Excel** (REPORT column as on the inventory: report nr, else the unsafe reason), **＋ New job with this inventory**, and **Add to a scheduled job** for that client. **New job from the client's file** and **⬆ Add inventory** also have **📋 Or load from Client inventories** (client, site, include condemned). Items go onto the job (`job.inv`, with length / HOL / thread size) **without results**; condemned items are left out unless ticked. The technician's phone picks them up as before (`loadOffice`).
 - Shared copy for the technicians: Admin writes the build to Firestore `register/{id}` (split in parts of 700 items; old documents removed) when Client inventories opens, on ↻ Refresh and in the background at most every 6 hours (not in the auto print / backup runs). Rules: admins and technicians on Admin → Technicians read it, only admins write it. The technician's **All client inventories** merges it with their own jobs (read-only; their own same-day or newer item wins) and notes "Includes the office's shared list". Nothing in the jobs or the technicians' inventories is changed. Test: tests/browser/client-register.test.js.
 
+## Search boxes (rule)
+
+- Every search box in the app looks the same as the other fields: 46 px high, the grey field border, rounded corners, 16 px text and a magnifier on the left; yellow focus ring (7 Dec 2026). The style is defined once in `shared/app.js` (added after each page's own styles) for every `input type="search"` and the inventory's item search (`.isrch`). A new search box only needs `type="search"` – no style of its own.
+
+## Client inventories – admin corrections (rule)
+
+- Admin → Client inventories → a client: **✎ Edit** on any item (item no, description, make, SWL in kg, length or HOL, location, site), **＋ Add item**, and **Remove from the list** (with an optional reason; removed items are listed under "Removed from the list by the office" with **↩ Put back**) (7 Dec 2026).
+- Stored per client in the office's shared copy (`office/reg-edit-…`, kind `regedit`, `BC.applyRegEdits` in shared/app.js): every change keeps who and when, every admin sees the same corrections, and they are put on top each time the list is put together, so a refresh keeps them. Shared with the technicians (All client inventories) like the rest of the list.
+- **Newest wins:** a technician's job (or paper job / supply) on a **later day** than the correction takes over that item – its details, and an item the office removed comes back if a later job lists it.
+- **Results** (Safe / Unsafe / condemned / report / not found) only ever come from inspections – admins can't change them. Added items show "Not inspected yet".
+- Corrections change the client's list, the census Excel from it and what the next job loads. **Past jobs, reports and certificates never change.**
+- An item no already on the client's list can't be used twice. No Firebase rule change (admins may already write the office collection).
+- **Fits every screen:** on a phone (under 700 px) the items show as cards, each with its ✎ Edit; from 700 px a table. The edit form opens above the list. Admin's tabs fit a phone (Settings shows just ⚙).
+
 ## Import the inventory afterwards (rule)
 
 - Admin → Schedule jobs: every job that is not done has **⬆ Add inventory** (or **⬆ Inventory (n)** when it has items). Choose the client's file (census layout or their own list – the same reader as Import jobs), check the preview, **Add n items**.
