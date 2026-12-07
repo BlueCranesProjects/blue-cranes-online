@@ -405,8 +405,8 @@
           try { src.forEach(x => { if (x.src !== 'office') x.certs = new Map(t.api.certInfos(x.list).map(ci => [ci.row, ci])); }); } finally { t.done(); } }
         catch(e){ console.warn('certificates for the client inventories', e); }
         const raw = {}; src.forEach(x => { const l = x.list; if (x.src !== 'tech' || !l.sign) return;
-          (l.rows || []).forEach(r => { if (!r || !r.status || !r.sign) return; const k = r.sign.list + '|' + r.sign.row;
-            (raw[k] = raw[k] || []).push({ line:r.sign.line, date:l.date, name:x.tech, uid:x.uid || '', job:String(l.job || ''), status:r.status, reason:r.status === 'UNSAFE' ? String(r.reason || '') : '', from:l.id }); }); });
+          (l.rows || []).forEach(r => { if (!r || !r.sign || !(r.status || r.sign.at === 'NF')) return; const k = r.sign.list + '|' + r.sign.row;
+            (raw[k] = raw[k] || []).push({ line:r.sign.line, date:l.date, name:x.tech, uid:x.uid || '', job:String(l.job || ''), status:r.status || 'NF', reason:r.status === 'UNSAFE' ? String(r.reason || '') : '', from:l.id }); }); });
         S.signRaw = raw; S.signMapR = null;
         S.regBase = BC.buildRegister(src);
         S.reg = { clients:BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase)), edits), at:Date.now(), share:'busy' };
@@ -473,7 +473,7 @@
   // the item's certificate and the last inspection signed on it (rule: README "Inspection – sign existing certificates")
   function regCert(it){ const c = it.cert, i = it.insp; let h = '';
     if (c) h += `<div class="hint">📄 ${esc(c.no)} · ${c.kind === 'lt' ? 'load test' : 'inspection'} ${esc(niceDate(c.date))}</div>`;
-    if (i) h += `<div class="hint" style="color:var(--navy)">✍ ${esc(i.label)} signed ${esc(niceDate(i.date))}${i.tech ? ' · ' + esc(i.tech) : ''}</div>`;
+    if (i) h += `<div class="hint" style="color:${i.nf ? 'var(--bad)' : 'var(--navy)'}">✍ ${esc(i.label)} ${i.nf ? 'signed: not found' : 'signed'} ${esc(niceDate(i.date))}${i.tech ? ' · ' + esc(i.tech) : ''}</div>`;
     if (c && c.ltNeeded) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ To be load tested</div>`;
     if (c && c.lines && c.lines.length && (it.signs || []).length >= c.lines.length) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ All lines signed – next is the load test</div>`;
     return h; }
