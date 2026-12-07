@@ -453,6 +453,7 @@
   function condFlags(sh){ const c = sh.condition || {}; const w = [], x = [];
     ['Tyres','Windows','Water','Oil','Body'].forEach(k => { if (c[k]==='W') w.push(k); if (c[k]==='X') x.push(k); }); return { w, x }; }
   const ICON = {
+    home:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>',
     back:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     plus:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     sheet:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
@@ -488,7 +489,7 @@
       ${pill||''}</header>`;
   }
   function headerBack(title, to){
-    return `<header><button class="back" data-go="${to}" aria-label="Back">${ICON.back}</button><h1 style="font-size:28px">${esc(title)}</h1></header>`;
+    return `<header><button class="back" data-go="${to}" aria-label="Back">${ICON.back}</button><h1 style="font-size:28px;flex:1;min-width:0">${esc(title)}</h1><a class="back" href="../?home=1" aria-label="Home" title="Home">${ICON.home}</a></header>`;
   }
   function initials(){ const n = String((state.profile && state.profile.name) || techName() || '').trim().split(/\s+/); return ((n[0] || '')[0] || '') + ((n.length > 1 ? n[n.length - 1] : '')[0] || '') || '👤'; }
   function dayStarted(sh){ return !!(sh && checkDone(sh) && sh.firstOdo !== '' && sh.firstOdo != null && sh.tech); }
@@ -1488,6 +1489,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       <button class="btn primary" data-pdf="${k}">${ICON.pdf} Download PDF time sheet</button>
       <button class="btn secondary" data-reopen="${k}">✎ Edit this day – time sheet and job hours</button>
       ${s.status==='submitted'?'<div class="hint" style="text-align:center">Editing reopens the sheet. Tap <b>End day</b> again when you are done to submit it.</div>':''}
+      <a class="btn secondary" href="../?home=1" style="text-decoration:none">${ICON.home} Home</a>
       <button class="btn ghost" data-delsheet="${k}">Delete this sheet</button>
     </main>`;
   }
