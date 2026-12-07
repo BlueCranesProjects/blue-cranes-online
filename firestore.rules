@@ -21,12 +21,16 @@ service cloud.firestore {
     function isTech() { return verified() && myEmail() in get(/databases/$(database)/documents/settings/technicians).data.get('emails', []); }
     function isOwner() { return isAdmin() && get(/databases/$(database)/documents/admins/$(myEmail())).data.get('owner', false) == true; }
 
+    // Restore from backup (Admin): an admin may put back a person or a saved item that is MISSING (create only) –
+    // never change or delete one that is there.
     match /users/{userId} {
       allow read, write: if signedIn() && request.auth.uid == userId;
       allow read: if isAdmin();
+      allow create: if isAdmin();
       match /items/{itemId} {
         allow read, write: if signedIn() && request.auth.uid == userId;
         allow read: if isAdmin();
+        allow create: if isAdmin();
       }
     }
 

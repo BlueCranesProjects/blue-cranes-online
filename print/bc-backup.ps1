@@ -1,5 +1,7 @@
 # Blue Cranes - daily backup (runs at 05:45, before the 6am print run)
-# Opens Admin with ?backup=auto. Admin saves the jobs since the last daily backup (normally yesterday's) as
+# Every Friday (or when the last one is a week old) Admin also makes the FULL backup: BC-FULL-BACKUP_<date>.zip = all the app's data.
+# The Admin window opens minimised and is closed again when the backup is done (only that window - its title starts with "BC Backup").
+# Opens Admin with ?backup=auto. Admin saves the jobs since the last daily backup (normally yesterday's; can be switched off in Admin) as
 #   BC-BACKUP_<from>_to_<to>.zip  (or "... part 1.zip", "... part 2.zip" when there are many jobs)
 #   BC-BACKUP_DONE_<date>.txt     (written last, also when there were no jobs)
 # in Downloads. This program then moves them to the Google Drive backup folder.
@@ -31,25 +33,51 @@ try {
   Write-Host "Backup folder: $BackupFolder   Downloads: $Downloads"
   $Start = Get-Date
 
+  # finds the backup's own window by its title, to minimise it and close it afterwards
+  Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class BcWin {
+  public delegate bool EnumProc(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static IntPtr[] Find(string start) {
+    List<IntPtr> found = new List<IntPtr>();
+    EnumWindows(delegate (IntPtr h, IntPtr p) { if (IsWindowVisible(h)) { StringBuilder sb = new StringBuilder(512); GetWindowText(h, sb, 512);
+      if (sb.ToString().StartsWith(start)) found.Add(h); } return true; }, IntPtr.Zero);
+    return found.ToArray();
+  }
+}
+'@ -ErrorAction SilentlyContinue
+
   if (-not $NoChrome) {
-    Write-Host 'Opening Admin (daily backup) in Chrome'
-    $chromeArgs = @()
+    Write-Host 'Opening Admin (backup) in Chrome, minimised'
+    # keep working at full speed while minimised (these only count when Chrome was not open yet)
+    $chromeArgs = @('--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows')
     if ($ChromeProfile) { $chromeArgs += "--profile-directory=`"$ChromeProfile`"" }
     $chromeArgs += $AdminUrl
     Start-Process 'chrome.exe' -ArgumentList $chromeArgs
     $deadline = $Start.AddMinutes($WaitMinutes)
+    $minimised = $false
     do {
-      Start-Sleep -Seconds 10
+      for ($i = 0; $i -lt 10; $i++) {
+        Start-Sleep -Seconds 1
+        if (-not $minimised) { try { foreach ($h in [BcWin]::Find('BC Backup')) { [BcWin]::ShowWindowAsync($h, 7) | Out-Null; $minimised = $true } } catch {} }
+      }
       $done = Get-ChildItem -Path $Downloads -Filter 'BC-BACKUP_DONE_*.txt' -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $Start.AddMinutes(-1) }
     } until ($done -or (Get-Date) -gt $deadline)
     if (-not $done) { Write-Host "Admin did not finish within $WaitMinutes minutes (is Chrome signed in to Admin?). Moving what is there." }
     Start-Sleep -Seconds 5
+    # close the backup window (only the one whose title starts with "BC Backup")
+    try { foreach ($h in [BcWin]::Find('BC Backup')) { [BcWin]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Write-Host 'Closed the backup window' } } catch { Write-Host "Could not close the backup window: $_" }
   }
 
   # move the zips (and the note) - a zip can still be locked for a moment, so try again for up to a minute
-  $files = @(Get-ChildItem -Path $Downloads -Filter 'BC-BACKUP_*' -ErrorAction SilentlyContinue |
-    Where-Object { $_.Extension -in '.zip', '.txt' } | Sort-Object Name)
+  $files = @(Get-ChildItem -Path $Downloads -Filter 'BC-*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^BC-(FULL-)?BACKUP_' -and $_.Extension -in '.zip', '.txt' } | Sort-Object Name)
   if ($files.Count -eq 0) { Write-Host 'Nothing to move.' }
   foreach ($f in $files) {
     if ($f.Extension -eq '.txt') { Write-Host (Get-Content -LiteralPath $f.FullName -Raw) }

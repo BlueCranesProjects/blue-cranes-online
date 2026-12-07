@@ -84,7 +84,7 @@ window.Cloud = api;
     // Deleting a paper job writes its id into office/paper-deleted in the same batch. Before every write the deleted list is
     // read from the server, and the Firebase rules refuse any write to a deleted paper job – so a save still queued on an
     // offline computer can never bring it back. Older copies in one admin's own account are moved in once (and kept there).
-    const isOffice = id => /^eq-paper-/.test(id) || /^reg-edit-/.test(id) || id === 'paper-ut' || id === 'backup' || id === 'backup-daily';   // reg-edit-…: admins' corrections to Client inventories
+    const isOffice = id => /^eq-paper-/.test(id) || /^reg-edit-/.test(id) || id === 'paper-ut' || id === 'backup' || id === 'backup-daily' || id === 'backup-full' || id === 'backup-settings';   // reg-edit-…: admins' corrections to Client inventories
     const officeCol = () => F.collection(fs, 'office');
     const TOMB = 'paper-deleted';
     let gone = {};   // { 'eq-paper-…': deletedAt } – last known
@@ -233,6 +233,16 @@ window.Cloud = api;
     api.isAdmin = async () => { try { const s = await F.getDoc(F.doc(fs, 'admins', api.email())); return s.exists(); } catch (e) { return false; } };
     // admin accounts: the owner (admins/{email} with owner:true, set once in Firebase) adds and removes the others in Admin
     api.adminInfo = async () => { try { const s = await F.getDoc(F.doc(fs, 'admins', api.email())); return s.exists() ? Object.assign({ email: api.email() }, s.data()) : null; } catch (e) { return null; } };
+    // full backup (rule: README "Full backup"): every document of a collection, with Firebase dates kept as { __ts: milliseconds }
+    const plain = v => { if (v && typeof v.toMillis === 'function') return { __ts: v.toMillis() }; if (Array.isArray(v)) return v.map(plain);
+      if (v && typeof v === 'object'){ const o = {}; for (const k of Object.keys(v)) o[k] = plain(v[k]); return o; } return v; };
+    // restore (rule: README "Full backup"): puts a document back ONLY when it is missing – never changes or deletes one that is there
+    const unplain = v => { if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 1 && typeof v.__ts === 'number') return F.Timestamp ? F.Timestamp.fromMillis(v.__ts) : v.__ts;
+      if (Array.isArray(v)) return v.map(unplain); if (v && typeof v === 'object'){ const o = {}; for (const k of Object.keys(v)) o[k] = unplain(v[k]); return o; } return v; };
+    api.idsOf = async (...path) => (await F.getDocs(F.collection(fs, ...path))).docs.map(d => d.id);
+    api.restoreDoc = async (path, data) => { const ref = F.doc(fs, ...path); const s = await (F.getDocFromServer || F.getDoc)(ref); if (s.exists()) return 'there';
+      await F.setDoc(ref, unplain(data)); return 'added'; };
+    api.dumpCol = async (...path) => (await F.getDocs(F.collection(fs, ...path))).docs.map(d => ({ id: d.id, data: plain(d.data()) }));
     api.listAdmins = async () => (await F.getDocs(F.collection(fs, 'admins'))).docs.map(d => Object.assign({ email: d.id }, d.data()));
     api.addAdmin = (email, data) => F.setDoc(F.doc(fs, 'admins', String(email).trim().toLowerCase()), data || {});
     api.removeAdmin = email => F.deleteDoc(F.doc(fs, 'admins', String(email).trim().toLowerCase()));
