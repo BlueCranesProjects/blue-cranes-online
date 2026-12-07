@@ -200,6 +200,11 @@ Everything for a person is under `users/{uid}/items/`:
 - No signal or the script fails: `signoff.mail` stays `waiting` (with `mailErr`), and the inventory page tries again when opened or when the app comes back (`retryMail`: 20 s after the inventory opens, one job per visit; the try is saved before the PDFs are made, so a phone that restarts the page doesn't loop; at most 3 tries, 6 hours apart; a job the office already sent from Admin (`mailSentAt`) is marked sent without making PDFs). Sent: `mail = 'sent'`, `mailAt`.
 - Admin → Email lists the signed-off jobs of the last 30 days (✓ Emailed / ⏳ Waiting / no address) with **Send now / Send again** (Admin builds the same files; marks the job `mailSentAt`, `mailTo`).
 
+## Time card work text (rule)
+
+- Work done is filled in for the technician (they can change it): "Inspected 8 items of lifting equipment: 5 safe, 3 unsafe, 3 not found." then one line per kind – "Unsafe – Shackles: 2, Chain blocks: 1." and "Not found – Web slings: 2, Eye bolts: 1." (item types are the inventory groups, `cardWork`). No report numbers. Type N/A leaves it empty.
+- **Inspection** and **Load test** have no Materials used: the box is left off the phone form and the PDF (the time record then uses the full width). Every other type of work keeps it.
+
 ## Backup (rule)
 
 - Admin shows a reminder bar when there is no backup or the last one is 7+ days old. Export jobs → Weekly backup → Back up now makes one zip of every job since a day before the last backup (first time: from 1 Jan 2026); it counts once the zip is saved. The last backup is kept per admin (users/{uid}/items/backup). Save the zip to Google Drive / OneDrive.
