@@ -17,12 +17,12 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
       check('version 2: set-up steps stay open', /set up \(once/i.test(t));
       const scr = await p.evaluate(async () => (await (await fetch('email-script.gs')).text()));
       check('the script to copy is version 3 with the office copy', /version: 3 \}/.test(scr) && /COPY_TO = 'reports\.bluecranes@gmail\.com'/.test(scr) && /opts\.bcc = COPY_TO/.test(scr));
-      await p.screenshot({ path:process.env.SHOT_DIR ? process.env.SHOT_DIR + '/mail-v2.png' : '/dev/null' });
+      if (process.env.SHOT_DIR) await p.screenshot({ path:process.env.SHOT_DIR + '/mail-v2.png' });
     } else {
       check(w + ' px: version 3 folds to one line: switched on, secure', /Switched on · 🔒 Secure/.test(t) && !/Update the script/.test(t));
       await p.click('#mlOpen'); await p.waitForTimeout(300);
       check(w + ' px: settings say a copy goes to reports.bluecranes@gmail.com', /A copy of every client email goes to reports\.bluecranes@gmail\.com/.test(await p.innerText('main')));
-      if (w === 390) await p.screenshot({ path:process.env.SHOT_DIR ? process.env.SHOT_DIR + '/mail-v3-phone.png' : '/dev/null', fullPage:true });
+      if (w === 390 && process.env.SHOT_DIR) await p.screenshot({ path:process.env.SHOT_DIR + '/mail-v3-phone.png', fullPage:true });
     }
     check(w + ' px v' + ver + ': page not wider than the screen; no page errors', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && !errs.length, errs.join(' | '));
     await ctx.close(); }
