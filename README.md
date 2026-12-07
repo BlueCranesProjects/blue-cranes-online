@@ -136,6 +136,7 @@ Everything for a person is under `users/{uid}/items/`:
 - **Results** (Safe / Unsafe / condemned / report / not found) only ever come from inspections – admins can't change them. Added items show "Not inspected yet".
 - Corrections change the client's list, the census Excel from it and what the next job loads. **Past jobs, reports and certificates never change.**
 - An item no already on the client's list can't be used twice. No Firebase rule change (admins may already write the office collection).
+- **Fits every screen:** on a phone (under 700 px) the items show as cards, each with its ✎ Edit; from 700 px a table. The edit form opens above the list. Admin's tabs fit a phone (Settings shows just ⚙).
 
 ## Import the inventory afterwards (rule)
 

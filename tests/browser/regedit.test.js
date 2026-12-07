@@ -30,7 +30,7 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   const regIt = (r, no) => r.items.find(x => x.serial === no);
   const editId = () => Object.keys(DB).find(k => /^office\/reg-edit-/.test(k));
   const setF = async (id, v) => { await p.fill('#' + id, v); await p.locator('#' + id).dispatchEvent('input'); };
-  check('each item has ✎ Edit, and there is ＋ Add item', await p.locator('[data-regedit]').count() === 3 && await p.isVisible('#regAdd'));
+  check('each item has ✎ Edit, and there is ＋ Add item', await p.locator('[data-regedit]:visible').count() === 3 && await p.isVisible('#regAdd'));
   // ---- correct SW-001 ----
   await p.locator('tbody tr', { hasText:'SW-001' }).locator('[data-regedit]').click(); await p.waitForTimeout(300);
   check('✎ Edit opens the form with the item\'s details', (await p.inputValue('#reSerial')) === 'SW-001' && (await p.inputValue('#reSwl')) === '1000' && (await p.inputValue('#reLoc')) === 'Workshop' && (await p.inputValue('#reMake')) === 'Yale');
@@ -89,6 +89,21 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   t = await row(p, 'SW-002').catch(() => '');
   check('a removed item listed by a later job comes back by itself (SW-002, Safe, job 7050)', /Safe/.test(t) && /7050/.test(t), t);
   check('corrections a later job did not touch stay (SW-030, SW-010)', (await p.locator('tbody tr', { hasText:'SW-030' }).count()) === 1 && (await p.locator('tbody tr', { hasText:'SW-010' }).count()) === 1);
+  // ---- on a phone: everything fits (cards instead of the table, all tabs visible) ----
+  { const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+    const q = await ctx.newPage(); const qe = []; q.on('pageerror', e => qe.push(String(e)));
+    await q.goto(B); await q.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await q.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await q.waitForTimeout(1000);
+    await q.goto(B + 'admin/'); await q.waitForTimeout(1500);
+    const tabsFit = await q.evaluate(() => [...document.querySelectorAll('nav.seg [data-tab]')].every(t => t.getBoundingClientRect().right <= innerWidth));
+    await q.click('[data-tab="clients"]'); await q.waitForTimeout(4000); await q.locator('[data-regc]', { hasText:'Spier' }).click(); await q.waitForTimeout(800);
+    const m = await q.evaluate(() => ({ over:document.documentElement.scrollWidth - innerWidth, cards:document.querySelectorAll('.rcard').length, table:getComputedStyle(document.querySelector('.regTable')).display,
+      edits:[...document.querySelectorAll('.rcard [data-regedit]')].every(e => { const r = e.getBoundingClientRect(); return r.width && r.right <= innerWidth; }), search:document.getElementById('regIQ').getBoundingClientRect().height }));
+    await q.locator('[data-regedit]:visible').first().click(); await q.waitForTimeout(400);
+    const f = await q.evaluate(() => ({ over:document.documentElement.scrollWidth - innerWidth, inside:['reSerial', 'reDesc', 'reSite', 'reSave', 'reDel'].every(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }) }));
+    await q.screenshot({ path:path.join(SHOTS, 'regedit-3-phone.png') });
+    check('phone (390 px): all tabs fit; the items are cards with their ✎ Edit on screen; full-height search; nothing wider than the screen', tabsFit && m.over === 0 && m.cards > 0 && m.table === 'none' && m.edits && m.search === 46, JSON.stringify(m) + ' tabs ' + tabsFit);
+    check('phone: the edit form fits the screen (every field and button)', f.over === 0 && f.inside, JSON.stringify(f));
+    check('phone: no page errors', !qe.length, qe.join(' | ')); await ctx.close(); }
   check('no page errors', !p._errs.length, p._errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
