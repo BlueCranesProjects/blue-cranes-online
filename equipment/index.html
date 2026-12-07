@@ -265,6 +265,8 @@
     if (PAPER && !auto) l.upd = { at:Date.now(), by:(cloudOK() && Cloud.email && Cloud.email()) || '', name:S.meName || '' }; if (PAPER && !S.meName) myName();
     if (!l.task && !l.paper){ const t = taskOf(l); if (t) l.task = t; }
     if (!l.freq && !l.paper){ const sx = schedOf(l); if (sx && Number(sx.freq) === 3) l.freq = 3; }
+    if (!l.sign && !l.paper){ const sx = schedOf(l); if (sx && sx.sign) l.sign = true; }
+    if (isSignOnly(l)) stampSigns(l);
     stampList(l); l.savedAt = Date.now(); S.lists[l.id] = l; lsSave();
     clearTimeout(saveT); const push = () => { pending = null; if (cloudOK()) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); };
     if (now) push(); else { pending = push; saveT = setTimeout(push, 1200); }
@@ -572,7 +574,9 @@
   // the job's task (rule: README "Job task"): Service, Repairs, Breakdown and Delivery / supply make no certificates
   const NO_CERT_TASKS = ['Service', 'Repairs', 'Breakdown', 'Delivery / supply'];
   const taskOf = l => (l && (l.task || ((!l.paper && schedOf(l)) || {}).task)) || '';
-  const noCerts = l => !!(l && !l.paper && NO_CERT_TASKS.includes(taskOf(l)));
+  // an inspection that signs the client's existing certificates (rule: README "Inspection – sign existing certificates"): no new certificates
+  const isSignOnly = l => !!(l && !l.paper && taskOf(l) === 'Inspection' && (l.sign || ((schedOf(l) || {}).sign)));
+  const noCerts = l => !!(l && !l.paper && (NO_CERT_TASKS.includes(taskOf(l)) || isSignOnly(l)));
   const certItemOf = (l, r) => !noCerts(l) && (isCertItem(r) || !!(l && l.paper && isForklift(r) && (r.desc || r.serial)));
   // the previous test date on a paper job's load test certificates: the item's own, else the job's (typed as on the paper)
   const prevTestOf = (l, r) => String((r && r.prevTest) || (l && l.paper && l.prevTest) || '').trim();
@@ -591,6 +595,63 @@
     return `${isHarness(r) ? `<div class="field"><label for="dom${i}">Date of manufacture</label><input id="dom${i}" data-f="dom" value="${esc(r.dom || '')}" placeholder="e.g. 15/12/2022 – O-190"></div>` : ''}<div class="certbar"><span>📄 ${isInspCert(r) ? 'Inspection' : 'Load test'} certificate <b>${esc(certNoOf(l, i))}</b>${r.status ? '' : ' · mark Safe or Unsafe first'}</span><span class="row" style="gap:6px;flex-wrap:nowrap">
       <button type="button" class="flb" data-certview="${i}" ${r.status ? '' : 'disabled style="opacity:.5"'}>View</button><button type="button" class="linkbtn" data-certoff="${i}">${isInspCert(r) ? 'No certificate' : 'Not tested'}</button></span></div>`;
   }
+  // ---------- Inspection – sign existing certificates (rule: README "Inspection – sign existing certificates") ----------
+  // the certificate an item got on a job, and its signing lines: load test (6 monthly: THOROUGH INSPECTION; 3 monthly: INSPECTION,
+  // THOROUGH INSPECTION, INSPECTION) or inspection certificate (1ST, 2ND, 3RD INSPECTION; none once condemned)
+  function certInfoOf(l, i){ const r = l && l.rows && l.rows[i];
+    if (!r || !certItemOf(l, r) || r.noCert || !r.status || r.status === 'REFURB') return null;
+    if (isForklift(r) && !l.paper) return null;   // forklift and stacker certificates come from their own reports
+    const insp = isInspCert(r) || paperInsp(l), noMore = insp && r.status === 'UNSAFE' && (isFP(r) || NOREPAIR.test(r.desc || ''));
+    const lines = insp ? (noMore ? [] : ['1ST INSPECTION', '2ND INSPECTION', '3RD INSPECTION']) : Number(l.freq) === 3 ? ['INSPECTION', 'THOROUGH INSPECTION', 'INSPECTION'] : ['THOROUGH INSPECTION'];
+    return { no:certNoOf(l, i), kind:insp ? 'insp' : 'lt', freq:Number(l.freq) === 3 ? 3 : 6, lines, list:l.id, row:r.id, job:String(l.job || ''), date:String(r.at || l.date || '').slice(0, 10) }; }
+  const certInfos = l => (l.rows || []).map((r, i) => certInfoOf(l, i)).filter(Boolean);
+  const itemKey = r => (window.BC && BC.regItemKey) ? BC.regItemKey(r) : norm(r.serial);
+  const sameClient = (a, b) => (window.BC && BC.custKey) ? BC.custKey(a) === BC.custKey(b) : norm(a) === norm(b);
+  // the newest certificate of this item (my own jobs, and the office's shared list for everyone else's) and the lines already signed on it
+  function certFor(l, r){ const k = itemKey(r); let best = null;
+    Object.values(S.lists).forEach(o => { if (!o || o === l || o.id === l.id || isSignOnly(o) || !sameClient(o.customer, l.customer) || String(o.date || '') > String(l.date || '')) return;
+      (o.rows || []).forEach((x, i) => { if (!x.status || itemKey(x) !== k) return; const ci = certInfoOf(o, i); if (ci && (!best || ci.date > best.date)) best = ci; }); });
+    let regSigns = []; const ck = (window.BC && BC.custKey) ? BC.custKey(l.customer) : '';
+    const rc = (S.reg || []).find(c => c.key === ck), it = rc && (rc.items || []).find(x => x.k === k);
+    if (it && it.cert && (!best || it.cert.date >= best.date) && !(best && best.list === it.cert.list && best.row === it.cert.row)) best = it.cert;
+    if (it && it.cert && best && it.cert.list === best.list && it.cert.row === best.row) regSigns = (it.signs || []).filter(sg => sg.from !== l.id);
+    if (!best) return { cert:null };
+    const used = new Set(regSigns.map(sg => sg.line));
+    Object.values(S.lists).forEach(o => { if (!o || o.id === l.id || !isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.status && x.sign && x.sign.list === best.list && x.sign.row === best.row) used.add(x.sign.line); }); });
+    const next = best.lines.findIndex((t, n) => !used.has(n));
+    return { cert:best, next, full:best.lines.length > 0 && next < 0, none:!best.lines.length }; }
+  // each item marked on a sign-existing job remembers which certificate line it signs (set when it gets its result)
+  function stampSigns(l){ (l.rows || []).forEach(r => { if (!r.status){ delete r.sign; return; } if (r.sign && r.sign.at === r.status) return;
+      const f = certFor(l, r); if (!f.cert || f.next < 0){ delete r.sign; return; }
+      r.sign = { list:f.cert.list, row:f.cert.row, no:f.cert.no, line:f.next, label:f.cert.lines[f.next], kind:f.cert.kind, certDate:f.cert.date, certJob:f.cert.job, at:r.status }; }); }
+  function signLine(l, r, i){
+    if (!isCertItem(r) && !(isForklift(r))) return '';
+    if (isForklift(r)) return `<div class="certbar off"><span>✍ Forklift / stacker: sign its certificate in the client's file</span></div>`;
+    if (r.sign && r.status) return `<div class="certbar"><span>✍ Sign <b>${esc(r.sign.label)}</b> on certificate <b>${esc(r.sign.no)}</b> <span class="hint">(${r.sign.kind === 'lt' ? 'load test' : 'inspection'} ${esc(dmy(r.sign.certDate))})</span></span></div>`;
+    const f = certFor(l, r);
+    if (!f.cert) return `<div class="certbar off"><span>⚠ No certificate in the app for this item – the office must enter its last job (Admin → Paper jobs)</span></div>`;
+    if (f.none) return `<div class="certbar off"><span>Certificate <b>${esc(f.cert.no)}</b> was condemned – no further inspections</span></div>`;
+    if (f.full) return `<div class="certbar off"><span>⚠ All lines on certificate <b>${esc(f.cert.no)}</b> are signed – the next one is the load test</span></div>`;
+    return `<div class="certbar"><span>✍ Sign <b>${esc(f.cert.lines[f.next])}</b> on certificate <b>${esc(f.cert.no)}</b> <span class="hint">(${f.cert.kind === 'lt' ? 'load test' : 'inspection'} ${esc(dmy(f.cert.date))})</span></span></div>`; }
+  // signatures on a certificate's lines: from my own sign-existing jobs, or (in Admin) everybody's, given by Admin
+  function signsFor(l, r){ const out = {}; const k = l.id + '|' + r.id;
+    if (S.signExt) (S.signExt[k] || []).forEach(sg => { out[sg.line] = sg; });
+    else Object.values(S.lists).forEach(o => { if (!isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.status && x.sign && x.sign.list === l.id && x.sign.row === r.id)
+      out[x.sign.line] = { line:x.sign.line, date:o.date, name:o.tech || (S.profile && S.profile.name) || '', sig:(S.profile && S.profile.signature) || '', job:o.job || '', status:x.status, reason:x.reason || '' }; }); });
+    return out; }
+  // writes the signing on its line: date, name, signature, job number, remarks (the same places the technician signs on paper)
+  function fillLine(doc, sg, L, R, y, yJob, sigSmall){ if (!sg) return; const VAL = [20, 60, 150];
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...VAL); doc.setFontSize(8.5);
+    doc.text(dmy(sg.date), L + 62.5, y - 0.6);
+    { let nm = String(sg.name || '').trim().toUpperCase(), f = 8.5; const parts = nm.split(/\s+/);
+      while (doc.getTextWidth(nm) > 23.5 && f > 6.5){ f -= 0.5; doc.setFontSize(f); }
+      if (doc.getTextWidth(nm) > 23.5 && parts.length > 1) nm = parts[0][0] + '. ' + parts.slice(1).join(' ');
+      doc.text(doc.splitTextToSize(nm, 24)[0] || '', L + 100.5, y - 0.6); doc.setFontSize(8.5); }
+    sigSmall(sg.sig, L + 150, y);
+    doc.text(String(sg.job || ''), L + 17.5, yJob - 0.6);
+    const rem = sg.status === 'UNSAFE' ? 'UNSAFE' + (sg.reason ? ' – ' + String(sg.reason).toUpperCase() : '') : 'SAFE';
+    if (sg.status === 'UNSAFE') doc.setTextColor(190, 30, 30); doc.text(doc.splitTextToSize(rem, R - L - 72)[0] || '', L + 71.5, yJob - 0.6);
+    doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40); }
   const RATIOS = [600, 650, 700, 750];
   const num = v => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) && String(v).trim() !== '' ? n : null; };
   function deflResult(d){ if (!d) return null; const span = num(d.span), meas = num(d.meas), ratio = RATIOS.includes(Number(d.ratio)) ? Number(d.ratio) : 600;
@@ -745,7 +806,7 @@
   }
   // the shared register is read when the client inventories are opened (and again after the app comes back to the front)
   async function loadReg(){ if (PAPER || !cloudOK() || !Cloud.listRegister) return; S.regTried = true;
-    try { const r = await Cloud.listRegister(); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer') render(); } catch(e){} }
+    try { const r = await Cloud.listRegister(); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer' || ((S.view === 'list' || S.view === 'signoff') && S.cur && isSignOnly(S.cur))) render(); } catch(e){} }
   function refreshSuggestions(){
     const d = new Set(['Chain block','Lever hoist','Electric chain hoist','Wire rope hoist','Beam trolley','Beam clamp','Shackle','Web sling','Round sling','Chain sling','Wire rope sling','Spreader beam','Lifting clamp','Eye bolt','Gantry crane','Overhead crane','Jib crane','Pallet jack','Engine crane',
       /* lifting machinery (load test certificate) */ 'Mobile A-frame','A-frame','Pallet truck','Lift truck','Load beam','Truck-mounted crane','2-post car lift','4-post car lift','Mobile crane','MEWP','Scissor lift','Gantry','Mobile gantry','Engine lifter','Tail lift','Drum lifter','Drum handler','Shelving','Pallet racking','Racking',
@@ -876,7 +937,7 @@
           ${isFallArrest(r) ? `<div class="grid2"><div class="field"><label for="hol${i}">Height of lift (m)</label><div style="position:relative"><input id="hol${i}" data-f="hol" value="${esc(r.hol || '')}" inputmode="decimal" placeholder="e.g. 10" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
           ${isSling(r) ? `<div class="grid2"><div class="field"><label for="ln${i}">Length (m)</label><div style="position:relative"><input id="ln${i}" data-f="len" value="${esc(r.len || '')}" inputmode="decimal" placeholder="e.g. 3" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
           ${isBeam(r) ? deflBox(r, i) : ''}
-          ${certLine(l, r, i)}
+          ${isSignOnly(l) ? signLine(l, r, i) : certLine(l, r, i)}
           <div class="field"><span style="font-size:12.5px;font-weight:600;color:var(--label)" id="stl${i}">Condition</span>
             <div class="row" role="group" aria-labelledby="stl${i}">
               <button type="button" class="st${r.status === 'SAFE' ? ' on-safe' : ''}" data-st="${i}" data-v="SAFE" aria-pressed="${r.status === 'SAFE'}">✓ Safe</button>
@@ -931,7 +992,7 @@
     `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button class="btn navy" id="pdf">${ICON.pdf} Save PDF – whole job</button>
       <div style="display:flex;gap:18px"><button type="button" id="pdfZip" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Download as zip folder</button>
       <button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF only</button>
-      <button type="button" id="certOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Certificates PDF</button>
+      ${noCerts(l) ? '' : `<button type="button" id="certOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Certificates PDF</button>`}
       <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button></div>
       ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div>`}`;
   }
@@ -1008,6 +1069,7 @@
     const out = [verb + ' ' + done.length + (done.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf + nf.length ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : '', nf.length ? nf.length + ' not found' : ''].filter(Boolean).join(', ') + '.' : '.')];
     if (uns) out.push('Unsafe – ' + byType(done.filter(r => r.status === 'UNSAFE')) + '.');
     if (nf.length) out.push('Not found – ' + byType(nf) + '.');
+    if (isSignOnly(l)){ const sg = done.filter(r => r.sign).length; out.push('No new certificates' + (sg ? ' – ' + sg + (sg === 1 ? ' existing certificate' : ' existing certificates') + ' signed in the client\'s file' : '') + '.'); }
     return out.join('\n'); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
@@ -1254,7 +1316,7 @@
     if (!NAVON && S.view){ NAVON = true; NAV.start(); }
     const same = lastView === S.view, y = window.scrollY;
     if (!same) savePos();
-    if ((S.view === 'inventory' || S.view === 'customer') && !S.regTried && cloudOK()) loadReg();
+    if ((S.view === 'inventory' || S.view === 'customer' || (S.view === 'list' && S.cur && isSignOnly(S.cur))) && !S.regTried && cloudOK()) loadReg();
     app.innerHTML = S.view === 'signoff' && S.cur ? vSignoff(S.cur) : S.view === 'inventory' ? vInventory() : S.view === 'customer' ? vCustomer() : S.view === 'gate' ? vGate() : vList();
     let to = 0;
     if (same) to = y; else { try { to = Number(sessionStorage.getItem(posKey(S.view))) || 0; } catch(e){} }
@@ -1398,7 +1460,7 @@
     app.querySelectorAll('img[data-pid]').forEach(im => photoGet(im.dataset.pid).then(d => { if (d) im.src = d; else im.alt = 'Photo not on this phone yet'; }));
     if (!$('pdfOnly')) return;
     $('pdfOnly').onclick = () => { saveList(l, true); listPdf(l, $('pdfOnly')); };
-    $('certOnly').onclick = async () => { const b = $('certOnly'), old = b.textContent; saveList(l, true);
+    if ($('certOnly')) $('certOnly').onclick = async () => { const b = $('certOnly'), old = b.textContent; saveList(l, true);
       b.disabled = true; b.textContent = 'Working…';
       try { const parts = await itemCertParts(l); let tools = null;
         if (!PAPER) try { tools = await forkliftTools(); const core = j => norm(j).replace(/\s+/g, '').replace(/^C(?=\d)/, ''); const linked = new Set((l.rows || []).map(x => x.fl).filter(Boolean));
@@ -1671,7 +1733,7 @@
   const gTechOf = (l, r) => { const id = l && l.gtech && l.gtech[groupOf(r)]; const t = id && l.techsx && l.techsx[id]; return t && t.name ? t : null; };
   function gTechPick(g){ const l = S.cur; const list = (window.BC && BC.techs ? BC.techs() : []) || [], id = (l.gtech || {})[g] || '';
     return `<label class="gtech">👷 <select data-gtech="${esc(g)}" aria-label="Technician for this group"><option value="">${esc(l.tech || 'Job technician')}</option>${list.filter(t => t.id !== l.techRec && t.name).map(t => `<option value="${esc(t.id)}" ${t.id === id ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' (LMI)' : ''}</option>`).join('')}</select></label>`; }
-  function harnessPage(doc, l, r, no, tech, sigImg, dots, forceKind, techLmi){
+  function harnessPage(doc, l, r, no, tech, sigImg, dots, forceKind, techLmi, sigSmall){
     const kind = forceKind || (isManCage(r) ? 'mc' : isHarness(r) ? 'h' : isTackle(r) ? 't' : 'g'), tackle = kind === 't';
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 20, R = 190, U = s => String(s || '').toUpperCase(), unsafe = r.status === 'UNSAFE';
     if (isCondemned(r)) condemnedStamp(doc);
@@ -1707,12 +1769,13 @@
     // man cages and other equipment keep them, because they can be repaired
     const noMore = unsafe && (isFP(r) || NOREPAIR.test(r.desc || ''));
     if (kind === 'mc'){ y += 15 * CERT_K; doc.setFontSize(12.5); doc.text('NEXT INSPECTION DUE', L, y); doc.text(monthYear(addMonths(r.at ? String(r.at).slice(0, 10) : l.date, 6)), L + 64, y); doc.setFontSize(11); }
-    if (!noMore) ['1ST', '2ND', '3RD'].forEach((n, k) => { y += (k ? 12 : 15) * CERT_K; doc.text(n + ' INSPECTION', L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
-      y += 12 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); });
+    const sgs = signsFor(l, r);
+    if (!noMore) ['1ST', '2ND', '3RD'].forEach((n, k) => { y += (k ? 12 : 15) * CERT_K; const y1 = y; doc.text(n + ' INSPECTION', L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
+      y += 12 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); doc.setFontSize(11); fillLine(doc, sgs[k], L, R, y1, y, sigSmall || (() => {})); doc.setFontSize(11); });
     y += (noMore ? 22 : 14) * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);   // on every certificate
   }
   // TEST CERTIFICATE – Shelving (from the office's Word certificate C124513/82)
-  function shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots){
+  function shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots, sigSmall){
     const INK = [20, 24, 40], RED = [190, 30, 30], L = 20, R = 190, U = s => String(s || '').toUpperCase(), unsafe = r.status === 'UNSAFE';
     let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setTextColor(...INK); doc.setFontSize(20); doc.text('TEST CERTIFICATE', 105, y, { align:'center' });
     y += 7 * CERT_K; doc.setFontSize(14); doc.text(/rack/i.test(r.desc || '') && !/shel(f|v)/i.test(r.desc || '') ? 'Racking' : 'Shelving', 105, y, { align:'center' });
@@ -1729,9 +1792,10 @@
     doc.text('TESTED BY :', L, y); doc.text('NAME: ' + U(tech.name || l.tech), L + 34, y); doc.text('SIGNATURE', L + 112, y); dots(L + 137, R, y); sigImg(tech.signature, L + 138, y);
     if (techLmi){ doc.setFontSize(8.5); doc.text('LMI : ' + techLmi, L + 48, y + 4.5); doc.setFontSize(12.5); }
     y += 12 * CERT_K; doc.text('TEST DATE:', L, y); doc.text(dmy(r.at || l.date), L + 34, y);
-    const block = (title, gap) => { y += gap * CERT_K; doc.setFontSize(11);
+    const sgs = signsFor(l, r); let bn = 0;
+    const block = (title, gap) => { y += gap * CERT_K; doc.setFontSize(11); const y1 = y;
       doc.text(title, L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
-      y += 9 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); };
+      y += 9 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); fillLine(doc, sgs[bn++], L, R, y1, y, sigSmall || (() => {})); doc.setFontSize(11); };
     // the same rules as the lifting machinery load test (README "3 monthly"): previous / next test date, 6 monthly thorough inspection;
     // 3 monthly (job / paper job freq 3): INSPECTION, THOROUGH INSPECTION, INSPECTION
     const due = n => unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, n));
@@ -1748,16 +1812,19 @@
     if (opts.ut !== undefined) ut = opts.ut || {};
     else if (l.ut && (l.ut.name || l.ut.sig)) ut = utFull(l);   // signature missing on the job: the same understudy's saved one
     else if (ut && ut.name){ l.ut = { name:ut.name || '', lmi:ut.lmi || '', sig:ut.sig || '' }; }   // kept with the job, so the office can make the same certificates
-    const dims = {}; for (const im of [tech.signature, ut.sig, ...Object.values(l.techsx || {}).map(t => t.sig)]) if (im) dims[im] = await imgDims(im);
+    const lineSigs = []; for (const i of idx){ const r = l.rows[i]; if (r) Object.values(signsFor(l, r)).forEach(sg => { if (sg.sig) lineSigs.push(sg.sig); }); }
+    const dims = {}; for (const im of [tech.signature, ut.sig, ...Object.values(l.techsx || {}).map(t => t.sig), ...lineSigs]) if (im && !dims[im]) dims[im] = await imgDims(im);
     const tech0 = tech, lmi0 = techLmi;
     const sigImg = (img, x, base) => { if (!img) return; try { const d = dims[img] || { w:44, h:12.5 }, sc = Math.min(42 / d.w, 14 / d.h), w = d.w * sc, h = d.h * sc; doc.addImage(img, 'PNG', x + (42 - w) / 2, base - h + 1, w, h, undefined, 'FAST'); } catch(e){} };
     const dots = (x1, x2, yy) => { doc.setLineDashPattern([0.4, 0.9], 0); doc.line(x1, yy + 0.6, x2, yy + 0.6); doc.setLineDashPattern([], 0); };
+    // a signature on an inspection line (smaller: the line's SIGNATURE space)
+    const sigSmall = (img, x, base) => { if (!img) return; try { const d = dims[img] || { w:44, h:12.5 }, sc = Math.min(38 / d.w, 8 / d.h), w = d.w * sc, h = d.h * sc; doc.addImage(img, 'PNG', x + 1, base - h + 0.5, w, h, undefined, 'FAST'); } catch(e){} };
     let pages = 0; const nos = [];
     for (const i of idx){
       const r = l.rows[i]; if (!r) continue; if (!r.cno){ r.cno = certN(l, i); } const no = certNoOf(l, i); nos.push(no);
       { const gt = gTechOf(l, r); tech = gt ? { name:gt.name, signature:gt.sig } : tech0; techLmi = gt ? String(gt.lmi || '').trim() : lmi0; }
-      if (isInspCert(r) || paperInsp(l)){ if (pages++) doc.addPage(); harnessPage(doc, l, r, no, tech, sigImg, dots, isInspCert(r) ? null : 'lm', techLmi); continue; }
-      if (isShelving(r)){ if (pages++) doc.addPage(); shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots); continue; }
+      if (isInspCert(r) || paperInsp(l)){ if (pages++) doc.addPage(); harnessPage(doc, l, r, no, tech, sigImg, dots, isInspCert(r) ? null : 'lm', techLmi, sigSmall); continue; }
+      if (isShelving(r)){ if (pages++) doc.addPage(); shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots, sigSmall); continue; }
       if (pages++) doc.addPage();
       let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setFontSize(20); doc.setTextColor(...INK); doc.text('ANNUAL STATUTORY LOAD TEST CERTIFICATE', 105, y, { align:'center' });
       y += 7 * CERT_K; doc.setFontSize(14); doc.text('Lifting Machinery', 105, y, { align:'center' });
@@ -1783,9 +1850,10 @@
       // inspections between the load tests (rule: README "3 monthly"): 6 monthly = one thorough inspection; 3 monthly (the job's
       // freq 3) = an inspection at 3 months, the thorough inspection at 6 months and an inspection at 9 months
       const due = n => unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, n));
-      const signBlock = (title, gap, jg) => { y += gap * CERT_K; doc.setFontSize(11);
+      const sgs = signsFor(l, r); let bn = 0;
+      const signBlock = (title, gap, jg) => { y += gap * CERT_K; doc.setFontSize(11); const y1 = y;
         doc.text(title, L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
-        y += (jg || 10) * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); };
+        y += (jg || 10) * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); fillLine(doc, sgs[bn++], L, R, y1, y, sigSmall); doc.setFontSize(11); };
       if (Number(l.freq) === 3){
         y += 12 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
         signBlock('INSPECTION', 12, 8); signBlock('THOROUGH INSPECTION', 9, 8); signBlock('INSPECTION', 9, 8);
@@ -1958,7 +2026,7 @@
   // opened hidden by the Admin page: only offer the certificate maker
   if (new URLSearchParams(location.search).get('embed') === '1'){
     window.BCE = { certIdx: l => (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; }),
-      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null, cardWork: (l, type) => cardWork(l, type),
+      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), setSigns: m => { S.signExt = m || null; },
       flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut) => itemCertParts(l, { tech, noSave:true, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){
