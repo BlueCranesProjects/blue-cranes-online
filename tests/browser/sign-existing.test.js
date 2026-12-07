@@ -1,0 +1,95 @@
+// Inspection – sign existing certificates: an Inspection job set to "Sign the existing certificates" makes no new certificates;
+// each item shows which line to sign on which certificate, the app fills that line on its copy of the certificate (Admin),
+// and the client's inventory shows the certificate and the line signed.
+// Run from the repo: python3 -m http.server 8786 (in another window), then: node tests/browser/sign-existing.test.js
+const { chromium } = require('playwright'); const B = process.env.BASE || 'http://localhost:8786/';
+const fake = require(__dirname + '/fake-firebase/harness.js');
+const { execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), os = require('os');
+const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'sign-')), SHOTS = process.env.SHOT_DIR || OUT;
+const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const TODAY = '2026-12-07';
+const L1rows = [
+  { id:'c1', serial:'CB-01', desc:'Chain block', make:'Yale', swl:'1000', loc:'Workshop', status:'SAFE', at:'2026-12-01', t:1 },
+  { id:'c2', serial:'LH-01', desc:'Lever hoist', make:'Kito', swl:'750', loc:'Workshop', status:'SAFE', at:'2026-12-01', t:1 },
+  { id:'c3', serial:'WS-01', desc:'Web sling', swl:'2000', len:'2', loc:'Store', status:'SAFE', at:'2026-12-01', t:1 } ];
+(async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
+  const U = 'users/u-tiaanbccoza';
+  const L1 = { kind:'equipment', id:'2026-12-01_7001', sched:'A_J-7001', date:'2026-12-01', job:'7001', customer:'SPIER WINES', location:'Stellenbosch', tech:'Tiaan van Tonder', task:'Load test', savedAt:1, signoff:{ at:'2026-12-01T14:00:00Z', name:'Jan' }, rows:L1rows };
+  const DB = {
+    'admins/a@bc.co.za': { owner:true },
+    'settings/technicians': { list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'LMI-0099', sig:SIG }], emails:['tiaan@bc.co.za'] },
+    'users/u-abccoza': { email:'a@bc.co.za', name:'Office Admin' }, [U]: { email:'tiaan@bc.co.za', name:'Tiaan van Tonder' },
+    [U + '/items/profile']: { kind:'profile', name:'Tiaan van Tonder', signature:SIG }, 'users/u-abccoza/items/profile': { kind:'profile', name:'Office Admin', signature:SIG },
+    'jobs/J-7001': { card:'7001', customer:'SPIER WINES', tech:'tiaan@bc.co.za', date:'2026-12-01', days:1, status:'done', sheetDate:'2026-12-01', task:'Load test', inv:[{ serial:'CB-01' }] },
+    'jobs/J-7100': { card:'7100', customer:'SPIER WINES', tech:'tiaan@bc.co.za', date:TODAY, days:1, status:'planned', task:'Inspection', sign:true },
+    [U + '/items/eq-2026-12-01_7001']: L1 };
+  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:900 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
+  await p.clock.install({ time:new Date(TODAY + 'T10:00:00+02:00') });
+  await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('tiaan@bc.co.za', 'x'); }); await p.waitForTimeout(1200);
+  // the technician's phone: the load test job of 1 Dec, and today's inspection (scheduled from the office, "sign existing")
+  const id = TODAY + '_7100';
+  await p.evaluate(([L1, id, TODAY]) => {
+    localStorage.setItem('dts-v1', JSON.stringify({ sheets:{}, schedule:{ 'A_J-7100':{ id:'A_J-7100', date:TODAY, card:'7100', customer:'SPIER WINES', task:'Inspection', sign:true, freq:6, assigned:true, jobId:'J-7100' } } }));
+    localStorage.setItem('bco-active-job', JSON.stringify({ date:TODAY, card:'7100', customer:'SPIER WINES', sched:'A_J-7100' }));
+    const rows = [{ id:'n1', serial:'CB-01', desc:'Chain block', make:'Yale', swl:'1000', loc:'Workshop', status:'' }, { id:'n2', serial:'LH-01', desc:'Lever hoist', make:'Kito', swl:'750', loc:'Workshop', status:'' },
+      { id:'n3', serial:'WS-01', desc:'Web sling', swl:'2000', len:'2', loc:'Store', status:'' }, { id:'n4', serial:'SH-09', desc:'Bow shackle', swl:'3250', loc:'Store', status:'' }];
+    const L = {}; L[L1.id] = L1; L[id] = { id, sched:'A_J-7100', date:TODAY, job:'7100', customer:'SPIER WINES', location:'Stellenbosch', tech:'Tiaan van Tonder', rows, savedAt:2 };
+    localStorage.setItem('bco-equipment', JSON.stringify(L)); }, [L1, id, TODAY]);
+  await p.goto(B + 'equipment/'); await p.waitForTimeout(2500);
+  // open every item
+  await p.click('#togAll'); await p.waitForTimeout(400);
+  for (const rid of ['n1', 'n2', 'n3', 'n4']) { const t = p.locator(`[data-tog="${rid}"]`); if (await t.count() && !(await p.locator(`[data-st]`).count() >= 8)) { await t.first().click(); await p.waitForTimeout(150); } }
+  const txt = async () => p.innerText('main');
+  let t = await txt();
+  check('chain block: sign THOROUGH INSPECTION on certificate C7001/…', /Sign THOROUGH INSPECTION on certificate C7001\/\d/.test(t), (t.match(/Sign .*C7001\/\d/g) || []).join(' | '));
+  check('web sling: sign 1ST INSPECTION on its inspection certificate', /Sign 1ST INSPECTION on certificate C7001\/\d/.test(t));
+  check('new shackle: no certificate in the app – office must enter its last job', /No certificate in the app for this item/.test(t));
+  check('no Certificates button on this job', !/View certificate|📄 Load test certificate|📄 Inspection certificate/.test(t));
+  // mark the results
+  const st = async (rid, v) => { const i = await p.evaluate(rid => { const l = JSON.parse(localStorage.getItem('bco-equipment'))[Object.keys(JSON.parse(localStorage.getItem('bco-equipment'))).find(k => k.endsWith('_7100'))]; return l.rows.findIndex(r => r.id === rid); }, rid);
+    await p.click(`[data-st="${i}"][data-v="${v}"]`); await p.waitForTimeout(250); return i; };
+  await st('n1', 'SAFE'); await st('n3', 'SAFE'); await st('n4', 'SAFE'); const iu = await st('n2', 'UNSAFE');
+  const rs = p.locator(`[data-f="reason"]`); if (await rs.count()) { await rs.first().fill('Pawl worn'); await rs.first().dispatchEvent('input'); await p.waitForTimeout(1500); }
+  const saved = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id], id);
+  const sg = Object.fromEntries(saved.rows.map(r => [r.serial, r.sign ? r.sign.label + ' @ ' + r.sign.no : '-']));
+  check('the list is a sign-existing job', saved.sign === true && saved.task === 'Inspection', JSON.stringify({ sign:saved.sign, task:saved.task }));
+  check('each marked item remembers its line', /^THOROUGH INSPECTION @ C7001\//.test(sg['CB-01']) && /^THOROUGH INSPECTION @ C7001\//.test(sg['LH-01']) && /^1ST INSPECTION @ C7001\//.test(sg['WS-01']) && sg['SH-09'] === '-', JSON.stringify(sg));
+  await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path:SHOTS + '/so-phone.png', fullPage:true });
+  check('phone: no page errors', !errs.length, errs.join(' | '));
+  // push to the cloud and let Admin build the client's inventory and the certificates
+  await p.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await p.waitForTimeout(1500);
+  const ctx2 = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 }, acceptDownloads:true }); await fake(ctx2, DB); await ctx2.route(/fonts\.g/, r => r.abort());
+  const a = await ctx2.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e))); a.on('dialog', d => { console.log('dialog:', d.message().slice(0, 200)); d.dismiss(); }); a.on('console', m => { if (m.type() === 'error') console.log('admin console:', m.text().slice(0, 300)); });
+  await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
+  await a.goto(B + 'admin/'); await a.waitForTimeout(3500);
+  const jl = await a.innerText('main'); check('Admin job list shows "sign existing" on the inspection', /Inspection · ✍ sign existing/.test(jl));
+  // client inventories
+  await a.click('[data-tab="clients"]').catch(() => {}); await a.waitForTimeout(500);
+  const rb = a.locator('#regRefresh'); if (await rb.count()) { await rb.click(); }
+  await a.waitForTimeout(6000);
+  const cl = a.locator('[data-regc]').first(); if (await cl.count()) { await cl.click(); await a.waitForTimeout(800); }
+  const ct = await a.innerText('main');
+  check('client inventory: chain block shows its certificate and the line signed', /C7001\/1 · load test .*01 Dec 2026/.test(ct) && /THOROUGH INSPECTION signed .*07 Dec 2026 · Tiaan/.test(ct), ct.slice(0, 0));
+  check('client inventory: web sling shows 1ST INSPECTION signed', /1ST INSPECTION signed/.test(ct));
+  await a.screenshot({ path:SHOTS + '/so-admin-clients.png', fullPage:true });
+  // the load test job's certificates, as Admin makes them: the lines are filled in
+  await a.click('[data-tab="jobs"]').catch(() => {}); await a.waitForTimeout(800);
+  await a.selectOption('#per', 'all').catch(() => {}); await a.waitForTimeout(600);
+  await a.evaluate(() => { document.querySelectorAll('[data-day]').forEach(r => { if (r.getAttribute('aria-expanded') === 'false') r.click(); }); }); await a.waitForTimeout(800);
+  await a.screenshot({ path:SHOTS + '/so-admin-jobs.png', fullPage:true });
+  const btn = a.locator('tr[data-dayrow="2026-12-01"] button', { hasText:/Certificates/ }).first();
+    const [dl] = await Promise.all([a.waitForEvent('download', { timeout:40000 }).catch(() => null), btn.click().catch(e => console.log('no button', e.message))]);
+  if (dl) { const fp = path.join(OUT, 'certs.pdf'); await dl.saveAs(fp); const tx = execFileSync('pdftotext', ['-layout', fp, '-']).toString();
+    fs.writeFileSync(path.join(OUT, 'certs.txt'), tx);
+    check('load test certificate: the THOROUGH INSPECTION line has date, name, job 7100 and SAFE', /THOROUGH INSPECTION\s+DATE\s+07\/12\/2026\s+NAME\s+TIAAN VAN\s*TONDER/.test(tx) && /JOB NO\s+7100\s+REMARKS\s+SAFE/.test(tx), '');
+    check('lever hoist certificate: UNSAFE – PAWL WORN on its line', /REMARKS\s+UNSAFE – PAWL WORN/.test(tx));
+    check('web sling certificate: 1ST INSPECTION line filled', /1ST INSPECTION\s+DATE\s+07\/12\/2026/.test(tx));
+    const imgs = execFileSync('pdfimages', ['-list', fp]).toString().split('\n').length;
+    check('signatures on the lines (more images than the certificates alone)', imgs > 8, String(imgs));
+    execFileSync('pdftoppm', ['-png', '-r', '60', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'so-cert')]);
+  } else { await a.screenshot({ path:SHOTS + '/so-after.png' }); console.log('toast:', await a.evaluate(() => [...document.querySelectorAll('.toast,[role=status]')].map(x => x.textContent).join(' | '))); check('Certificates button downloads the load test job\'s certificates', false); }
+  check('Admin: no page errors', !aerr.length, aerr.join(' | '));
+  console.log('files in ' + OUT);
+  console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

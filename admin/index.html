@@ -343,7 +343,7 @@
     j.ready = !!(j.date && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(tech) && customer && TASKS.includes(j.task)); j.id = jobId(j); return j; }
   function newJobForm(){ const j = newJob();
     return `<div class="row"><div class="field"><label for="njDate">Date</label><input type="date" id="njDate" data-nj="date" value="${esc(j.date)}"></div>
-        <div class="field"><label for="njTask">Task</label><select id="njTask" data-nj="task">${j.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === j.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('njFreq', 'data-nj', S.nj.freq, j.task)}${daysField('njDays', 'data-nj', j.days, j.date)}</div>
+        <div class="field"><label for="njTask">Task</label><select id="njTask" data-nj="task">${j.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === j.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('njFreq', 'data-nj', S.nj.freq, j.task, S.nj.sign)}${daysField('njDays', 'data-nj', j.days, j.date)}</div>
       ${j.task && !['Inspection', 'Load test'].includes(j.task) && (S.inv || []).length ? `<span class="warn">A ${esc(j.task)} job has no client's inventory – the items from the file are not added. Choose Inspection or Load test to schedule it with the inventory.</span>` : ''}
       <div class="field"><label for="njTech">Technician</label><select id="njTech" data-nj="tech"><option value="">Choose the technician…</option>${S.users.map(u => `<option value="${esc(u.email)}" ${u.email === j.tech ? 'selected' : ''}>${esc(u.name || u.email)} – ${esc(u.email)}</option>`).join('')}</select></div>
       <div class="field"><label for="njCust">Customer</label><input id="njCust" data-nj="customer" value="${esc(j.customer)}" placeholder="Filled in from the file"></div>
@@ -393,13 +393,21 @@
       if (!quiet && (S.tab === 'clients' || S.tab === 'inv' || S.invAdd)) setTimeout(render, 0);
       try { if (!S.users.length) await refreshUsers(); if (!S.jobs.length) await refreshJobs();
         const src = [];
-        await eachUser('equipment', (u, l) => src.push({ list:l, tech:l.tech || u.name || u.email, src:'tech' }));
+        await eachUser('equipment', (u, l) => src.push({ list:stampJob(l), tech:l.tech || u.name || u.email, src:'tech', uid:u.uid }));
         let papers = []; try { papers = await window.Cloud.listKind('paper'); } catch(e){ console.warn('paper jobs', e); }
         papers.forEach(d => { const l = d.data || d; if (l && Array.isArray(l.rows)) src.push({ list:Object.assign({}, l, { location:l.location || l.site || '' }), tech:l.tech || '', src:'paper' }); });
         (S.jobs || []).forEach(j => { if ((j.inv || []).length) src.push({ list:{ customer:j.customer, location:j.invSite || j.site || '', date:j.date, job:j.card, rows:j.inv }, src:'office' }); });
         // the admins' corrections go on top every time (rule: README "Client inventories – admin corrections")
         let edits = []; try { edits = await window.Cloud.listRegEdits(); } catch(e){ console.warn('client inventory corrections', e); }
         S.regEditDocs = {}; edits.forEach(d => { if (d && d.key) S.regEditDocs[d.key] = d; });
+        // each item's certificate (number, kind, signing lines) and the lines signed on it since (rule: README "Inspection – sign existing certificates")
+        try { const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.BCE.certInfos && w.BCE, true);
+          try { src.forEach(x => { if (x.src !== 'office') x.certs = new Map(t.api.certInfos(x.list).map(ci => [ci.row, ci])); }); } finally { t.done(); } }
+        catch(e){ console.warn('certificates for the client inventories', e); }
+        const raw = {}; src.forEach(x => { const l = x.list; if (x.src !== 'tech' || !l.sign) return;
+          (l.rows || []).forEach(r => { if (!r || !r.status || !r.sign) return; const k = r.sign.list + '|' + r.sign.row;
+            (raw[k] = raw[k] || []).push({ line:r.sign.line, date:l.date, name:x.tech, uid:x.uid || '', job:String(l.job || ''), status:r.status, reason:r.status === 'UNSAFE' ? String(r.reason || '') : '', from:l.id }); }); });
+        S.signRaw = raw; S.signMapR = null;
         S.regBase = BC.buildRegister(src);
         S.reg = { clients:BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase)), edits), at:Date.now(), share:'busy' };
         try { localStorage.setItem('bco-reg-built', String(S.reg.at)); } catch(e){}
@@ -462,6 +470,12 @@
     if (R.share === 'busy') return '<span class="hint">Sharing with the technicians…</span>';
     return `<span class="warn">Not shared with the technicians yet (${esc(String(R.share || '').replace('failed:', ''))}). The Firebase rules need the new "register" part – Admin still shows everything.</span>`; }
   // when a client's inventory was last updated and by whom (like the paper jobs): an admin's correction, or the latest job
+  // the item's certificate and the last inspection signed on it (rule: README "Inspection – sign existing certificates")
+  function regCert(it){ const c = it.cert, i = it.insp; let h = '';
+    if (c) h += `<div class="hint">📄 ${esc(c.no)} · ${c.kind === 'lt' ? 'load test' : 'inspection'} ${esc(niceDate(c.date))}</div>`;
+    if (i) h += `<div class="hint" style="color:var(--navy)">✍ ${esc(i.label)} signed ${esc(niceDate(i.date))}${i.tech ? ' · ' + esc(i.tech) : ''}</div>`;
+    if (c && c.lines && c.lines.length && (it.signs || []).length >= c.lines.length) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ All lines signed – next is the load test</div>`;
+    return h; }
   function regUpd(c){ let e = null; c.items.forEach(it => { if (it.edit && it.edit.at && (!e || it.edit.at > e.at)) e = { at:it.edit.at, who:it.edit.name }; });
     (c.removed || []).forEach(it => { if (it.removedAt && (!e || it.removedAt > e.at)) e = { at:it.removedAt, who:it.removedBy }; });
     let j = null; c.items.forEach(it => { if (it.date && it.src !== 'admin' && (!j || it.date > j.date)) j = { date:it.date, who:it.tech, job:it.job }; });
@@ -515,7 +529,7 @@
       ${S.regEd ? (() => { const e = S.regEd.k === '__new' ? null : c.items.find(x => x.k === S.regEd.k); return S.regEd.k !== '__new' && !e ? '' : `<div class="card" id="regEdCard" style="border-color:var(--navy);gap:8px;background:#F3F6FB"><b>${e ? '✎ ' + esc(e.serial || e.desc) + (e.serial && e.desc ? ' · ' + esc(e.desc) : '') : '＋ New item for ' + esc(c.name)}</b>${regEdForm(c, e)}</div>`; })() : ''}
       <div class="scroll regTable" style="max-height:60vh"><table><thead><tr><th>Item no</th><th>Description</th><th>Make</th><th>SWL</th><th>Last result</th><th>Last job</th><th></th></tr></thead><tbody>
       ${items.map(it => `<tr${S.regEd && S.regEd.k === it.k ? ' style="background:#E8EFFA"' : ''}${it.status === 'UNSAFE' ? ' style="color:var(--bad)"' : ''}><td style="font-weight:800;white-space:nowrap">${esc(it.serial) || '–'}</td><td>${esc(it.desc)}${it.size ? ' ' + esc(it.size) : ''}<div class="hint">${esc([it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).join(' · '))}${len(it)}</div>${it.edit ? `<div class="hint" style="color:var(--navy)">${it.edit.add ? '＋ Added' : '✎ Corrected'} by ${esc(it.edit.name || 'the office')} · ${esc(niceDate(BC.dayOf(it.edit.at)))}</div>` : ''}</td><td>${esc(it.make)}</td>
-        <td style="white-space:nowrap">${esc(tonText(it.swl))}</td><td>${regRes(it)}${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}${it.report ? `<div class="hint">Report ${esc(it.report)}</div>` : ''}</td>
+        <td style="white-space:nowrap">${esc(tonText(it.swl))}</td><td>${regRes(it)}${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}${it.report ? `<div class="hint">Report ${esc(it.report)}</div>` : ''}${regCert(it)}</td>
         <td>${it.job ? esc(it.job) : it.src === 'office' ? '<span class="hint">From the office</span>' : it.src === 'admin' ? '<span class="hint">Added by the office</span>' : '–'}${it.date ? `<div class="hint">${esc(niceDate(it.date))}${it.tech ? ' · ' + esc(it.tech) : ''}</div>` : ''}</td>
         <td><button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)" ${S.regEd ? 'disabled' : ''}>✎ Edit</button></td></tr>`).join('') || '<tr><td colspan="7" class="hint">Nothing matches.</td></tr>'}
       </tbody></table></div>
@@ -523,7 +537,7 @@
           <div class="rtop"><b style="font-size:16px${it.status === 'UNSAFE' ? ';color:var(--bad)' : ''}">${esc(it.serial) || '–'}</b><span>${regRes(it)}</span></div>
           <div>${esc(it.desc)}${it.size ? ' ' + esc(it.size) : ''}${it.make ? ' · ' + esc(it.make) : ''}${it.swl ? ' · <b>' + esc(tonText(it.swl)) + '</b>' : ''}</div>
           ${[it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).length || len(it) ? `<div class="hint">${esc([it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).join(' · '))}${len(it)}</div>` : ''}
-          ${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}
+          ${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}${regCert(it)}
           ${it.edit ? `<div class="hint" style="color:var(--navy)">${it.edit.add ? '＋ Added' : '✎ Corrected'} by ${esc(it.edit.name || 'the office')} · ${esc(niceDate(BC.dayOf(it.edit.at)))}</div>` : ''}
           <div class="rbtm"><span class="hint">${it.job ? 'Job ' + esc(it.job) + (it.date ? ' · ' + esc(niceDate(it.date)) : '') + (it.tech ? ' · ' + esc(it.tech) : '') : it.src === 'admin' ? 'Added by the office' : it.src === 'office' ? 'From the office' : ''}${it.report ? ' · Report ' + esc(it.report) : ''}</span>
             <button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep);flex:0 0 auto" ${S.regEd ? 'disabled' : ''}>✎ Edit</button></div></div>`).join('') || '<span class="hint">Nothing matches.</span>'}</div>
@@ -627,9 +641,12 @@
   // the task of a job (rule: README "Job task"): Inspection and Load test make certificates as always; the others make none
   // a list saved before its job had a task / 3-monthly setting: take them from the office's job (sched A_<job id>)
   function stampJob(l, j){ if (!l) return l; if (!j && /^A_/.test(l.sched || '')) j = (S.jobs || []).find(x => x.id === l.sched.slice(2));
-    if (j){ if (!l.task && j.task) l.task = j.task; if (!l.freq && Number(j.freq) === 3) l.freq = 3; } return l; }
+    if (j){ if (!l.task && j.task) l.task = j.task; if (!l.freq && Number(j.freq) === 3) l.freq = 3; if (!l.sign && j.sign && j.task === 'Inspection') l.sign = true; } return l; }
   const FREQS = [[6, '6 monthly'], [3, '3 monthly']];
-  const freqField = (id, attr, v, task) => ['Inspection', 'Load test'].includes(task) ? `<div class="field"><label for="${id}">Inspections</label><select id="${id}" ${attr}="freq">${FREQS.map(([n, t]) => `<option value="${n}" ${n === (Number(v) || 6) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
+  const freqField0 = (id, attr, v, task) => ['Inspection', 'Load test'].includes(task) ? `<div class="field"><label for="${id}">Inspections</label><select id="${id}" ${attr}="freq">${FREQS.map(([n, t]) => `<option value="${n}" ${n === (Number(v) || 6) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
+  // Inspection – sign existing certificates (rule: README "Inspection – sign existing certificates"): the technician signs the lines on the client's
+  // certificates in their file; the app fills the same line on its copy and makes no new certificates
+  const freqField = (id, attr, v, task, sign) => freqField0(id, attr, v, task) + (task === 'Inspection' ? `<div class="field"><label for="${id}S">Certificates</label><select id="${id}S" ${attr}="sign"><option value="" ${sign ? '' : 'selected'}>New certificates</option><option value="1" ${sign ? 'selected' : ''}>Sign the existing certificates (no new ones)</option></select></div>` : '');
   const TASKS = ['Service', 'Inspection', 'Load test', 'Repairs', 'Breakdown', 'Delivery / supply'];
   // "Runs until": a calendar for the job's last day; the job keeps its number of working days (Mon–Fri, the first day always counts)
   const MAX_DAYS = 30;
@@ -739,16 +756,23 @@
       const fr = document.createElement('iframe'); fr.src = '../equipment/?embed=1'; fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
       fr.style.cssText = 'position:fixed;left:-9999px;top:0;width:400px;height:800px;border:0;visibility:hidden'; document.body.appendChild(fr);
       let n = 0; const t = setInterval(() => { n++; const w = fr.contentWindow;
-        if (w && w.BCE && w.jspdf){ clearInterval(t); res({ api:w.BCE, done:() => fr.remove() }); }
+        if (w && w.BCE && w.jspdf){ clearInterval(t); withSigns(w.BCE).then(() => res({ api:w.BCE, done:() => fr.remove() })); }
         else if (n > 200){ clearInterval(t); fr.remove(); rej(new Error('certificate tool did not load')); } }, 100);
     });
   }
-  function hiddenTool(src, ready){
+  // signatures on the certificates' inspection lines (everybody's sign-existing jobs), for the hidden inventory tool
+  async function signMap(){ if (S.signMapR) return S.signMapR; if (!S.signRaw){ try { await buildReg(true); } catch(e){} }
+    const raw = S.signRaw || {}, sigs = {}, out = {};
+    for (const [k, arr] of Object.entries(raw)){ out[k] = []; for (const sg of arr){ if (sg.uid && !(sg.uid in sigs)){ try { sigs[sg.uid] = (await profOf(sg.uid)).signature || ''; } catch(e){ sigs[sg.uid] = ''; } }
+      out[k].push(Object.assign({}, sg, { sig:sigs[sg.uid] || '' })); } }
+    return (S.signMapR = out); }
+  const withSigns = (api, noSigns) => noSigns || !api || !api.setSigns ? Promise.resolve() : signMap().then(m => { try { api.setSigns(m); } catch(e){} }, () => {});
+  function hiddenTool(src, ready, noSigns){
     return new Promise((res, rej) => {
       const fr = document.createElement('iframe'); fr.src = src; fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
       fr.style.cssText = 'position:fixed;left:-9999px;top:0;width:400px;height:800px;border:0;visibility:hidden'; document.body.appendChild(fr);
       let n = 0; const t = setInterval(() => { n++; const w = fr.contentWindow; const api = w && ready(w);
-        if (api){ clearInterval(t); res({ api, done:() => fr.remove() }); } else if (n > 200){ clearInterval(t); fr.remove(); rej(new Error(src + ' did not load')); } }, 100);
+        if (api){ clearInterval(t); withSigns(/equipment/.test(src) ? api : null, noSigns).then(() => res({ api, done:() => fr.remove() })); } else if (n > 200){ clearInterval(t); fr.remove(); rej(new Error(src + ' did not load')); } }, 100);
     });
   }
   const dlFile = f => { const url = URL.createObjectURL(f.blob); const a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); };
@@ -1141,7 +1165,7 @@
     return `<section class="card wide" style="border:2px solid var(--yellowDark)"><h2>${isNew ? 'New job' : 'Change job'}</h2>
       ${busy ? '<span class="hint" style="color:var(--warn)">The technician has started this job. The technician can not be changed now.</span>' : ''}
       <div class="row"><div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>
-        <div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task)}${daysField('edDays', 'data-ed', e.days, e.date)}
+        <div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task, e.sign)}${daysField('edDays', 'data-ed', e.days, e.date)}
         <div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name ? u.name + ' – ' + u.email : u.email)}</option>`).join('')}</select></div></div>
       <div class="row"><div class="field"><label for="edCust">Customer</label><input id="edCust" data-ed="customer" value="${esc(e.customer)}"></div>
         <div class="field"><label for="edCard">Job card</label><input id="edCard" data-ed="card" value="${esc(e.card)}"></div>
@@ -1283,7 +1307,7 @@
           lastDate = d;
           if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div>${progBar(j)}${d === finishDay(j) ? signLine(j) : ''}${progLine(j, d)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button>` : ''}</td></tr>`;
-          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td><input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(j.task)}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${finishDay(j) === j.date ? signLine(j) : ''}${progLine(j, j.date)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
+          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td><input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(j.task)}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}${j.sign && j.task === 'Inspection' ? ' · ✍ sign existing' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${finishDay(j) === j.date ? signLine(j) : ''}${progLine(j, j.date)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ` : ''}<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button></td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="empty">No jobs loaded for this period.</div>'}
     </section></main>`;
@@ -1360,7 +1384,7 @@
     restore: s => { S.tab = s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
       if (!s.editJob) S.editJob = null;
       else if (s.editJob === '__new'){ if (S.editJob !== '__new') S.ed = blankEd(); S.editJob = '__new'; }
-      else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1, task:j.task || '', freq:j.freq || 6 }; S.editJob = j.id; } else S.editJob = null; }
+      else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1, task:j.task || '', freq:j.freq || 6, sign:j.sign ? '1' : '' }; S.editJob = j.id; } else S.editJob = null; }
       if ((S.tab === 'jobs' || S.tab === 'inv') && !(S.jobs || []).length) refreshJobs().then(() => render()).catch(() => {}); },
     render: () => render() });
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); }
@@ -1425,7 +1449,7 @@
       catch(e){ console.error(e); toast(e && e.userMsg ? e.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
     const il = $('iload'); if (il) il.onclick = async () => {
       const isNew = true; const job = newJob(); if (!job.ready) return; const ok = ['Inspection', 'Load test'].includes(job.task) ? (S.inv || []).filter(r => !r.errs.length) : []; S.busy = true; render();
-      try { const now = new Date().toISOString(); const base = !isNew ? {} : Object.assign({ date:job.date, time:job.time, card:job.card, customer:job.customer, contact:job.contact, email:job.email, order:job.order || '', site:job.site || '', notes:job.notes, days:job.days || 1, task:job.task, freq:['Inspection', 'Load test'].includes(job.task) && Number(S.nj.freq) === 3 ? 3 : 6, tech:job.tech, loadedBy:window.Cloud.email() }, S.jobs.some(x => x.id === job.id) ? {} : { status:'planned', createdAt:now });
+      try { const now = new Date().toISOString(); const base = !isNew ? {} : Object.assign({ date:job.date, time:job.time, card:job.card, customer:job.customer, contact:job.contact, email:job.email, order:job.order || '', site:job.site || '', notes:job.notes, days:job.days || 1, task:job.task, freq:['Inspection', 'Load test'].includes(job.task) && Number(S.nj.freq) === 3 ? 3 : 6, sign:job.task === 'Inspection' && !!S.nj.sign, tech:job.tech, loadedBy:window.Cloud.email() }, S.jobs.some(x => x.id === job.id) ? {} : { status:'planned', createdAt:now });
         await window.Cloud.putJobs([Object.assign({ ...base, id:job.id, updatedAt:now }, ok.length ? { inv:ok.map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; }), invSite:S.invSite || '', invAt:now } : {})]);
         toast(isNew ? 'Job scheduled for ' + (nameOf(job.tech) || job.tech) + (ok.length ? ' with ' + ok.length + ' items' : '') : ok.length + ' items loaded for ' + (job.customer || job.card)); if (isNew){ S.nj = {}; S.invJob = ''; S.tab = 'jobs'; } S.inv = null; S.invFile = ''; S.invSite = ''; S.invCust = ''; S.invSkip = []; await refreshJobs();
       } catch(e){ console.error(e); toast('Loading failed' + (e && e.code ? ' (' + e.code + ')' : '') + ' – check the Firebase rules'); }
@@ -1434,7 +1458,7 @@
     const rf = $('refresh'); if (rf) rf.onclick = async () => { await refreshJobs(); progAt = 0; render(); toast('Updated'); };
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
       if (!S.users.length) await refreshUsers();
-      S.editJob = j.id; S.invAdd = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1, task:j.task || '', freq:j.freq || 6 }; render(); window.scrollTo(0, 0); });
+      S.editJob = j.id; S.invAdd = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1, task:j.task || '', freq:j.freq || 6, sign:j.sign ? '1' : '' }; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = () => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date') syncUntil('ed'); if (el.dataset.ed === 'task') render(); }; });
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
@@ -1453,7 +1477,7 @@
       S.busy = true; render();
       try { const now = new Date().toISOString();
         if (isNew){ j.id = jobId({ date:e.date, card:String(e.card || '').trim(), customer:String(e.customer || '').trim(), tech }); }
-        const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), days:Math.max(1, Number(e.days) || 1), task:e.task, freq:['Inspection', 'Load test'].includes(e.task) && Number(e.freq) === 3 ? 3 : 6, updatedAt:now, changedBy:window.Cloud.email() };
+        const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), days:Math.max(1, Number(e.days) || 1), task:e.task, freq:['Inspection', 'Load test'].includes(e.task) && Number(e.freq) === 3 ? 3 : 6, sign:e.task === 'Inspection' && !!e.sign, updatedAt:now, changedBy:window.Cloud.email() };
         if (j.status !== 'busy') upd.tech = tech;
         if (isNew && !S.jobs.some(x => x.id === j.id)) Object.assign(upd, { status:'planned', createdAt:now, loadedBy:window.Cloud.email() });
         await window.Cloud.putJobs([upd]); toast(isNew ? 'Job scheduled' : 'Job changed'); await refreshJobs(); S.busy = false;
