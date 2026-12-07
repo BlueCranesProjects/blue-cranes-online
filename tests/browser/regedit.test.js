@@ -30,6 +30,7 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   const regIt = (r, no) => r.items.find(x => x.serial === no);
   const editId = () => Object.keys(DB).find(k => /^office\/reg-edit-/.test(k));
   const setF = async (id, v) => { await p.fill('#' + id, v); await p.locator('#' + id).dispatchEvent('input'); };
+  check('before any correction: "Updated 1 Jun 2026 by Tiaan van Tonder (job 7001)"', /🕓 Updated 0?1 Jun 2026 by Tiaan van Tonder \(job 7001\)/.test(await p.innerText('[data-regupd]')), await p.innerText('[data-regupd]'));
   check('each item has ✎ Edit, and there is ＋ Add item', await p.locator('[data-regedit]:visible').count() === 3 && await p.isVisible('#regAdd'));
   // ---- correct SW-001 ----
   await p.locator('tbody tr', { hasText:'SW-001' }).locator('[data-regedit]').click(); await p.waitForTimeout(300);
@@ -39,6 +40,10 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   await p.click('#reSave'); await p.waitForTimeout(2500);
   let t = await row(p, 'SW-001');
   check('saved: SW-001 shows the new SWL, make and location, marked "Corrected by Office Admin"', /Kito/.test(t) && /2 TON/.test(t) && /Bay 2/.test(t) && /✎ Corrected by Office Admin/.test(t), t);
+  { const u = await p.innerText('[data-regupd]'); check('after a correction: "Updated <today>, <time> by Office Admin" on the client\'s page', /🕓 Updated \d{1,2} \w{3} \d{4}, \d\d:\d\d by Office Admin/.test(u), u); }
+  await p.click('#regBack'); await p.waitForTimeout(300);
+  { const u = await p.locator('[data-regc]', { hasText:'Spier' }).innerText(); check('…and on the client in the list of all clients', /🕓 Updated \d{1,2} \w{3} \d{4}, \d\d:\d\d by Office Admin/.test(u), u.replace(/\s+/g, ' ')); }
+  await spier(p);
   check('the result stays the inspection\'s (Safe, job 7001)', /Safe/.test(t) && /7001/.test(t), t);
   const eid = editId(), ed = eid && DB[eid];
   check('stored in the office\'s shared copy (one record per client): only the changed fields, who and when', !!ed && ed.kind === 'regedit' && ed.items['S:SW-001'] && JSON.stringify(ed.items['S:SW-001'].set) === JSON.stringify({ make:'Kito', swl:'2000', loc:'Bay 2' }) && ed.items['S:SW-001'].by === 'a@bc.co.za' && ed.items['S:SW-001'].name === 'Office Admin', eid + ' ' + JSON.stringify(ed && ed.items));

@@ -461,6 +461,14 @@
     if (R.share === 'ok') return '<span class="pill ok" style="align-self:flex-start">✓ Shared with the technicians</span>';
     if (R.share === 'busy') return '<span class="hint">Sharing with the technicians…</span>';
     return `<span class="warn">Not shared with the technicians yet (${esc(String(R.share || '').replace('failed:', ''))}). The Firebase rules need the new "register" part – Admin still shows everything.</span>`; }
+  // when a client's inventory was last updated and by whom (like the paper jobs): an admin's correction, or the latest job
+  function regUpd(c){ let e = null; c.items.forEach(it => { if (it.edit && it.edit.at && (!e || it.edit.at > e.at)) e = { at:it.edit.at, who:it.edit.name }; });
+    (c.removed || []).forEach(it => { if (it.removedAt && (!e || it.removedAt > e.at)) e = { at:it.removedAt, who:it.removedBy }; });
+    let j = null; c.items.forEach(it => { if (it.date && it.src !== 'admin' && (!j || it.date > j.date)) j = { date:it.date, who:it.tech, job:it.job }; });
+    const fmt = d => esc(d.toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }));
+    if (e && (!j || BC.dayOf(e.at) >= j.date)){ const d = new Date(e.at); return `<div class="hint" data-regupd style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${fmt(d)}, ${esc(d.toTimeString().slice(0, 5))}${e.who ? ' by <span style="font-weight:700">' + esc(e.who) + '</span>' : ''}</div>`; }
+    if (j){ const [y, m, dd] = j.date.split('-').map(Number); return `<div class="hint" data-regupd style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${fmt(new Date(y, m - 1, dd))}${j.who ? ' by <span style="font-weight:700">' + esc(j.who) + '</span>' : ''}${j.job ? ' (job ' + esc(j.job) + ')' : ''}</div>`; }
+    return ''; }
   function vClients(){
     const R = S.reg, busy = !!S.regBusy;
     if (S.regCust && R){ const c = R.clients.find(x => x.key === S.regCust); if (c) return vClient(c); S.regCust = null; }
@@ -471,7 +479,7 @@
       ${regShare(R)}
       <input type="search" id="regQ" placeholder="Search client or item no…" value="${esc(S.regQ || '')}">
       ${!R ? `<div class="hint" style="padding:16px 0">Collecting every client's inventory…</div>` : list.length ? `<div class="clist">${list.map(c => { const n = c.items.length, u = c.items.filter(it => it.status === 'UNSAFE' && !it.condemned).length, cd = c.items.filter(it => it.condemned).length;
-        return `<button class="cli" data-regc="${esc(c.key)}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="hint">${n} item${n === 1 ? '' : 's'} · ${c.last ? 'last job ' + esc(niceDate(c.last)) : 'not done yet'}${c.sites.length ? ' · ' + esc(c.sites.join(', ')) : ''}</div></div>${u ? `<span class="pill bad">${u} unsafe</span>` : ''}${cd ? `<span class="pill bad">${cd} condemned</span>` : ''}</button>`; }).join('')}</div>`
+        return `<button class="cli" data-regc="${esc(c.key)}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="hint">${n} item${n === 1 ? '' : 's'} · ${c.last ? 'last job ' + esc(niceDate(c.last)) : 'not done yet'}${c.sites.length ? ' · ' + esc(c.sites.join(', ')) : ''}</div>${regUpd(c)}</div>${u ? `<span class="pill bad">${u} unsafe</span>` : ''}${cd ? `<span class="pill bad">${cd} condemned</span>` : ''}</button>`; }).join('')}</div>`
         : `<div class="hint" style="padding:16px 0">${q ? 'Nothing matches “' + esc(S.regQ) + '”.' : 'No client inventories yet.'}</div>`}
       </section></div></main>`;
   }
@@ -499,7 +507,7 @@
     return `<main><div class="steps" style="grid-template-columns:1fr"><section class="card wide">
       <button class="x" id="regBack" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)">← All clients</button>
       <h2>${esc(c.name)}</h2>
-      <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>
+      <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>${regUpd(c)}
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
       <span class="hint">✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span>
       <div class="row regSearch" style="gap:8px;flex-wrap:nowrap"><input type="search" id="regIQ" placeholder="Search item no, description, make, location…" value="${esc(S.regIQ || '')}" style="flex:1">
@@ -1700,6 +1708,9 @@
     return `<div class="hint" style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${esc(d.toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }))}, ${esc(d.toTimeString().slice(0, 5))}${who ? ' by <b>' + esc(who) + '</b>' : ''}</div>`; }
   function vPaper(){
     const n = S.pj || (S.pj = { tech:'', job:'', customer:'', site:'', date:'', type:'' }), list = (S.papers || []).filter(l => !l.supply);   // supplies have their own tab
+    // search: client, job no, technician, site, date or an item no – every word must match
+    const pq = String(S.pjQ || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = !pq.length ? list : list.filter(l => { const t = [l.customer, l.job, l.tech, l.location, l.site, l.date, niceDate(l.date)].concat((l.rows || []).map(r => r.serial)).join(' ').toLowerCase(); return pq.every(w => t.includes(w)); });
     const ready = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type;
     const stat = l => { const rs = (l.rows || []).filter(r => r.serial || r.desc), un = rs.filter(r => r.status === 'UNSAFE').length, dn = rs.filter(r => r.status).length;
       return rs.length + (rs.length === 1 ? ' item' : ' items') + ' · ' + dn + ' marked' + (un ? ` · <span style="color:var(--bad);font-weight:700">${un} unsafe</span>` : '') + (dn && dn < rs.length ? ` · <span style="color:#0B3575;font-weight:700">${rs.length - dn} not found</span>` : ''); };
@@ -1733,7 +1744,9 @@
             ${ia.cust && up(ia.cust) !== up(l.customer) ? `<span class="warn">The file says customer <b>${esc(ia.cust)}</b> but the paper job is for <b>${esc(l.customer)}</b>. Check that this is the right file.</span>` : ''}` : ''}
           <button class="btn primary" id="piSave" ${fresh.length ? '' : 'disabled'}>${fresh.length ? `Add ${fresh.length} ${fresh.length === 1 ? 'item' : 'items'} to the paper job` : "Choose the client's file first"}</button></section>`; })()}
       <section class="card"><h2>Paper jobs${list.length ? ` <span class="hint" style="font-weight:600">(${list.length})</span>` : ''}</h2>
-        ${S.pjBusy && !list.length ? '<span class="hint">Looking for paper jobs…</span>' : list.length ? `<div>${list.map(l => `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
+        ${list.length ? `<input type="search" id="pjQ" placeholder="Search client, job no, technician, site or item no…" value="${esc(S.pjQ || '')}" aria-label="Search paper jobs">` : ''}
+        ${list.length && shown.length < list.length ? `<span class="hint" id="pjQn">${shown.length ? shown.length + ' of ' + list.length + ' paper jobs' : 'Nothing found for “' + esc(S.pjQ) + '”'}</span>` : ''}
+        ${S.pjBusy && !list.length ? '<span class="hint">Looking for paper jobs…</span>' : list.length ? `<div>${shown.map(l => `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
             <span style="flex:1;min-width:220px"><b>${esc(l.customer || 'Client')}</b> <span class="hint">· Job ${esc(l.job || '–')} · ${esc(niceDate(l.date))} · ${esc(l.tech || '')} · ${l.paperType === 'INSPECTION' ? 'Inspection' : 'Load test'}${l.paperType !== 'INSPECTION' && Number(l.freq) === 3 ? ' · 3 monthly' : ''}</span><div class="hint">${stat(l)}</div>${pjUpd(l)}</span>
             <button class="x" data-pjmore="${esc(l.id)}" aria-expanded="${S.pjMore === l.id}" style="border-color:var(--navy);color:var(--navyDeep);padding:8px 12px">⬇ Files ${S.pjMore === l.id ? '▴' : '▾'}</button>
             <a class="btn primary" href="../equipment/?paper=${encodeURIComponent(l.id)}" style="padding:6px 18px;width:auto;flex:0 0 auto;text-decoration:none">Open</a>
@@ -1758,6 +1771,7 @@
     } finally { t.done(); }
     return files; }
   function wirePaper($){
+    { const q = $('pjQ'); if (q) q.oninput = () => { S.pjQ = q.value; const pos = q.selectionStart; render(); const n = $('pjQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } }; }
     { const r = $('pjShareRetry'); if (r) r.onclick = () => loadPapers(); }
     if (S.tab !== 'paper') return;
     app.querySelectorAll('[data-pjdl]').forEach(b => b.onclick = async () => { const l = paperLocal()[b.dataset.pjdl] || (S.papers || []).find(x => x.id === b.dataset.pjdl); if (!l) return;

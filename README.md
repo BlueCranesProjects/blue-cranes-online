@@ -128,6 +128,10 @@ Everything for a person is under `users/{uid}/items/`:
 
 - Every search box in the app looks the same as the other fields: 46 px high, the grey field border, rounded corners, 16 px text and a magnifier on the left; yellow focus ring (7 Dec 2026). The style is defined once in `shared/app.js` (added after each page's own styles) for every `input type="search"` and the inventory's item search (`.isrch`). A new search box only needs `type="search"` – no style of its own.
 
+## Paper jobs search (rule)
+
+- Admin → Paper jobs has a search box (the app's one search look): client, job no, technician, site, date or an item no; every word typed must match. Shows "n of N paper jobs" or "Nothing found" (7 Dec 2026).
+
 ## Client inventories – admin corrections (rule)
 
 - Admin → Client inventories → a client: **✎ Edit** on any item (item no, description, make, SWL in kg, length or HOL, location, site), **＋ Add item**, and **Remove from the list** (with an optional reason; removed items are listed under "Removed from the list by the office" with **↩ Put back**) (7 Dec 2026).
@@ -136,6 +140,7 @@ Everything for a person is under `users/{uid}/items/`:
 - **Results** (Safe / Unsafe / condemned / report / not found) only ever come from inspections – admins can't change them. Added items show "Not inspected yet".
 - Corrections change the client's list, the census Excel from it and what the next job loads. **Past jobs, reports and certificates never change.**
 - An item no already on the client's list can't be used twice. No Firebase rule change (admins may already write the office collection).
+- **Last update:** every client (in the list and on its page) shows "🕓 Updated <date>, <time> by <admin>" after an admin's correction, or "🕓 Updated <date> by <technician> (job n)" from the latest job – whichever is newer, like the paper jobs.
 - **Fits every screen:** on a phone (under 700 px) the items show as cards, each with its ✎ Edit; from 700 px a table. The edit form opens above the list. Admin's tabs fit a phone (Settings shows just ⚙).
 
 ## Import the inventory afterwards (rule)
