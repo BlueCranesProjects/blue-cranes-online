@@ -12,7 +12,8 @@ const L1rows = [
   { id:'c1', serial:'CB-01', desc:'Chain block', make:'Yale', swl:'1000', loc:'Workshop', status:'SAFE', at:'2026-12-01', t:1 },
   { id:'c2', serial:'LH-01', desc:'Lever hoist', make:'Kito', swl:'750', loc:'Workshop', status:'SAFE', at:'2026-12-01', t:1 },
   { id:'c3', serial:'WS-01', desc:'Web sling', swl:'2000', len:'2', loc:'Store', status:'SAFE', at:'2026-12-01', t:1 },
-  { id:'c4', serial:'WS-02', desc:'Web sling', swl:'2000', len:'3', loc:'Store', status:'SAFE', at:'2026-12-01', t:1 } ];
+  { id:'c4', serial:'WS-02', desc:'Web sling', swl:'2000', len:'3', loc:'Store', status:'SAFE', at:'2026-12-01', t:1 },
+  { id:'c5', serial:'SH-01', desc:'Bow shackle', swl:'4750', loc:'Store', status:'SAFE', at:'2026-12-01', t:1 } ];
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
   const U = 'users/u-tiaanbccoza';
   const L1 = { kind:'equipment', id:'2026-12-01_7001', sched:'A_J-7001', date:'2026-12-01', job:'7001', customer:'SPIER WINES', location:'Stellenbosch', tech:'Tiaan van Tonder', task:'Load test', savedAt:1, signoff:{ at:'2026-12-01T14:00:00Z', name:'Jan' }, rows:L1rows };
@@ -34,13 +35,13 @@ const L1rows = [
     localStorage.setItem('dts-v1', JSON.stringify({ sheets:{}, schedule:{ 'A_J-7100':{ id:'A_J-7100', date:TODAY, card:'7100', customer:'SPIER WINES', task:'Inspection', sign:true, freq:6, assigned:true, jobId:'J-7100' } } }));
     localStorage.setItem('bco-active-job', JSON.stringify({ date:TODAY, card:'7100', customer:'SPIER WINES', sched:'A_J-7100' }));
     const rows = [{ id:'n1', serial:'CB-01', desc:'Chain block', make:'Yale', swl:'1000', loc:'Workshop', status:'' }, { id:'n2', serial:'LH-01', desc:'Lever hoist', make:'Kito', swl:'750', loc:'Workshop', status:'' },
-      { id:'n3', serial:'WS-01', desc:'Web sling', swl:'2000', len:'2', loc:'Store', status:'' }, { id:'n4', serial:'SH-09', desc:'Bow shackle', swl:'3250', loc:'Store', status:'', office:true }, { id:'n5', serial:'CB-09', desc:'Chain block', make:'Yale', swl:'2000', loc:'Workshop', status:'' }, { id:'n6', serial:'WS-02', desc:'Web sling', swl:'2000', len:'3', loc:'Store', status:'', office:true }];
+      { id:'n3', serial:'WS-01', desc:'Web sling', swl:'2000', len:'2', loc:'Store', status:'' }, { id:'n4', serial:'SH-09', desc:'Bow shackle', swl:'3250', loc:'Store', status:'', office:true }, { id:'n5', serial:'CB-09', desc:'Chain block', make:'Yale', swl:'2000', loc:'Workshop', status:'' }, { id:'n6', serial:'WS-02', desc:'Web sling', swl:'2000', len:'3', loc:'Store', status:'', office:true }, { id:'n7', serial:'SH-01', desc:'Bow shackle', swl:'4750', loc:'Store', status:'', office:true }];
     const L = {}; L[L1.id] = L1; L[id] = { id, sched:'A_J-7100', date:TODAY, job:'7100', customer:'SPIER WINES', location:'Stellenbosch', tech:'Tiaan van Tonder', rows, savedAt:2 };
     localStorage.setItem('bco-equipment', JSON.stringify(L)); }, [L1, id, TODAY]);
   await p.goto(B + 'equipment/'); await p.waitForTimeout(2500);
   // open every item
   await p.click('#togAll'); await p.waitForTimeout(400);
-  for (const rid of ['n1', 'n2', 'n3', 'n4', 'n5', 'n6']) { const t = p.locator(`[data-tog="${rid}"]`); if (await t.count() && !(await p.locator(`[data-st]`).count() >= 12)) { await t.first().click(); await p.waitForTimeout(150); } }
+  for (const rid of ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7']) { const t = p.locator(`[data-tog="${rid}"]`); if (await t.count() && !(await p.locator(`[data-st]`).count() >= 14)) { await t.first().click(); await p.waitForTimeout(150); } }
   const txt = async () => p.innerText('main');
   if (process.env.SHOT_DIR) { for (const [re, nm] of [['C7001/1', 'p1-chainblock'], ['No certificate in the app', 'p2-noCert'], ['1ST INSPECTION', 'p3-websling'], ['to be load tested', 'p6-newmachine']]) { const el = p.locator('.certbar', { hasText:re }).first(); await el.evaluate(e => e.scrollIntoView({ block:'center' })); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/' + nm + '.png' }); } }
   let t = await txt();
@@ -55,14 +56,15 @@ const L1rows = [
   const st = async (rid, v) => { const i = await p.evaluate(rid => { const l = JSON.parse(localStorage.getItem('bco-equipment'))[Object.keys(JSON.parse(localStorage.getItem('bco-equipment'))).find(k => k.endsWith('_7100'))]; return l.rows.findIndex(r => r.id === rid); }, rid);
     await p.click(`[data-st="${i}"][data-v="${v}"]`); await p.waitForTimeout(250); return i; };
   await st('n1', 'SAFE'); await st('n3', 'SAFE'); await st('n4', 'SAFE'); await st('n5', 'SAFE'); const iu = await st('n2', 'UNSAFE');
-  const rs = p.locator(`[data-f="reason"]`); if (await rs.count()) { await rs.first().fill('Pawl worn'); await rs.first().dispatchEvent('input'); await p.waitForTimeout(1500); }
+  const rs = p.locator(`[data-f="reason"]`); if (await rs.count()) { await rs.first().fill('Pawl worn'); await rs.first().dispatchEvent('input'); await p.waitForTimeout(600); }
+  await st('n7', 'UNSAFE'); const rs2 = p.locator(`[data-f="reason"]`); const nrs = await rs2.count(); for (let k = 0; k < nrs; k++) { if (!(await rs2.nth(k).inputValue())) { await rs2.nth(k).fill('Bent pin'); await rs2.nth(k).dispatchEvent('input'); } } await p.waitForTimeout(1500);
   const saved = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id], id);
   const sg = Object.fromEntries(saved.rows.map(r => [r.serial, r.sign ? r.sign.label + ' @ ' + r.sign.no : '-']));
   check('the list is a sign-existing job', saved.sign === true && saved.task === 'Inspection', JSON.stringify({ sign:saved.sign, task:saved.task }));
   check('each marked item remembers its line', /^THOROUGH INSPECTION @ C7001\//.test(sg['CB-01']) && /^THOROUGH INSPECTION @ C7001\//.test(sg['LH-01']) && /^1ST INSPECTION @ C7001\//.test(sg['WS-01']) && sg['SH-09'] === '-' && sg['CB-09'] === '-' && sg['WS-02'] === '-', JSON.stringify(sg));
   check('phone: Certificates PDF button for the new items', await p.locator('#certOnly').count() === 1);
   await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path:SHOTS + '/so-phone.png', fullPage:true });
-  if (process.env.SHOT_DIR) { await p.locator('.certbar', { hasText:'C7001/2' }).first().evaluate(e => e.scrollIntoView({ block:'start' })); await p.evaluate(() => window.scrollBy(0, -60)); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/p4-unsafe.png' });
+  if (process.env.SHOT_DIR) { await p.locator('[data-f="reason"]').first().evaluate(e => e.scrollIntoView({ block:'center' })); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/p4-unsafe.png' });
   }
   await p.goto(B + 'equipment/?signoff=1'); await p.waitForTimeout(2000); if (process.env.SHOT_DIR) await p.screenshot({ path:SHOTS + '/p5-timecard.png' });
   const wk = await p.inputValue('#soWork'); console.log(wk);
@@ -72,7 +74,7 @@ const L1rows = [
   const fin = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id], id);
   const ws2 = fin.rows.find(r => r.serial === 'WS-02');
   check('client signed: the web sling not found uses its line (1ST INSPECTION, not found)', !!(fin.signoff && ws2 && ws2.sign && ws2.sign.at === 'NF' && ws2.sign.label === '1ST INSPECTION'), JSON.stringify({ so:!!fin.signoff, sign:ws2 && ws2.sign }));
-  check('time card: existing certificates signed, new certificates and what to load test', /3 existing certificates signed/.test(wk) && /New items: 2 new inspection certificates\./.test(wk) && /To be load tested – Chain blocks: 1 \(CB-09\)\./.test(wk));
+  check('time card: existing certificates signed, new certificates and what to load test', /4 existing certificates signed/.test(wk) && /New items: 2 new inspection certificates\./.test(wk) && /To be load tested – Chain blocks: 1 \(CB-09\)\./.test(wk));
   // the new items' certificates (inspection certificates, also for the chain block)
   const nl = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id], id);
   await p.goto(B + 'equipment/?embed=1'); await p.waitForFunction(() => window.BCE && window.jspdf);
@@ -113,6 +115,13 @@ const L1rows = [
     check('load test certificate: the THOROUGH INSPECTION line has date, name, job 7100 and SAFE', /THOROUGH INSPECTION\s+DATE\s+07\/12\/2026\s+NAME\s+TIAAN VAN\s*TONDER/.test(tx) && /JOB NO\s+7100\s+REMARKS\s+SAFE FOR USE/.test(tx), '');
     check('lever hoist certificate: UNSAFE FOR USE – PAWL WORN on its line', /REMARKS\s+UNSAFE FOR USE – PAWL WORN/.test(tx));
     check('web sling WS-02: NOT FOUND AT TIME OF INSPECTION on its 1ST INSPECTION line', /REMARKS\s+NOT FOUND AT TIME OF INSPECTION/.test(tx));
+    // the watermark is faint red text across the page: count its pixels on each page
+    const pages = tx.split('\f'), shn = pages.findIndex(pg => /SH-01/.test(pg));
+    const redPx = n => { const ppm = execFileSync('pdftoppm', ['-r', '30', '-f', String(n), '-l', String(n), fp]); let i = 0, f = 0; const tok = () => { while (/\s/.test(String.fromCharCode(ppm[i]))) i++; let t = ''; while (!/\s/.test(String.fromCharCode(ppm[i]))) t += String.fromCharCode(ppm[i++]); return t; };
+      tok(); const w = +tok(), h = +tok(); tok(); i++; for (let k = 0; k < w * h; k++) { const r = ppm[i + 3 * k], g = ppm[i + 3 * k + 1], b = ppm[i + 3 * k + 2]; if (r > 235 && g > 170 && g < 225 && b > 170 && b < 225) f++; } return f; };
+    const reds = pages.slice(0, -1).map((pg, n) => redPx(n + 1));
+    check('shackle SH-01 found unsafe (can\'t be repaired): its certificate gets the CONDEMNED watermark, UNSAFE FOR USE – BENT PIN on the line', shn >= 0 && reds[shn] > 800 && /UNSAFE FOR USE – BENT PIN/.test(pages[shn]), JSON.stringify(reds));
+    check('the other certificates have no watermark (the lever hoist can be repaired)', reds.every((v, n) => n === shn || v < 200));
     check('web sling certificate: 1ST INSPECTION line filled', /1ST INSPECTION\s+DATE\s+07\/12\/2026/.test(tx));
     const imgs = execFileSync('pdfimages', ['-list', fp]).toString().split('\n').length;
     check('signatures on the lines (more images than the certificates alone)', imgs > 8, String(imgs));

@@ -620,8 +620,9 @@
     if (it && it.cert && (!best || it.cert.date >= best.date) && !(best && best.list === it.cert.list && best.row === it.cert.row)) best = it.cert;
     if (it && it.cert && best && it.cert.list === best.list && it.cert.row === best.row) regSigns = (it.signs || []).filter(sg => sg.from !== l.id);
     if (!best) return { cert:null };
-    const used = new Set(regSigns.map(sg => sg.line));
-    Object.values(S.lists).forEach(o => { if (!o || o.id === l.id || !isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.sign && (x.status || x.sign.at === 'NF') && x.sign.list === best.list && x.sign.row === best.row) used.add(x.sign.line); }); });
+    const used = new Set(regSigns.map(sg => sg.line)); let unsafe = regSigns.some(sg => sg.status === 'UNSAFE');
+    Object.values(S.lists).forEach(o => { if (!o || o.id === l.id || !isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.sign && (x.status || x.sign.at === 'NF') && x.sign.list === best.list && x.sign.row === best.row){ used.add(x.sign.line); if (x.status === 'UNSAFE') unsafe = true; } }); });
+    if (unsafe && best.kind === 'insp' && canCondemn(r)) return { cert:best, next:-1, full:false, none:true, condemned:true };
     const next = best.lines.findIndex((t, n) => !used.has(n));
     return { cert:best, next, full:best.lines.length > 0 && next < 0, none:!best.lines.length }; }
   // each item marked on a sign-existing job remembers which certificate line it signs (set when it gets its result)
@@ -1728,6 +1729,8 @@
   const refurbText = r => { const by = String(r.refurbBy || '').trim().toUpperCase(), yr = String(r.refurbYear || '').trim(); return by && yr ? by + ' (' + yr + ')' : by || (yr ? 'YEAR ' + yr : ''); };
   // unsafe items that can't be repaired are condemned: a big red CONDEMNED / REMOVED FROM SITE across the certificate, like a watermark
   const isCondemned = r => r.status === 'UNSAFE' && (isFP(r) || NOREPAIR.test(r.desc || ''));
+  const canCondemn = r => isFP(r) || NOREPAIR.test(r.desc || '');
+  const condemnedLater = (l, r) => canCondemn(r) && Object.values(signsFor(l, r)).some(sg => sg.status === 'UNSAFE');
   function condemnedStamp(doc){
     const a = 38 * Math.PI / 180, cx = 105, cy = 160, co = Math.cos(a), si = Math.sin(a);
     let gs = false; try { if (doc.GState){ doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity:0.2 })); gs = true; } } catch(e){}
@@ -1746,7 +1749,8 @@
   function harnessPage(doc, l, r, no, tech, sigImg, dots, forceKind, techLmi, sigSmall){
     const kind = forceKind || (isManCage(r) ? 'mc' : isHarness(r) ? 'h' : isTackle(r) ? 't' : 'g'), tackle = kind === 't';
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 20, R = 190, U = s => String(s || '').toUpperCase(), unsafe = r.status === 'UNSAFE';
-    if (isCondemned(r)) condemnedStamp(doc);
+    // condemned now, or later on an inspection that signed this certificate (rule: README "Inspection – sign existing certificates")
+    if (isCondemned(r) || condemnedLater(l, r)) condemnedStamp(doc);
     let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setTextColor(...INK); doc.setFontSize(20); doc.text(kind === 'h' ? 'CERTIFICATE OF INSPECTION' : 'INSPECTION CERTIFICATE', 105, y, { align:'center' });
     y += 7 * CERT_K; doc.setFontSize(kind === 'h' ? 13 : 14); doc.text({ mc:'Man Cage (Work Platform)', h:'FALL PROTECTION & WORKING-AT-HEIGHT EQUIPMENT', t:'Lifting Tackle', g:'Equipment', lm:'Lifting Machinery' }[kind], 105, y, { align:'center' });
     y += 8 * CERT_K; doc.setFontSize(9.5); doc.text(doc.splitTextToSize({ t:'CERTIFICATE OF TEST AND INSPECTION IN ACCORDANCE WITH THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993 DRIVEN MACHINERY REGULATION 18(10 e).', h:"In accordance with the applicable requirements of the Occupational Health and Safety Act 85 of 1993, applicable regulations, relevant SANS/EN standards and manufacturer's specifications.",

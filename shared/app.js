@@ -355,7 +355,7 @@
         if (s.src !== 'office' && r.status){
           if (s.certs && s.certs.get(r.id)){ it.cert = s.certs.get(r.id); it.signs = []; delete it.insp; }
           else if (l.sign && r.sign){ it.insp = { date:String(l.date || ''), label:String(r.sign.label || ''), no:String(r.sign.no || ''), tech:String(s.tech || l.tech || ''), job:String(l.job || '') };
-            if (it.cert && it.cert.list === r.sign.list && it.cert.row === r.sign.row) it.signs = (it.signs || []).filter(x => x.from !== l.id).concat([{ list:r.sign.list, row:r.sign.row, line:r.sign.line, date:String(l.date || ''), from:l.id }]); }
+            if (it.cert && it.cert.list === r.sign.list && it.cert.row === r.sign.row) it.signs = (it.signs || []).filter(x => x.from !== l.id).concat([{ list:r.sign.list, row:r.sign.row, line:r.sign.line, date:String(l.date || ''), from:l.id, status:r.status }]); }
           }
         if (s.src !== 'office' && r.status){ it.status = r.status; it.reason = r.status === 'UNSAFE' ? String(r.reason || '') : '';
           it.report = String((r.report && r.report.no) || ''); it.condemned = BC.isCondemnedRow(r); it.resDate = String(l.date || ''); }
