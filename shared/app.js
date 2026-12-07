@@ -351,6 +351,37 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   };
 
+  // ---------- admins' corrections to Client inventories (rule: README "Client inventories – admin corrections") ----------
+  // One document per client (office/reg-edit-…): items = { <item key>: { set:{ serial, desc, make, swl, loc, len, hol, site },
+  // del, add, why, at, by, name } }. They are put on top of the list built from the jobs every time, so a rebuild keeps them.
+  // A technician's job on a later day than the correction wins for that item (newest wins, like the results).
+  // Results (Safe / Unsafe / condemned / report) only ever come from the jobs. Past jobs and certificates never change.
+  BC.regEditDocId = key => 'reg-edit-' + BC.regDocId(key);
+  BC.dayOf = at => { const d = new Date(at || 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  BC.REG_EDIT_FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'site'];
+  BC.applyRegEdits = (clients, docs) => {
+    const by = new Map(clients.map(c => [c.key, c]));
+    (docs || []).forEach(doc => { const ck = (doc && (doc.key || BC.custKey(doc.customer))) || ''; const ents = Object.entries((doc && doc.items) || {}); if (!ck || !ents.length) return;
+      let c = by.get(ck); if (!c){ c = { key:ck, name:doc.customer || ck, last:'', sites:[], jobs:0, items:[] }; by.set(ck, c); clients.push(c); }
+      c.removed = c.removed || [];
+      ents.sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).forEach(([k, e]) => {
+        let i = c.items.findIndex(it => it.k === k), it = i >= 0 ? c.items[i] : null;
+        if (it && String(it.date || '') > BC.dayOf(e.at)) return;   // a technician's job on a later day wins
+        if (!it){ if (!e.add || e.del) return;
+          it = { k, serial:'', desc:'', make:'', swl:'', loc:'', len:'', hol:'', size:'', site:'', status:'', reason:'', report:'', condemned:false, resDate:'', job:'', date:'', tech:'', src:'admin', nf:'' };
+          c.items.push(it); i = c.items.length - 1; }
+        BC.REG_EDIT_FIELDS.forEach(f => { if (e.set && e.set[f] != null) it[f] = String(e.set[f]).trim(); });
+        it.edit = { at:e.at || 0, name:e.name || e.by || '', add:!!e.add && it.src === 'admin' };
+        if (e.del){ c.items.splice(i, 1); c.removed.push(Object.assign({}, it, { removedAt:e.at || 0, removedBy:e.name || e.by || '', why:e.why || '' })); } });
+      // an item number the office changed and a technician has since used: one item – the newest
+      const best = new Map(), sk = it => String(it.serial || '').trim() ? 'S:' + rUp(it.serial) : '';
+      c.items.forEach(it => { const s = sk(it); if (!s) return; const o = best.get(s);
+        if (!o || String(it.date || '') > String(o.date || '') || (String(it.date || '') === String(o.date || '') && ((it.edit && it.edit.at) || 0) > ((o.edit && o.edit.at) || 0))) best.set(s, it); });
+      c.items = c.items.filter(it => !sk(it) || best.get(sk(it)) === it);
+      c.sites = [...new Set([...(c.sites || []), ...c.items.map(it => it.site).filter(Boolean)])].sort(); });
+    return clients.filter(c => c.items.length || (c.removed || []).length).sort((a, b) => a.name.localeCompare(b.name));
+  };
+
   // ---------- time sheet days: two devices can't undo each other ----------
   // A day keeps when each of its fields last changed (ft) and each job carries t; jobs are matched by jid.
   // Combining two copies of the same day takes the newest value per field and per job; deleted jobs (del) stay deleted.
