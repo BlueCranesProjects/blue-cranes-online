@@ -346,12 +346,16 @@
         else if (!prev){ it.job = ''; it.date = ''; it.tech = ''; it.src = 'office'; }
         // not found (rule: README "Not found"): a finished job (client signed, or a paper job) that lists the item without a result
         if (s.src !== 'office' && !r.status && (s.src === 'paper' || (l.signoff && l.signoff.at))) it.nf = String(l.date || '');
+        // a not-found item on a finished sign-existing inspection used its certificate line too ("NOT FOUND AT TIME OF INSPECTION")
+        if (s.src !== 'office' && !r.status && l.sign && r.sign && r.sign.at === 'NF' && l.signoff && l.signoff.at){
+          it.insp = { date:String(l.date || ''), label:String(r.sign.label || ''), no:String(r.sign.no || ''), tech:String(s.tech || l.tech || ''), job:String(l.job || ''), nf:true };
+          if (it.cert && it.cert.list === r.sign.list && it.cert.row === r.sign.row) it.signs = (it.signs || []).filter(x => x.from !== l.id).concat([{ list:r.sign.list, row:r.sign.row, line:r.sign.line, date:String(l.date || ''), from:l.id }]); }
         else if (s.src !== 'office' && r.status) it.nf = '';
         // the item's certificate and the lines signed on it since (rule: README "Inspection – sign existing certificates")
         if (s.src !== 'office' && r.status){
           if (s.certs && s.certs.get(r.id)){ it.cert = s.certs.get(r.id); it.signs = []; delete it.insp; }
           else if (l.sign && r.sign){ it.insp = { date:String(l.date || ''), label:String(r.sign.label || ''), no:String(r.sign.no || ''), tech:String(s.tech || l.tech || ''), job:String(l.job || '') };
-            if (it.cert && it.cert.list === r.sign.list && it.cert.row === r.sign.row) it.signs = (it.signs || []).filter(x => x.from !== l.id).concat([{ list:r.sign.list, row:r.sign.row, line:r.sign.line, date:String(l.date || ''), from:l.id }]); }
+            if (it.cert && it.cert.list === r.sign.list && it.cert.row === r.sign.row) it.signs = (it.signs || []).filter(x => x.from !== l.id).concat([{ list:r.sign.list, row:r.sign.row, line:r.sign.line, date:String(l.date || ''), from:l.id, status:r.status }]); }
           }
         if (s.src !== 'office' && r.status){ it.status = r.status; it.reason = r.status === 'UNSAFE' ? String(r.reason || '') : '';
           it.report = String((r.report && r.report.no) || ''); it.condemned = BC.isCondemnedRow(r); it.resDate = String(l.date || ''); }

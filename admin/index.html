@@ -134,7 +134,7 @@
   // ?backup=auto: opened by the office computer's daily backup program (05:45) – save yesterday's jobs as a zip in Downloads
   const AUTOBACKUP = (() => { try { return new URLSearchParams(location.search).get('backup') === 'auto'; } catch(e){ return false; } })();
   const VIEWK = 'bco-admin-view'; const savedView = (() => { try { return JSON.parse(sessionStorage.getItem(VIEWK) || '{}') || {}; } catch(e){ return {}; } })();
-  const S = { tab:AUTOPRINT ? 'print' : AUTOBACKUP ? 'export' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invJob:'', invSite:'', invCust:'', invSkip:[], nj:{}, invProg:{} };
+  const S = { tab:AUTOPRINT ? 'print' : AUTOBACKUP ? 'export' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invJob:'', invSite:'', invCust:'', invSkip:[], nj:{ sign:'1' }, invProg:{} };
   const nameOf = email => { const u = S.users.find(x => x.email === email); return u ? (u.name || email) : ''; };
 
   // ---------- Excel helpers ----------
@@ -405,8 +405,8 @@
           try { src.forEach(x => { if (x.src !== 'office') x.certs = new Map(t.api.certInfos(x.list).map(ci => [ci.row, ci])); }); } finally { t.done(); } }
         catch(e){ console.warn('certificates for the client inventories', e); }
         const raw = {}; src.forEach(x => { const l = x.list; if (x.src !== 'tech' || !l.sign) return;
-          (l.rows || []).forEach(r => { if (!r || !r.status || !r.sign) return; const k = r.sign.list + '|' + r.sign.row;
-            (raw[k] = raw[k] || []).push({ line:r.sign.line, date:l.date, name:x.tech, uid:x.uid || '', job:String(l.job || ''), status:r.status, reason:r.status === 'UNSAFE' ? String(r.reason || '') : '', from:l.id }); }); });
+          (l.rows || []).forEach(r => { if (!r || !r.sign || !(r.status || r.sign.at === 'NF')) return; const k = r.sign.list + '|' + r.sign.row;
+            (raw[k] = raw[k] || []).push({ line:r.sign.line, date:l.date, name:x.tech, uid:x.uid || '', job:String(l.job || ''), status:r.status || 'NF', reason:r.status === 'UNSAFE' ? String(r.reason || '') : '', from:l.id }); }); });
         S.signRaw = raw; S.signMapR = null;
         S.regBase = BC.buildRegister(src);
         S.reg = { clients:BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase)), edits), at:Date.now(), share:'busy' };
@@ -473,7 +473,7 @@
   // the item's certificate and the last inspection signed on it (rule: README "Inspection – sign existing certificates")
   function regCert(it){ const c = it.cert, i = it.insp; let h = '';
     if (c) h += `<div class="hint">📄 ${esc(c.no)} · ${c.kind === 'lt' ? 'load test' : 'inspection'} ${esc(niceDate(c.date))}</div>`;
-    if (i) h += `<div class="hint" style="color:var(--navy)">✍ ${esc(i.label)} signed ${esc(niceDate(i.date))}${i.tech ? ' · ' + esc(i.tech) : ''}</div>`;
+    if (i) h += `<div class="hint" style="color:${i.nf ? 'var(--bad)' : 'var(--navy)'}">✍ ${esc(i.label)} ${i.nf ? 'signed: not found' : 'signed'} ${esc(niceDate(i.date))}${i.tech ? ' · ' + esc(i.tech) : ''}</div>`;
     if (c && c.ltNeeded) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ To be load tested</div>`;
     if (c && c.lines && c.lines.length && (it.signs || []).length >= c.lines.length) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ All lines signed – next is the load test</div>`;
     return h; }
@@ -569,7 +569,7 @@
     const cd = $('regCond'); if (cd) cd.onchange = () => { S.regCond = cd.checked; render(); };
     const c = S.reg && S.regCust && S.reg.clients.find(x => x.key === S.regCust); if (!c) return;
     const site = c.sites.includes(S.regSite) ? S.regSite : '';
-    const nj = $('regNewJob'); if (nj) nj.onclick = async () => { if (!S.users.length) await refreshUsers(); S.nj = {}; useReg('nj', c, site, S.regCond); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); };
+    const nj = $('regNewJob'); if (nj) nj.onclick = async () => { if (!S.users.length) await refreshUsers(); S.nj = { sign:'1' }; useReg('nj', c, site, S.regCond); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); };
     app.querySelectorAll('[data-regto]').forEach(b => b.onclick = () => { S.invAdd = b.dataset.regto; S.editJob = null; useReg('ia', c, site, S.regCond); S.rp = null; S.tab = 'jobs'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'jobs'); } catch(e){} render(); window.scrollTo(0, 0); });
     // corrections (rule: README "Client inventories – admin corrections")
     { const a = $('regAdd'); if (a) a.onclick = () => { S.regEd = { k:'__new' }; render(); const f = $('reSerial'); if (f) f.focus(); }; }
@@ -1452,7 +1452,7 @@
       const isNew = true; const job = newJob(); if (!job.ready) return; const ok = ['Inspection', 'Load test'].includes(job.task) ? (S.inv || []).filter(r => !r.errs.length) : []; S.busy = true; render();
       try { const now = new Date().toISOString(); const base = !isNew ? {} : Object.assign({ date:job.date, time:job.time, card:job.card, customer:job.customer, contact:job.contact, email:job.email, order:job.order || '', site:job.site || '', notes:job.notes, days:job.days || 1, task:job.task, freq:['Inspection', 'Load test'].includes(job.task) && Number(S.nj.freq) === 3 ? 3 : 6, sign:job.task === 'Inspection' && !!S.nj.sign, tech:job.tech, loadedBy:window.Cloud.email() }, S.jobs.some(x => x.id === job.id) ? {} : { status:'planned', createdAt:now });
         await window.Cloud.putJobs([Object.assign({ ...base, id:job.id, updatedAt:now }, ok.length ? { inv:ok.map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; }), invSite:S.invSite || '', invAt:now } : {})]);
-        toast(isNew ? 'Job scheduled for ' + (nameOf(job.tech) || job.tech) + (ok.length ? ' with ' + ok.length + ' items' : '') : ok.length + ' items loaded for ' + (job.customer || job.card)); if (isNew){ S.nj = {}; S.invJob = ''; S.tab = 'jobs'; } S.inv = null; S.invFile = ''; S.invSite = ''; S.invCust = ''; S.invSkip = []; await refreshJobs();
+        toast(isNew ? 'Job scheduled for ' + (nameOf(job.tech) || job.tech) + (ok.length ? ' with ' + ok.length + ' items' : '') : ok.length + ' items loaded for ' + (job.customer || job.card)); if (isNew){ S.nj = { sign:'1' }; S.invJob = ''; S.tab = 'jobs'; } S.inv = null; S.invFile = ''; S.invSite = ''; S.invCust = ''; S.invSkip = []; await refreshJobs();
       } catch(e){ console.error(e); toast('Loading failed' + (e && e.code ? ' (' + e.code + ')' : '') + ' – check the Firebase rules'); }
       S.busy = false; render(); };
     const tf = $('tf'); if (tf) tf.onchange = () => { S.techFilter = tf.value; keepView(); render(); };
@@ -1464,7 +1464,7 @@
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
       m.querySelector('#soNo').onclick = () => m.remove(); m.querySelector('#soYes').onclick = async () => { BC.cacheProfile(null); try { await window.Cloud.signOut(); } catch(e){} location.href = '../'; }; };
-    const nb = $('newJob'); if (nb) nb.onclick = async () => { if (!S.users.length) await refreshUsers(); S.editJob = '__new'; S.ed = { date:keyOf(new Date()), time:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'' }; render(); window.scrollTo(0, 0); };
+    const nb = $('newJob'); if (nb) nb.onclick = async () => { if (!S.users.length) await refreshUsers(); S.editJob = '__new'; S.ed = { date:keyOf(new Date()), time:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'', sign:'1' }; render(); window.scrollTo(0, 0); };
     // closing the job form = a step back (so the phone's back button doesn't reopen it)
     const closeForm = () => { const h = history.state; if (NAV.canBack() && h && h.bcv && h.bcv.editJob) history.back(); else { S.editJob = null; render(); } };
     const edc = $('edCancel'); if (edc) edc.onclick = closeForm;

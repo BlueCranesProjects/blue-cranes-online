@@ -620,14 +620,16 @@
     if (it && it.cert && (!best || it.cert.date >= best.date) && !(best && best.list === it.cert.list && best.row === it.cert.row)) best = it.cert;
     if (it && it.cert && best && it.cert.list === best.list && it.cert.row === best.row) regSigns = (it.signs || []).filter(sg => sg.from !== l.id);
     if (!best) return { cert:null };
-    const used = new Set(regSigns.map(sg => sg.line));
-    Object.values(S.lists).forEach(o => { if (!o || o.id === l.id || !isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.status && x.sign && x.sign.list === best.list && x.sign.row === best.row) used.add(x.sign.line); }); });
+    const used = new Set(regSigns.map(sg => sg.line)); let unsafe = regSigns.some(sg => sg.status === 'UNSAFE');
+    Object.values(S.lists).forEach(o => { if (!o || o.id === l.id || !isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.sign && (x.status || x.sign.at === 'NF') && x.sign.list === best.list && x.sign.row === best.row){ used.add(x.sign.line); if (x.status === 'UNSAFE') unsafe = true; } }); });
+    if (unsafe && best.kind === 'insp' && canCondemn(r)) return { cert:best, next:-1, full:false, none:true, condemned:true };
     const next = best.lines.findIndex((t, n) => !used.has(n));
     return { cert:best, next, full:best.lines.length > 0 && next < 0, none:!best.lines.length }; }
   // each item marked on a sign-existing job remembers which certificate line it signs (set when it gets its result)
-  function stampSigns(l){ (l.rows || []).forEach(r => { if (!r.status){ delete r.sign; return; } if (r.sign && r.sign.at === r.status) return;
+  // a not-found item (client signed, no result) also uses its line: "NOT FOUND AT TIME OF INSPECTION"
+  function stampSigns(l){ const done = !!(l.signoff && l.signoff.at); (l.rows || []).forEach(r => { const cur = r.status || (done && listed(r) ? 'NF' : ''); if (!cur){ delete r.sign; return; } if (r.sign && r.sign.at === cur) return;
       const f = certFor(l, r); if (!f.cert || f.next < 0){ delete r.sign; return; }
-      r.sign = { list:f.cert.list, row:f.cert.row, no:f.cert.no, line:f.next, label:f.cert.lines[f.next], kind:f.cert.kind, certDate:f.cert.date, certJob:f.cert.job, at:r.status }; }); }
+      r.sign = { list:f.cert.list, row:f.cert.row, no:f.cert.no, line:f.next, label:f.cert.lines[f.next], kind:f.cert.kind, certDate:f.cert.date, certJob:f.cert.job, at:cur }; }); }
   function signLine(l, r, i){
     if (!isCertItem(r) && !(isForklift(r))) return '';
     if (isForklift(r)) return `<div class="certbar off"><span>✍ Forklift / stacker: sign its certificate in the client's file</span></div>`;
@@ -641,8 +643,8 @@
   // signatures on a certificate's lines: from my own sign-existing jobs, or (in Admin) everybody's, given by Admin
   function signsFor(l, r){ const out = {}; const k = l.id + '|' + r.id;
     if (S.signExt) (S.signExt[k] || []).forEach(sg => { out[sg.line] = sg; });
-    else Object.values(S.lists).forEach(o => { if (!isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.status && x.sign && x.sign.list === l.id && x.sign.row === r.id)
-      out[x.sign.line] = { line:x.sign.line, date:o.date, name:o.tech || (S.profile && S.profile.name) || '', sig:(S.profile && S.profile.signature) || '', job:o.job || '', status:x.status, reason:x.reason || '' }; }); });
+    else Object.values(S.lists).forEach(o => { if (!isSignOnly(o)) return; (o.rows || []).forEach(x => { if (x.sign && (x.status || x.sign.at === 'NF') && x.sign.list === l.id && x.sign.row === r.id)
+      out[x.sign.line] = { line:x.sign.line, date:o.date, name:o.tech || (S.profile && S.profile.name) || '', sig:(S.profile && S.profile.signature) || '', job:o.job || '', status:x.status || 'NF', reason:x.reason || '' }; }); });
     return out; }
   // writes the signing on its line: date, name, signature, job number, remarks (the same places the technician signs on paper)
   function fillLine(doc, sg, L, R, y, yJob, sigSmall){ if (!sg) return; const VAL = [20, 60, 150];
@@ -654,8 +656,8 @@
       doc.text(doc.splitTextToSize(nm, 24)[0] || '', L + 100.5, y - 0.6); doc.setFontSize(8.5); }
     sigSmall(sg.sig, L + 150, y);
     doc.text(String(sg.job || ''), L + 17.5, yJob - 0.6);
-    const rem = sg.status === 'UNSAFE' ? 'UNSAFE' + (sg.reason ? ' – ' + String(sg.reason).toUpperCase() : '') : 'SAFE';
-    if (sg.status === 'UNSAFE') doc.setTextColor(190, 30, 30); doc.text(doc.splitTextToSize(rem, R - L - 72)[0] || '', L + 71.5, yJob - 0.6);
+    const rem = sg.status === 'NF' ? 'NOT FOUND AT TIME OF INSPECTION' : sg.status === 'UNSAFE' ? 'UNSAFE FOR USE' + (sg.reason ? ' – ' + String(sg.reason).toUpperCase() : '') : 'SAFE FOR USE';
+    if (sg.status === 'UNSAFE' || sg.status === 'NF') doc.setTextColor(190, 30, 30); doc.text(doc.splitTextToSize(rem, R - L - 72)[0] || '', L + 71.5, yJob - 0.6);
     doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40); }
   const RATIOS = [600, 650, 700, 750];
   const num = v => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) && String(v).trim() !== '' ? n : null; };
@@ -1727,6 +1729,8 @@
   const refurbText = r => { const by = String(r.refurbBy || '').trim().toUpperCase(), yr = String(r.refurbYear || '').trim(); return by && yr ? by + ' (' + yr + ')' : by || (yr ? 'YEAR ' + yr : ''); };
   // unsafe items that can't be repaired are condemned: a big red CONDEMNED / REMOVED FROM SITE across the certificate, like a watermark
   const isCondemned = r => r.status === 'UNSAFE' && (isFP(r) || NOREPAIR.test(r.desc || ''));
+  const canCondemn = r => isFP(r) || NOREPAIR.test(r.desc || '');
+  const condemnedLater = (l, r) => canCondemn(r) && Object.values(signsFor(l, r)).some(sg => sg.status === 'UNSAFE');
   function condemnedStamp(doc){
     const a = 38 * Math.PI / 180, cx = 105, cy = 160, co = Math.cos(a), si = Math.sin(a);
     let gs = false; try { if (doc.GState){ doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity:0.2 })); gs = true; } } catch(e){}
@@ -1745,7 +1749,8 @@
   function harnessPage(doc, l, r, no, tech, sigImg, dots, forceKind, techLmi, sigSmall){
     const kind = forceKind || (isManCage(r) ? 'mc' : isHarness(r) ? 'h' : isTackle(r) ? 't' : 'g'), tackle = kind === 't';
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 20, R = 190, U = s => String(s || '').toUpperCase(), unsafe = r.status === 'UNSAFE';
-    if (isCondemned(r)) condemnedStamp(doc);
+    // condemned now, or later on an inspection that signed this certificate (rule: README "Inspection – sign existing certificates")
+    if (isCondemned(r) || condemnedLater(l, r)) condemnedStamp(doc);
     let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setTextColor(...INK); doc.setFontSize(20); doc.text(kind === 'h' ? 'CERTIFICATE OF INSPECTION' : 'INSPECTION CERTIFICATE', 105, y, { align:'center' });
     y += 7 * CERT_K; doc.setFontSize(kind === 'h' ? 13 : 14); doc.text({ mc:'Man Cage (Work Platform)', h:'FALL PROTECTION & WORKING-AT-HEIGHT EQUIPMENT', t:'Lifting Tackle', g:'Equipment', lm:'Lifting Machinery' }[kind], 105, y, { align:'center' });
     y += 8 * CERT_K; doc.setFontSize(9.5); doc.text(doc.splitTextToSize({ t:'CERTIFICATE OF TEST AND INSPECTION IN ACCORDANCE WITH THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993 DRIVEN MACHINERY REGULATION 18(10 e).', h:"In accordance with the applicable requirements of the Occupational Health and Safety Act 85 of 1993, applicable regulations, relevant SANS/EN standards and manufacturer's specifications.",
