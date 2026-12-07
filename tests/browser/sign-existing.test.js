@@ -41,6 +41,7 @@ const L1rows = [
   await p.click('#togAll'); await p.waitForTimeout(400);
   for (const rid of ['n1', 'n2', 'n3', 'n4']) { const t = p.locator(`[data-tog="${rid}"]`); if (await t.count() && !(await p.locator(`[data-st]`).count() >= 8)) { await t.first().click(); await p.waitForTimeout(150); } }
   const txt = async () => p.innerText('main');
+  if (process.env.SHOT_DIR) { for (const [re, nm] of [['C7001/1', 'p1-chainblock'], ['No certificate in the app', 'p2-noCert'], ['1ST INSPECTION', 'p3-websling']]) { const el = p.locator('.certbar', { hasText:re }).first(); await el.evaluate(e => e.scrollIntoView({ block:'center' })); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/' + nm + '.png' }); } }
   let t = await txt();
   check('chain block: sign THOROUGH INSPECTION on certificate C7001/…', /Sign THOROUGH INSPECTION on certificate C7001\/\d/.test(t), (t.match(/Sign .*C7001\/\d/g) || []).join(' | '));
   check('web sling: sign 1ST INSPECTION on its inspection certificate', /Sign 1ST INSPECTION on certificate C7001\/\d/.test(t));
@@ -56,6 +57,8 @@ const L1rows = [
   check('the list is a sign-existing job', saved.sign === true && saved.task === 'Inspection', JSON.stringify({ sign:saved.sign, task:saved.task }));
   check('each marked item remembers its line', /^THOROUGH INSPECTION @ C7001\//.test(sg['CB-01']) && /^THOROUGH INSPECTION @ C7001\//.test(sg['LH-01']) && /^1ST INSPECTION @ C7001\//.test(sg['WS-01']) && sg['SH-09'] === '-', JSON.stringify(sg));
   await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path:SHOTS + '/so-phone.png', fullPage:true });
+  if (process.env.SHOT_DIR) { await p.locator('.certbar', { hasText:'C7001/2' }).first().evaluate(e => e.scrollIntoView({ block:'start' })); await p.evaluate(() => window.scrollBy(0, -60)); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/p4-unsafe.png' });
+    await p.goto(B + 'equipment/?signoff=1'); await p.waitForTimeout(2000); await p.screenshot({ path:SHOTS + '/p5-timecard.png' }); }
   check('phone: no page errors', !errs.length, errs.join(' | '));
   // push to the cloud and let Admin build the client's inventory and the certificates
   await p.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await p.waitForTimeout(1500);
@@ -63,7 +66,9 @@ const L1rows = [
   const a = await ctx2.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e))); a.on('dialog', d => { console.log('dialog:', d.message().slice(0, 200)); d.dismiss(); }); a.on('console', m => { if (m.type() === 'error') console.log('admin console:', m.text().slice(0, 300)); });
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(3500);
-  const jl = await a.innerText('main'); check('Admin job list shows "sign existing" on the inspection', /Inspection · ✍ sign existing/.test(jl));
+  const jl = await a.innerText('main');
+  if (process.env.SHOT_DIR) { await a.click('[data-edit="J-7100"]').catch(() => {}); await a.waitForTimeout(800); const f = a.locator('#edTask'); if (await f.count()) { await f.scrollIntoViewIfNeeded(); await a.evaluate(() => window.scrollBy(0, -250)); }
+    await a.screenshot({ path:SHOTS + '/a1-jobform.png' }); await a.click('#edCancel').catch(() => {}); await a.goto(B + 'admin/'); await a.waitForTimeout(3000); } check('Admin job list shows "sign existing" on the inspection', /Inspection · ✍ sign existing/.test(jl));
   // client inventories
   await a.click('[data-tab="clients"]').catch(() => {}); await a.waitForTimeout(500);
   const rb = a.locator('#regRefresh'); if (await rb.count()) { await rb.click(); }
