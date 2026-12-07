@@ -224,6 +224,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Daily backup by the office PC: print/bc-backup.ps1 (Task Scheduler "Blue Cranes daily backup", every day 05:45, made by `Switch on daily backup.bat`) opens Admin with `?backup=auto`. Admin saves the jobs from the day after `office/backup-daily.to` (at most 7 days back; first time yesterday) up to yesterday as `BC-BACKUP_<from>_to_<to>[ part N].zip` without taps, then `BC-BACKUP_DONE_<date>.txt` (also when there is nothing new), and records `office/backup-daily` (shared by all admins; counts for the red dot). The program moves the zips to <Google Drive>\My Drive\Blue Cranes backups (fallback C:\BlueCranes\Backups) and the note to C:\BlueCranes\Logs. The files come with the print program zip (Admin → Print run). Test: scratchpad t214 (11 jobs → 2 parts, nothing new, PC off 2 days).
 - When the project is on the Blaze plan: also switch on Firestore daily backups and point-in-time recovery.
 
+## Home button (rule)
+
+- Time sheet screens with a back arrow also have a 🏠 Home button top right (to the home screen, `../?home=1`). A finished day (View sheet / send on WhatsApp) also has a **Home** button at the bottom, above Delete this sheet.
+
 ## Full backup (rule)
 
 - **Full backup = all the app's data** in one file: `BC-FULL-BACKUP_<date>.zip` with `blue-cranes-data.json` (every document of jobs, office, settings, admins, register, users and each person's items – time sheets, inventories, reports, profiles; Firebase dates as `{ __ts: ms }`, `Cloud.dumpCol`) and `READ ME.txt`. It only reads. Keep it private (client and staff details).
