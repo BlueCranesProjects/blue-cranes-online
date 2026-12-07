@@ -343,7 +343,7 @@
     j.ready = !!(j.date && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(tech) && customer && TASKS.includes(j.task)); j.id = jobId(j); return j; }
   function newJobForm(){ const j = newJob();
     return `<div class="row"><div class="field"><label for="njDate">Date</label><input type="date" id="njDate" data-nj="date" value="${esc(j.date)}"></div>
-        <div class="field"><label for="njTask">Task</label><select id="njTask" data-nj="task">${j.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === j.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('njFreq', 'data-nj', S.nj.freq, j.task)}${daysField('njDays', 'data-nj', j.days)}</div>
+        <div class="field"><label for="njTask">Task</label><select id="njTask" data-nj="task">${j.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === j.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('njFreq', 'data-nj', S.nj.freq, j.task)}${daysField('njDays', 'data-nj', j.days, j.date)}</div>
       ${j.task && !['Inspection', 'Load test'].includes(j.task) && (S.inv || []).length ? `<span class="warn">A ${esc(j.task)} job has no client's inventory – the items from the file are not added. Choose Inspection or Load test to schedule it with the inventory.</span>` : ''}
       <div class="field"><label for="njTech">Technician</label><select id="njTech" data-nj="tech"><option value="">Choose the technician…</option>${S.users.map(u => `<option value="${esc(u.email)}" ${u.email === j.tech ? 'selected' : ''}>${esc(u.name || u.email)} – ${esc(u.email)}</option>`).join('')}</select></div>
       <div class="field"><label for="njCust">Customer</label><input id="njCust" data-nj="customer" value="${esc(j.customer)}" placeholder="Filled in from the file"></div>
@@ -624,7 +624,6 @@
       </main>`;
   }
   // multi-day jobs (rule: README "Multi-day jobs"): "Runs for" 1–10 working days; the technician's Continue tomorrow fills parts / cont
-  const DAYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   // the task of a job (rule: README "Job task"): Inspection and Load test make certificates as always; the others make none
   // a list saved before its job had a task / 3-monthly setting: take them from the office's job (sched A_<job id>)
   function stampJob(l, j){ if (!l) return l; if (!j && /^A_/.test(l.sched || '')) j = (S.jobs || []).find(x => x.id === l.sched.slice(2));
@@ -632,7 +631,22 @@
   const FREQS = [[6, '6 monthly'], [3, '3 monthly']];
   const freqField = (id, attr, v, task) => ['Inspection', 'Load test'].includes(task) ? `<div class="field"><label for="${id}">Inspections</label><select id="${id}" ${attr}="freq">${FREQS.map(([n, t]) => `<option value="${n}" ${n === (Number(v) || 6) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
   const TASKS = ['Service', 'Inspection', 'Load test', 'Repairs', 'Breakdown', 'Delivery / supply'];
-  const daysField = (id, attr, v) => `<div class="field"><label for="${id}">Runs for</label><select id="${id}" ${attr}="days">${DAYS.map(n => `<option value="${n}" ${n === (Number(v) || 1) ? 'selected' : ''}>${n === 1 ? '1 day' : n + ' working days'}</option>`).join('')}</select></div>`;
+  // "Runs until": a calendar for the job's last day; the job keeps its number of working days (Mon–Fri, the first day always counts)
+  const MAX_DAYS = 30;
+  function workDaysTo(start, end){ if (!start || !end || end <= start) return 1; let n = 1, k = start;
+    while (k < end && n < MAX_DAYS){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6) n++; } return n; }
+  const shortDay = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' });
+  function untilHint(start, n){ if (!start) return 'Pick the start date first'; const ds = jobDays({ date:start, days:n });
+    return n < 2 ? '1 day · ' + shortDay(start) : n + ' working days · ' + shortDay(ds[0]) + ' – ' + shortDay(ds[ds.length - 1]) + ' (weekends skipped)'; }
+  const daysField = (id, attr, v, start) => { const n = Math.min(MAX_DAYS, Math.max(1, Number(v) || 1)), ds = start ? jobDays({ date:start, days:n }) : [];
+    return `<div class="field"><label for="${id}">Runs until <span style="font-weight:400">(last day)</span></label><input type="date" id="${id}" data-until="${attr === 'data-nj' ? 'nj' : 'ed'}" value="${esc(ds[ds.length - 1] || '')}" ${start ? `min="${esc(start)}" max="${esc(jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1])}"` : 'disabled'}><div class="hint" id="${id}H">${esc(untilHint(start, n))}</div></div>`; };
+  const untilStart = o => { const d = document.getElementById(o === 'nj' ? 'njDate' : 'edDate'); return (d && d.value) || (S[o] || {}).date || ''; };
+  // the start date changed: the job keeps its number of days, so the last day moves with it
+  function syncUntil(o){ const el = document.querySelector(`[data-until="${o}"]`); if (!el) return; const st = S[o] || {}, start = untilStart(o), n = Math.min(MAX_DAYS, Math.max(1, Number(st.days) || 1));
+    if (!start){ el.disabled = true; el.value = ''; } else { const ds = jobDays({ date:start, days:n }); el.disabled = false; el.min = start; el.max = jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1]; el.value = ds[ds.length - 1]; }
+    const h = document.getElementById(el.id + 'H'); if (h) h.textContent = untilHint(start, n); }
+  function wireUntil(){ document.querySelectorAll('[data-until]').forEach(el => { el.onchange = () => { const o = el.dataset.until, st = S[o] || (S[o] = {});
+    if (!el.value){ st.days = 1; } else st.days = workDaysTo(untilStart(o), el.value); syncUntil(o); }; }); }
   function jobDays(j){ const n = Math.max(1, Number(j.days) || 1); const out = [j.date]; let k = j.date;
     while (out.length < n){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6) out.push(k); } return out; }
   function daysLine(j){ const n = Math.max(1, Number(j.days) || 1), parts = j.parts || []; if (n < 2 && !parts.length) return '';
@@ -1127,7 +1141,7 @@
     return `<section class="card wide" style="border:2px solid var(--yellowDark)"><h2>${isNew ? 'New job' : 'Change job'}</h2>
       ${busy ? '<span class="hint" style="color:var(--warn)">The technician has started this job. The technician can not be changed now.</span>' : ''}
       <div class="row"><div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>
-        <div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task)}${daysField('edDays', 'data-ed', e.days)}
+        <div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task)}${daysField('edDays', 'data-ed', e.days, e.date)}
         <div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name ? u.name + ' – ' + u.email : u.email)}</option>`).join('')}</select></div></div>
       <div class="row"><div class="field"><label for="edCust">Customer</label><input id="edCust" data-ed="customer" value="${esc(e.customer)}"></div>
         <div class="field"><label for="edCard">Job card</label><input id="edCard" data-ed="card" value="${esc(e.card)}"></div>
@@ -1400,7 +1414,8 @@
     wireInvAdd($);
     wirePrint($); wireMail($); wirePaper($); wireSupply($); wireAdmins($); wireTechs($); wireClients($);
     const ij = $('ij'); if (ij) ij.onchange = () => { S.invJob = ij.value; render(); };
-    app.querySelectorAll('[data-nj]').forEach(el => { const upd = () => { S.nj[el.dataset.nj] = el.value; const b = $('iload'); if (b){ const j = newJob(); const n = (S.inv || []).filter(r => !r.errs.length).length; b.disabled = !(j.ready && !S.busy); b.textContent = schedLabel(j, n); } if (el.dataset.nj === 'task') render(); };
+    wireUntil();
+    app.querySelectorAll('[data-nj]').forEach(el => { const upd = () => { S.nj[el.dataset.nj] = el.value; if (el.dataset.nj === 'date') syncUntil('nj'); const b = $('iload'); if (b){ const j = newJob(); const n = (S.inv || []).filter(r => !r.errs.length).length; b.disabled = !(j.ready && !S.busy); b.textContent = schedLabel(j, n); } if (el.dataset.nj === 'task') render(); };
       el.oninput = upd; el.onchange = upd; });
     const fi = $('ifile'); if (fi) fi.onchange = async () => { const file = fi.files && fi.files[0]; fi.value = ''; if (!file) return;
       try { const r = await readInv(file); S.invFile = file.name; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || ''; S.invSkip = r.skipped || [];
@@ -1420,7 +1435,7 @@
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
       if (!S.users.length) await refreshUsers();
       S.editJob = j.id; S.invAdd = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', days:j.days || 1, task:j.task || '', freq:j.freq || 6 }; render(); window.scrollTo(0, 0); });
-    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = () => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'task') render(); }; });
+    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = () => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date') syncUntil('ed'); if (el.dataset.ed === 'task') render(); }; });
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
       m.querySelector('#soNo').onclick = () => m.remove(); m.querySelector('#soYes').onclick = async () => { BC.cacheProfile(null); try { await window.Cloud.signOut(); } catch(e){} location.href = '../'; }; };
