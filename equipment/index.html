@@ -998,10 +998,17 @@
   }
   function cardEquip(l){ const rows = (l.rows || []).filter(r => r.serial || r.desc); const g = groupRows(rows.map((r, i) => [r, i]));
     return rows.length + (rows.length === 1 ? ' item' : ' items') + (g.length ? ': ' + g.slice(0, 6).map(([n, rs]) => n.toLowerCase() + ' (' + rs.length + ')').join(', ') + (g.length > 6 ? ', …' : '') : ''); }
-  function cardWork(l, type, reps){ const rows = (l.rows || []).filter(r => r.serial || r.desc), safe = rows.filter(r => r.status === 'SAFE').length, uns = rows.filter(r => r.status === 'UNSAFE').length, rf = rows.filter(r => r.status === 'REFURB').length;
-    if (type === 'N/A') return reps ? 'Reports: ' + reps + '.' : '';
+  // the work done on the card (rule: README "Time card work text"): how many items, and per item type how many were unsafe and not found – no report numbers
+  const NO_MATS = ['Inspection', 'Load test'];   // inspections and load tests have no Materials used
+  function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
+    if (type === 'N/A') return '';
     const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[type] || 'Inspected';
-    return verb + ' ' + rows.length + (rows.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : ''].filter(Boolean).join(', ') + ' (see the inventory).' : '.') + (reps ? '\nReports: ' + reps + '.' : ''); }
+    const n = st => done.filter(r => r.status === st).length, safe = n('SAFE'), uns = n('UNSAFE'), rf = n('REFURB');
+    const byType = rs => { const m = new Map(); rs.forEach(r => { const g = gname(l, groupOf(r)); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, k]) => g + ': ' + k).join(', '); };
+    const out = [verb + ' ' + done.length + (done.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf + nf.length ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : '', nf.length ? nf.length + ' not found' : ''].filter(Boolean).join(', ') + '.' : '.')];
+    if (uns) out.push('Unsafe – ' + byType(done.filter(r => r.status === 'UNSAFE')) + '.');
+    if (nf.length) out.push('Not found – ' + byType(nf) + '.');
+    return out.join('\n'); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
     if (!S.soDraft){ try { const k = sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
@@ -1010,7 +1017,7 @@
       equip:c0.equipment || cardEquip(l), work:c0.work || '', workAuto:!c0.work, mat:(c0.materials || []).slice(), fileUpd:c0.fileUpd || '', newFile:c0.newFile || '',
       timeOn:c0.timeOn != null ? c0.timeOn : !(sx.assigned && String(sx.order || '').trim()),   // an order number from the office = a quoted job: no time record
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
-    if (d.workAuto && !d.work) d.work = cardWork(l, d.type, '');
+    if (d.workAuto && !d.work) d.work = cardWork(l, d.type);
     if (!d.mat.length) d.mat.push('');
     const when = so.at ? new Date(so.at).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
     const ro = (lab, v) => `<div class="field"><label>${lab}</label><input value="${esc(v || '–')}" readonly class="ro" tabindex="-1"></div>`;
@@ -1028,9 +1035,9 @@
         <div class="field"><label for="soType">Type of work</label><select id="soType">${CARD_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
         <div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div></section>
       <section class="card"><h2>Work done</h2><textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">Filled in for you – change or add anything.</span></section>
-      <section class="card"><h2>Materials used</h2>
+      ${NO_MATS.includes(d.type) ? '' : `<section class="card"><h2>Materials used</h2>
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
-        <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>
+        <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>`}
       <section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>
       <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Time record</h2>
         <label class="sw"><input type="checkbox" id="soTimeOn" ${d.timeOn ? 'checked' : ''}><span></span> Add time record</label></div>
@@ -1058,10 +1065,10 @@
     $('soName').oninput = e => { d.name = e.target.value; keep(); }; $('soEmail').oninput = e => { d.email = e.target.value.trim(); keep(); };
     $('soOrder').oninput = e => { d.order = e.target.value; keep(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
     $('soWork').oninput = e => { d.work = e.target.value; d.workAuto = false; keep(); };
-    $('soType').onchange = e => { d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type, S.soReps || ''); $('soWork').value = d.work; } keep(); };
+    $('soType').onchange = e => { const was = NO_MATS.includes(d.type); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); if (was !== NO_MATS.includes(d.type)) render(); };
     app.querySelectorAll('[data-mat]').forEach(x => x.oninput = () => { d.mat[Number(x.dataset.mat)] = x.value; keep(); });
     app.querySelectorAll('[data-matx]').forEach(x => x.onclick = () => { d.mat.splice(Number(x.dataset.matx), 1); keep(); render(); });
-    $('soMatAdd').onclick = () => { d.mat.push(''); keep(); render(); const ins = app.querySelectorAll('[data-mat]'); if (ins.length) ins[ins.length - 1].focus(); };
+    if ($('soMatAdd')) $('soMatAdd').onclick = () => { d.mat.push(''); keep(); render(); const ins = app.querySelectorAll('[data-mat]'); if (ins.length) ins[ins.length - 1].focus(); };
     app.querySelectorAll('[data-yn]').forEach(x => x.onclick = () => { d[x.dataset.yn] = d[x.dataset.yn] === x.dataset.v ? '' : x.dataset.v; keep(); render(); });
     $('soTimeOn').onchange = e => { d.timeOn = e.target.checked; keep(); render(); };
     app.querySelectorAll('[data-tm]').forEach(x => x.onchange = () => { const i = Number(x.dataset.tm), v = hmIn(x.value); if (v == null){ x.value = hm(d.time[i][x.dataset.k]); toast('Type the time as hours:minutes, e.g. 1:30'); return; }
@@ -1071,7 +1078,7 @@
       const [fl, cr, mc, pt, tp] = await Promise.all([idbAll('bc-forklift'), idbAll('bc-crane'), idbAll('bc-mancage'), idbAll('bc-pallettruck'), idbAll('bc-tipper')]); const all = [...cr.filter(mine), ...fl.filter(mine), ...mc.filter(mine), ...pt.filter(mine), ...tp.filter(mine)];
       const txt = all.map(r => r.state.f.docno).filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric:true })).join(', ');
       S.soReps = txt; const h = $('soReps'); if (h && all.length) h.textContent = all.length + (all.length === 1 ? ' report: ' : ' reports: ') + txt;
-      if (d.workAuto && txt){ d.work = cardWork(l, d.type, txt); const w = $('soWork'); if (w && document.activeElement !== w) w.value = d.work; } })();
+    })();
     const c = $('soPad'), x = c.getContext('2d'); const r0 = c.getBoundingClientRect(), dp = window.devicePixelRatio || 1; c.width = r0.width * dp; c.height = r0.height * dp; x.setTransform(dp, 0, 0, dp, 0, 0); x.lineWidth = 2.4; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#13224F';
     if (d.sig){ const im = new Image(); im.onload = () => { const k = Math.min(r0.width / im.width, r0.height / im.height) * 0.9, w = im.width * k, h = im.height * k; x.drawImage(im, (r0.width - w) / 2, (r0.height - h) / 2, w, h); }; im.src = d.sig; }
     let on = false; const pt = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -1086,7 +1093,7 @@
       if (!d.sig){ toast('The client still has to sign'); return; }
       if (d.email && !okEmail(d.email)){ toast('That email address doesn\'t look right'); $('soEmail').focus(); return; }
       const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
-        materials:d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.fileUpd, newFile:d.newFile, timeOn:!!d.timeOn, time:d.timeOn ? d.time : [],
+        materials:NO_MATS.includes(d.type) ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.fileUpd, newFile:d.newFile, timeOn:!!d.timeOn, time:d.timeOn ? d.time : [],
         site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
       l.signoff = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
       saveList(l, true); S.soDraft = null; toast('Signed by ' + l.signoff.name);
@@ -1196,20 +1203,22 @@
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(...VAL); doc.text(U(so.name), L + 132, y + 23.2); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold');
     y += ch;
     // time record (Mon–Sun) and materials used – or only the materials on a quoted job
-    const mats = c.materials || [];
+    const mats = c.materials || [], noMats = NO_MATS.includes(c.type) && !mats.length;   // inspection / load test: no Materials used box
     if (c.timeOn){
-      const tw = 136, cols = [['DAY', 18], ['DATE', 20], ['TRAVELING\nTIME', 25], ['SITE\nHOURS', 24], ['WORK\nHOURS', 24], ['TOTAL\nHOURS', 25]], rH = 7;
+      const tw = noMats ? W : 136, sc = tw / 136, cols = [['DAY', 18], ['DATE', 20], ['TRAVELING\nTIME', 25], ['SITE\nHOURS', 24], ['WORK\nHOURS', 24], ['TOTAL\nHOURS', 25]].map(([t, w]) => [t, w * sc]), rH = 7;
       doc.rect(L, y, tw, 6); doc.setFontSize(8); doc.text('TIME RECORD', L + tw / 2, y + 4.2, { align:'center' }); let x = L;
       cols.forEach(([t, w]) => { doc.rect(x, y + 6, w, 10); doc.text(t.split('\n'), x + w / 2, y + (t.includes('\n') ? 10 : 12), { align:'center' }); x += w; });
       const days = ['MON', 'TUES', 'WED', 'THURS', 'FRI', 'SAT', 'SUN'], byDay = {}; (c.time || []).forEach(t => { const wd = (new Date(t.date + 'T12:00:00').getDay() + 6) % 7; byDay[wd] = t; });
       days.forEach((dn, k) => { let xx = L; const t = byDay[k], yy = y + 16 + k * rH;
         const v = t ? [dn, t.date.slice(8, 10) + '/' + t.date.slice(5, 7), hm(t.travel), hm(t.site), hm(t.work), hm((Number(t.travel) || 0) + (Number(t.site) || 0))] : [dn, '', '', '', '', ''];
         cols.forEach(([, w], ci) => { doc.rect(xx, yy, w, rH); doc.setFont('helvetica', ci ? 'normal' : 'bold'); doc.setFontSize(ci ? 9.5 : 8); doc.setTextColor(...(ci ? VAL : INK)); if (v[ci]) doc.text(v[ci], xx + 1.6, yy + 4.9); xx += w; }); });
-      doc.setTextColor(...INK); const mx = L + tw, mw = W - tw, n = 9, mh = (16 + 7 * rH) / (n + 1);
+      doc.setTextColor(...INK);
+      if (!noMats){ const mx = L + tw, mw = W - tw, n = 9, mh = (16 + 7 * rH) / (n + 1);
       doc.setLineWidth(0.3); doc.rect(mx, y, mw, 16 + 7 * rH); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('MATERIALS USED', mx + mw / 2, y + 4.2, { align:'center' });
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...VAL);
-      for (let k = 0; k < n; k++){ const yy = y + mh * (k + 1); doc.setLineWidth(0.2); doc.line(mx, yy, R, yy); if (mats[k]) doc.text(doc.splitTextToSize(mats[k], mw - 3)[0], mx + 1.5, yy + mh - 1.8); }
+      for (let k = 0; k < n; k++){ const yy = y + mh * (k + 1); doc.setLineWidth(0.2); doc.line(mx, yy, R, yy); if (mats[k]) doc.text(doc.splitTextToSize(mats[k], mw - 3)[0], mx + 1.5, yy + mh - 1.8); } }
       y += 16 + 7 * rH;
+    } else if (noMats){ doc.setFontSize(8.5); doc.text('QUOTED JOB – NO TIME RECORD', L, y + 5); y += 5;
     } else {
       const n = Math.max(5, mats.length), mh = 7; doc.rect(L, y, W, 6 + n * mh); doc.setFontSize(8); doc.text('MATERIALS USED', L + W / 2, y + 4.2, { align:'center' });
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...VAL);
@@ -1949,7 +1958,7 @@
   // opened hidden by the Admin page: only offer the certificate maker
   if (new URLSearchParams(location.search).get('embed') === '1'){
     window.BCE = { certIdx: l => (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; }),
-      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null,
+      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null, cardWork: (l, type) => cardWork(l, type),
       flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut) => itemCertParts(l, { tech, noSave:true, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){
