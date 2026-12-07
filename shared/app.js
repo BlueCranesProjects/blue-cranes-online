@@ -349,9 +349,10 @@
         else if (s.src !== 'office' && r.status) it.nf = '';
         // the item's certificate and the lines signed on it since (rule: README "Inspection – sign existing certificates")
         if (s.src !== 'office' && r.status){
-          if (l.sign && r.sign){ it.insp = { date:String(l.date || ''), label:String(r.sign.label || ''), no:String(r.sign.no || ''), tech:String(s.tech || l.tech || ''), job:String(l.job || '') };
+          if (s.certs && s.certs.get(r.id)){ it.cert = s.certs.get(r.id); it.signs = []; delete it.insp; }
+          else if (l.sign && r.sign){ it.insp = { date:String(l.date || ''), label:String(r.sign.label || ''), no:String(r.sign.no || ''), tech:String(s.tech || l.tech || ''), job:String(l.job || '') };
             if (it.cert && it.cert.list === r.sign.list && it.cert.row === r.sign.row) it.signs = (it.signs || []).filter(x => x.from !== l.id).concat([{ list:r.sign.list, row:r.sign.row, line:r.sign.line, date:String(l.date || ''), from:l.id }]); }
-          else if (!l.sign && s.certs && s.certs.get(r.id)){ it.cert = s.certs.get(r.id); it.signs = []; delete it.insp; } }
+          }
         if (s.src !== 'office' && r.status){ it.status = r.status; it.reason = r.status === 'UNSAFE' ? String(r.reason || '') : '';
           it.report = String((r.report && r.report.no) || ''); it.condemned = BC.isCondemnedRow(r); it.resDate = String(l.date || ''); }
         else if (it.status == null){ it.status = ''; it.reason = ''; it.report = ''; it.condemned = false; it.resDate = ''; }

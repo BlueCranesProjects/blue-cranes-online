@@ -474,6 +474,7 @@
   function regCert(it){ const c = it.cert, i = it.insp; let h = '';
     if (c) h += `<div class="hint">📄 ${esc(c.no)} · ${c.kind === 'lt' ? 'load test' : 'inspection'} ${esc(niceDate(c.date))}</div>`;
     if (i) h += `<div class="hint" style="color:var(--navy)">✍ ${esc(i.label)} signed ${esc(niceDate(i.date))}${i.tech ? ' · ' + esc(i.tech) : ''}</div>`;
+    if (c && c.ltNeeded) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ To be load tested</div>`;
     if (c && c.lines && c.lines.length && (it.signs || []).length >= c.lines.length) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ All lines signed – next is the load test</div>`;
     return h; }
   function regUpd(c){ let e = null; c.items.forEach(it => { if (it.edit && it.edit.at && (!e || it.edit.at > e.at)) e = { at:it.edit.at, who:it.edit.name }; });
