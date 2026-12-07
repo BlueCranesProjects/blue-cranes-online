@@ -1327,7 +1327,7 @@
       </tbody></table></div>`;
   }
   // ---------- weekly backup: a dated copy of every job, saved by the office (e.g. to Google Drive) ----------
-  const backupDays = () => { const t = Math.max((S.backup && S.backup.at) || 0, (S.daily && S.daily.ok && S.daily.at) || 0); return t ? Math.floor((Date.now() - t) / 86400000) : null; };   // the office PC's daily backup counts too
+  const backupDays = () => { const t = Math.max((S.backup && S.backup.at) || 0, (S.daily && S.daily.ok && S.daily.at) || 0, (S.full && S.full.at) || 0); return t ? Math.floor((Date.now() - t) / 86400000) : null; };   // the office PC's daily backup and the full backup count too
   const backupFrom = () => { if (S.backup && S.backup.to){ const d = new Date(S.backup.to + 'T12:00:00'); d.setDate(d.getDate() - 1); return keyOf(d); } return '2026-01-01'; };
   function backupBar(){ if (S.tab !== 'export') return ''; const n = backupDays(); if (n != null && n < 7) return '';
     return `<div role="status" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#FFF4CC;border:1px solid #f0dc8a;border-radius:12px;padding:10px 14px;margin:12px auto 0;max-width:1100px;color:#6B5200;font-size:14px">
@@ -1337,7 +1337,36 @@
   // Saves the jobs of the days since the last daily backup (at most the last 7 days, up to yesterday) as
   // BC-BACKUP_<from>_to_<to>.zip (in parts when there are many) and BC-BACKUP_DONE_<date>.txt in Downloads; the program then
   // moves them to the Google Drive backup folder. office/backup-daily remembers the last day backed up (shared by all admins).
+  // ---------- full backup (rule: README "Full backup"): ALL the app's data in one file ----------
+  // jobs, every person's time sheets / inventories / reports / profile, the office's paper jobs and client-inventory corrections,
+  // the client inventories, settings and admins – as blue-cranes-data.json in BC-FULL-BACKUP_<date>.zip. Only reads; changes nothing.
+  async function fullBackupData(say){ const C = window.Cloud, out = { format:'bco-full-1', made:new Date().toISOString(), by:C.email(), app:(document.querySelector('[data-ver]') || {}).textContent || '', collections:{} }, n = {};
+    const col = async (name, ...path) => { say && say('Reading ' + name + '…'); const d = await C.dumpCol(...path); out.collections[name] = d; n[name] = d.length; return d; };
+    await col('jobs', 'jobs'); await col('office', 'office'); await col('settings', 'settings'); await col('admins', 'admins'); await col('register', 'register');
+    const users = await col('users', 'users'); let items = 0, k = 0;
+    for (const u of users){ k++; say && say(`Reading ${u.data && (u.data.name || u.data.email) || u.id} (${k} of ${users.length})…`); u.items = await C.dumpCol('users', u.id, 'items'); items += u.items.length; }
+    n.items = items; out.counts = n; return out; }
+  async function fullBackup(say){ const data = await fullBackupData(say); say && say('Packing the zip…'); const JSZip = await loadJSZip(), zip = new JSZip(), stamp = keyOf(new Date()), c = data.counts;
+    zip.file('blue-cranes-data.json', JSON.stringify(data));
+    zip.file('READ ME.txt', `Blue Cranes Online - full backup of ${stamp}\r\nMade by ${data.by} at ${data.made}\r\n\r\nEverything in the app: ${c.jobs} jobs, ${c.users} people with ${c.items} saved items (time sheets, inventories, reports, profiles), ${c.office} office records (paper jobs, client inventory corrections), ${c.register} client inventory files, ${c.settings} settings, ${c.admins} admins.\r\n\r\nblue-cranes-data.json is the app's data, for putting it back (Admin -> Restore from backup). The job PDFs are in the daily / weekly backup zips and in the emails to reports.bluecranes@gmail.com.\r\nKeep this file private: it holds client and staff details.\r\n`);
+    const blob = await zip.generateAsync({ type:'blob', compression:'DEFLATE', compressionOptions:{ level:6 } }), name = `BC-FULL-BACKUP_${stamp}.zip`;
+    dlFile({ blob, name });
+    const rec = { kind:'backup-full', at:Date.now(), name, counts:c, size:blob.size, by:window.Cloud.email() };
+    try { await window.Cloud.setItem('backup-full', rec); } catch(e){} S.full = rec; return rec; }
+  const fullText = r => `${r.counts.jobs} jobs, ${r.counts.users} people / ${r.counts.items} saved items, ${r.counts.office} office records, ${r.counts.register} client files – ${(r.size / 1048576).toFixed(1)} MB`;
   async function autoBackup(){
+    document.title = 'BC Backup running – Blue Cranes Online';   // the office PC program finds (and closes) this window by its title
+    let set = null; try { set = (await window.Cloud.getItem('backup-settings')) || null; } catch(e){}
+    let full = null; try { full = (await window.Cloud.getItem('backup-full')) || null; } catch(e){}
+    const pdfDaily = !(set && set.pdfDaily === false), fullDue = new Date().getDay() === 5 || !full || !full.at || Date.now() - full.at >= 6.5 * 864e5;
+    let fullNote = '';
+    if (fullDue){ try { const r = await fullBackup(); fullNote = 'Full backup: ' + r.name + ' (' + fullText(r) + ')'; } catch(e){ fullNote = 'Full backup FAILED: ' + (e && e.message || e); } }
+    else fullNote = 'Full backup: not due (it runs on Fridays; last ' + new Date(full.at).toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' }) + ').';
+    if (!pdfDaily){ const stamp = keyOf(new Date());
+      dlFile({ blob:new Blob([`Blue Cranes backup ${stamp}\r\nDaily job PDFs: switched off in Admin\r\n${fullNote}\r\n${/FAILED/.test(fullNote) ? 'NOT DONE' : 'OK'}\r\n`], { type:'text/plain' }), name:`BC-BACKUP_DONE_${stamp}.txt` });
+      document.title = 'BC Backup done – Blue Cranes Online'; render(); return; }
+    await autoBackupPdf(fullNote); document.title = 'BC Backup done – Blue Cranes Online'; }
+  async function autoBackupPdf(fullNote){
     const day = d => keyOf(d), yest = new Date(Date.now() - 864e5), to = day(yest);
     let last = null; try { last = (await window.Cloud.getItem('backup-daily')) || null; } catch(e){}
     const week = day(new Date(Date.now() - 7 * 864e5)); let from = last && last.to ? day(new Date(Date.parse(last.to + 'T12:00:00') + 864e5)) : to; if (from < week) from = week;
@@ -1347,21 +1376,71 @@
     if (res) note = res.jobs ? `${res.jobs} ${res.jobs === 1 ? 'job' : 'jobs'}, ${res.files} files in ${res.parts.length} zip${res.parts.length === 1 ? '' : 's'}: ${res.parts.join(', ')}` : 'No jobs on those days.';
     if (ok || from > to){ S.daily = { kind:'backup-daily', ok:true, at:Date.now(), from: from > to ? (last && last.from) : from, to: from > to ? (last && last.to) : to, jobs:(res && res.jobs) || 0, parts:(res && res.parts) || [], by:window.Cloud.email() };
       try { await window.Cloud.setItem('backup-daily', S.daily); } catch(e){ note += ' (could not record it in Firebase: ' + (e && e.message || e) + ')'; } }
-    dlFile({ blob:new Blob([`Blue Cranes daily backup ${stamp}\r\nDays: ${from} to ${to}\r\n${note}\r\n${ok || from > to ? 'OK' : 'NOT DONE'}\r\n`], { type:'text/plain' }), name:`BC-BACKUP_DONE_${stamp}.txt` });
+    dlFile({ blob:new Blob([`Blue Cranes daily backup ${stamp}\r\nDays: ${from} to ${to}\r\n${note}\r\n${fullNote || ''}\r\n${(ok || from > to) && !/FAILED/.test(fullNote || '') ? 'OK' : 'NOT DONE'}\r\n`], { type:'text/plain' }), name:`BC-BACKUP_DONE_${stamp}.txt` });
     render(); }
   function dailyLine(){ const d = S.daily; if (!d || !d.at) return '<div class="hint" style="font-size:14px;line-height:1.5"><b>Daily backup by the office PC:</b> not switched on yet. On the office PC: <button class="btn secondary" id="bkZip" style="width:auto;padding:4px 10px">⬇ Download the office PC program</button>, open the zip, run <b>Install print program</b>, then <b>Switch on daily backup</b>. Every day at 05:45 it saves the day before\'s jobs to Google Drive → My Drive → Blue Cranes backups.</div>';
     const n = Math.floor((Date.now() - d.at) / 864e5), w = new Date(d.at).toLocaleString('en-ZA', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
     return `<div style="font-size:14px;line-height:1.5;color:${n > 2 ? 'var(--warn)' : 'var(--ok)'}"><b>${n > 2 ? '⚠' : '✓'} Daily backup by the office PC:</b> last ran ${esc(w)}${d.to ? ` – jobs up to ${esc(d.to)}` : ''}${d.jobs ? ` (${d.jobs} ${d.jobs === 1 ? 'job' : 'jobs'})` : ''}.${n > 2 ? ' It has not run for ' + n + ' days – is the office PC on?' : ''}</div>`; }
+  // ---------- restore from a full backup: puts back only what is MISSING in the app – never changes or deletes anything there ----------
+  // not put back: admins (only the owner adds admins), the client inventories (Admin rebuilds them) and the backup records.
+  const RS_SKIP = id => /^backup/.test(id);
+  function rsPlan(data){ const C = data.collections || {}, list = [];
+    (C.jobs || []).forEach(d => list.push({ path:['jobs', d.id], data:d.data, what:'jobs' }));
+    (C.office || []).forEach(d => { if (!RS_SKIP(d.id)) list.push({ path:['office', d.id], data:d.data, what:'office' }); });
+    (C.settings || []).forEach(d => list.push({ path:['settings', d.id], data:d.data, what:'settings' }));
+    (C.users || []).forEach(u => { list.push({ path:['users', u.id], data:u.data, what:'people', who:u.data && (u.data.name || u.data.email) || u.id });
+      (u.items || []).forEach(i => list.push({ path:['users', u.id, 'items', i.id], data:i.data, what:'items', who:u.data && (u.data.name || u.data.email) || u.id })); });
+    return list; }
+  const RS_NAMES = { jobs:'jobs', office:'office records (paper jobs, corrections)', settings:'settings', people:'people', items:'saved items (time sheets, inventories, reports)' };
+  const rsCount = list => { const m = {}; list.forEach(x => { m[x.what] = (m[x.what] || 0) + 1; }); return Object.entries(m).map(([k, n]) => n + ' ' + RS_NAMES[k]).join(', ') || 'nothing'; };
+  function restoreCard(){ const r = S.rs;
+    return `<section class="card wide" id="rsCard"><h2>Restore from backup</h2>
+      <div class="hint" style="font-size:14px;line-height:1.5">Pick a <b>BC-FULL-BACKUP_….zip</b> from the Google Drive backup folder. The app shows what is in it and what is <b>missing</b> in the app now, and puts back only what is missing – it never changes or deletes anything that is there.</div>
+      <label class="btn secondary" style="width:auto;display:inline-block;margin-top:8px">📂 Choose a full backup<input type="file" id="rsFile" accept=".zip,application/zip" hidden></label>
+      ${r && r.err ? `<div class="rbad" style="margin-top:8px">${esc(r.err)}</div>` : ''}
+      ${r && r.data ? `<div style="font-size:14px;line-height:1.6;margin-top:10px"><b>${esc(r.name)}</b> – made ${esc(new Date(r.data.made).toLocaleString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }))} by ${esc(r.data.by || '')}<br>In it: ${esc(rsCount(rsPlan(r.data)))}.</div>
+        ${r.missing == null ? `<button class="btn secondary" id="rsCheck" style="width:auto;margin-top:8px" ${r.busy ? 'disabled' : ''}>${r.busy ? esc(r.busy) : '🔎 Check what is missing in the app'}</button>`
+          : r.missing.length ? `<div style="font-size:14px;margin-top:8px;color:var(--warn)"><b>Missing in the app now:</b> ${esc(rsCount(r.missing))}.</div>
+            ${r.sure ? `<button class="btn primary" id="rsGo" style="width:auto;margin-top:8px" ${r.busy ? 'disabled' : ''}>${r.busy ? esc(r.busy) : `✔ Yes – put back ${r.missing.length} records`}</button> <button class="btn secondary" id="rsNo" style="width:auto">Cancel</button>`
+              : `<button class="btn primary" id="rsSure" style="width:auto;margin-top:8px">↩ Put back what is missing</button>`}`
+          : `<div style="font-size:14px;margin-top:8px;color:var(--ok)"><b>✓ Nothing is missing</b> – everything in this backup is in the app.</div>`}
+        ${r.result ? `<div style="font-size:14px;margin-top:8px;color:${r.result.failed ? 'var(--bad)' : 'var(--ok)'}">${esc(r.result.text)}</div>` : ''}` : ''}
+    </section>`; }
+  function wireRestore(){ const $ = id => document.getElementById(id);
+    const f = $('rsFile'); if (f) f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return; S.rs = { name:file.name, busy:'' };
+      try { const zip = await (await loadJSZip()).loadAsync(await file.arrayBuffer()), j = zip.file('blue-cranes-data.json');
+        if (!j) throw new Error('This is not a full backup (no blue-cranes-data.json in it). Pick a BC-FULL-BACKUP_….zip.');
+        const data = JSON.parse(await j.async('string')); if (data.format !== 'bco-full-1') throw new Error('Unknown backup format.');
+        S.rs.data = data; } catch(e){ S.rs.err = e && e.message || String(e); } render(); };
+    const c = $('rsCheck'); if (c) c.onclick = async () => { const r = S.rs; r.busy = 'Checking…'; render();
+      try { const plan = rsPlan(r.data), have = {}, ids = async (...p) => { const k = p.join('/'); if (!have[k]) have[k] = new Set(await window.Cloud.idsOf(...p)); return have[k]; };
+        const miss = []; for (const x of plan){ const p = x.path; if (!(await ids(...p.slice(0, -1))).has(p[p.length - 1])) miss.push(x); }
+        r.missing = miss; } catch(e){ r.err = 'Could not check: ' + (e && e.message || e); } r.busy = ''; render(); };
+    const s = $('rsSure'); if (s) s.onclick = () => { S.rs.sure = true; render(); };
+    const n = $('rsNo'); if (n) n.onclick = () => { S.rs.sure = false; render(); };
+    const g = $('rsGo'); if (g) g.onclick = async () => { const r = S.rs; let added = 0, there = 0, failed = 0, why = ''; const todo = r.missing.slice();
+      for (let i = 0; i < todo.length; i++){ r.busy = `Putting back ${i + 1} of ${todo.length}…`; if (i % 10 === 0) render();
+        try { const v = await window.Cloud.restoreDoc(todo[i].path, todo[i].data); v === 'added' ? added++ : there++; } catch(e){ failed++; why = why || (e && (e.code || e.message) || String(e)); } }
+      const perm = /permission/i.test(why);
+      r.result = { failed, text:`Put back ${added} record${added === 1 ? '' : 's'}${there ? `, ${there} were already there` : ''}${failed ? `. ${failed} could not be put back (${why})` : ''}.${perm ? ' People\'s saved items need the Firebase rule from the README ("Full backup") – paste it in Firebase → Firestore → Rules, then try again.' : ' Technicians: close and reopen the app.'}` };
+      r.busy = ''; r.sure = false; r.missing = null; render(); };
+  }
+  function fullLine(){ const f = S.full, n = f && f.at ? Math.floor((Date.now() - f.at) / 864e5) : null;
+    const w = f && f.at ? new Date(f.at).toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '';
+    return `<div style="font-size:14px;line-height:1.5;margin-top:6px;color:${n == null || n > 8 ? 'var(--warn)' : 'var(--ok)'}"><b>${n == null || n > 8 ? '⚠' : '✓'} Full backup (everything in the app):</b> ${f && f.at ? `last ${esc(w)} – ${esc(fullText(f))}` : 'none yet'}. The office PC makes one every Friday.</div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0 10px"><button class="btn secondary" id="bkFull" style="width:auto">⬇ Full backup now</button>
+      <label style="font-size:14px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="bkPdfDaily" ${S.bkSet && S.bkSet.pdfDaily === false ? '' : 'checked'}> Office PC also saves yesterday's job PDFs every morning</label></div>`; }
   function backupCard(){ const n = backupDays(), hn = S.backup && S.backup.at ? Math.floor((Date.now() - S.backup.at) / 864e5) : null, when = S.backup && S.backup.at ? new Date(S.backup.at).toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '';
     const due = n == null || n >= 7;
     return `<section class="card wide" id="bkCard" style="border-color:${due ? '#f0dc8a' : 'var(--line)'};background:${due ? '#FFFBEA' : '#fff'}"><h2>Backup</h2>
       ${hn == null ? (n == null ? '<div style="font-size:15px;line-height:1.5"><b>No backup yet.</b></div>' : '') : `<div style="font-size:15px;line-height:1.5">Last backup by hand: <b>${esc(when)}</b> (${hn === 0 ? 'today' : hn === 1 ? 'yesterday' : hn + ' days ago'}) – jobs from ${esc(S.backup.from)} to ${esc(S.backup.to)}.</div>`}
       ${dailyLine()}
+      ${fullLine()}
       <button class="btn ${due ? 'primary' : 'secondary'}" id="bkNow" style="width:auto">⬇ Back up now – jobs from ${esc(backupFrom())} to today</button>
       <span class="hint">Every job, report, certificate, inventory and time sheet in one zip folder. Save it to the company's Google Drive or OneDrive. It starts one day before the last backup, so nothing is missed. The reminder comes back after 7 days.</span></section>`; }
   function vExport(){
     const d = new Date(); const first = keyOf(new Date(d.getFullYear(), d.getMonth(), 1));
-    return `<main><div class="steps">${backupCard()}
+    return `<main><div class="steps">${backupCard()}${restoreCard()}
       <section class="card wide"><h2>Find jobs to export</h2>
         <div class="row"><div class="field"><label for="xaFrom">From</label><input type="date" id="xaFrom" value="${esc(S.xaFrom || first)}"></div><div class="field"><label for="xaTo">To</label><input type="date" id="xaTo" value="${esc(S.xaTo || keyOf(d))}"></div>
           <div class="field" style="flex:2"><label for="xaQ">Search – client's name, technician or job number</label><input id="xaQ" type="search" value="${esc(S.xaQ || '')}" placeholder="e.g. Goosebumps, Tiaan or 124688 (empty = everything)"></div>
@@ -1504,6 +1583,12 @@
     if (xq){ xq.onkeydown = e => { if (e.key === 'Enter') doSearch(); }; $('xaSearch').onclick = doSearch; }
     { const g = $('bkGo'); if (g) g.onclick = () => { S.tab = 'export'; render(); const c = $('bkCard'); if (c) c.scrollIntoView({ block:'start' }); }; }
     { const bz = $('bkZip'); if (bz) bz.onclick = () => printZip(bz); }
+    wireRestore();
+    { const b = $('bkFull'); if (b) b.onclick = async () => { const t = b.textContent; b.disabled = true;
+        try { const r = await fullBackup(m => { b.textContent = m; }); toast('Full backup saved: ' + r.name + ' – keep it in the company\'s Google Drive'); }
+        catch(e){ toast('Full backup did not work: ' + (e && e.message || e)); } b.disabled = false; b.textContent = t; render(); }; }
+    { const c = $('bkPdfDaily'); if (c) c.onchange = async () => { const v = { kind:'backup-settings', pdfDaily:c.checked, at:Date.now(), by:window.Cloud.email() };
+        try { await window.Cloud.setItem('backup-settings', v); S.bkSet = v; toast(c.checked ? 'The office PC saves the job PDFs every morning' : 'Daily job PDFs off – the office PC only makes the Friday full backup'); } catch(e){ c.checked = !c.checked; toast('Could not save: ' + (e && e.message || e)); } }; }
     { const b = $('bkNow'); if (b) b.onclick = () => { const to = keyOf(new Date()), from = backupFrom(); exportEverything(b, null, 'Blue Cranes backup ' + to, { from, to, backup:true }); }; }
     const ea = $('expAll'); if (ea) ea.onclick = () => exportEverything(ea, S.xfound, `Blue Cranes ${S.xg.from} to ${S.xg.to}${S.xaQ ? ' - ' + S.xaQ.replace(/[\\/:*?"<>|]+/g, '-') : ''}`);
     app.querySelectorAll('[data-xone]').forEach(b => b.onclick = () => { const g = (S.xfound || [])[Number(b.dataset.xone)]; if (g) exportEverything(b, [g], `Blue Cranes ${g.l.date} - Job ${String(g.l.job || 'no nr').replace(/[\\/:*?"<>|]+/g, '-')} - ${String(g.l.customer || 'Customer').replace(/[\\/:*?"<>|]+/g, '-')}`); });
@@ -2166,6 +2251,8 @@
     let shown = false; try { const c = JSON.parse(sessionStorage.getItem(cacheK) || 'null'); if (c && c.jobs){ S.jobs = c.jobs; S.users = c.users || []; render(); shown = true; if (savedView.y && savedView.tab === S.tab) window.scrollTo(0, savedView.y); } } catch(e){}
     try { S.backup = await window.Cloud.getItem('backup'); } catch(e){ S.backup = null; }
     try { S.daily = await window.Cloud.getItem('backup-daily'); } catch(e){ S.daily = null; }
+    try { S.full = await window.Cloud.getItem('backup-full'); } catch(e){ S.full = null; }
+    try { S.bkSet = await window.Cloud.getItem('backup-settings'); } catch(e){ S.bkSet = null; }
     try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; }
     await loadTechs();
     if (S.tab === 'admins' && !S.owner) S.tab = 'techs';

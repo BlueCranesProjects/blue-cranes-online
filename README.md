@@ -224,6 +224,17 @@ Everything for a person is under `users/{uid}/items/`:
 - Daily backup by the office PC: print/bc-backup.ps1 (Task Scheduler "Blue Cranes daily backup", every day 05:45, made by `Switch on daily backup.bat`) opens Admin with `?backup=auto`. Admin saves the jobs from the day after `office/backup-daily.to` (at most 7 days back; first time yesterday) up to yesterday as `BC-BACKUP_<from>_to_<to>[ part N].zip` without taps, then `BC-BACKUP_DONE_<date>.txt` (also when there is nothing new), and records `office/backup-daily` (shared by all admins; counts for the red dot). The program moves the zips to <Google Drive>\My Drive\Blue Cranes backups (fallback C:\BlueCranes\Backups) and the note to C:\BlueCranes\Logs. The files come with the print program zip (Admin → Print run). Test: scratchpad t214 (11 jobs → 2 parts, nothing new, PC off 2 days).
 - When the project is on the Blaze plan: also switch on Firestore daily backups and point-in-time recovery.
 
+## Full backup (rule)
+
+- **Full backup = all the app's data** in one file: `BC-FULL-BACKUP_<date>.zip` with `blue-cranes-data.json` (every document of jobs, office, settings, admins, register, users and each person's items – time sheets, inventories, reports, profiles; Firebase dates as `{ __ts: ms }`, `Cloud.dumpCol`) and `READ ME.txt`. It only reads. Keep it private (client and staff details).
+- Admin → Settings → Export → Backup: "✓ Full backup (everything in the app): last …" and **⬇ Full backup now**. A full backup also counts for the backup reminder.
+- The office PC's 05:45 run (`?backup=auto`) makes it **every Friday**, or any day when the last one is 6½+ days old (`office/backup-full`). The DONE note says what was made.
+- **Office PC also saves yesterday's job PDFs every morning** (on by default; `office/backup-settings.pdfDaily`). Switched off, the 05:45 run only makes the Friday full backup and the DONE note.
+- The office PC program (print/bc-backup.ps1) opens Admin minimised (window title "BC Backup …", Chrome started with no background slow-down when it was closed) and closes only that window when done. It moves `BC-BACKUP_*` and `BC-FULL-BACKUP_*` to the Google Drive backup folder. After a change: download the office PC program again (Admin → Print run) and run Install print program.
+- **Restore from backup** (Admin → Settings → Export): choose a BC-FULL-BACKUP zip → it shows what is in it → **Check what is missing in the app** → **Put back what is missing** → **Yes – put back N records**. It only ADDS documents that are missing (`Cloud.restoreDoc` checks the server first) – it never changes or deletes anything that is there. Put back: jobs, office records (a deleted paper job stays deleted – the rules block it), settings, people and their saved items. Not put back: admins (only the owner adds admins), the client inventories (Admin rebuilds them), the backup records.
+- People's saved items need the Firebase rule `allow create: if isAdmin();` on `users/{userId}` and `users/{userId}/items/{itemId}` (create only – in firestore.rules since 7 Dec; paste the rules in Firebase → Firestore → Rules once). Without it the restore says so.
+- In a NEW Firebase project the people's accounts get new IDs: their restored data is under the old IDs and needs linking (not built – only needed if the whole Firebase project is lost).
+
 ## Refurbish (rule)
 
 - No Refurbish condition button any more (only Safe / Unsafe); items marked Refurbish before 24 Nov (K) still show it and get no certificate until marked Safe or Unsafe.
