@@ -95,6 +95,9 @@ T('same sign-off again (phone retry) – not sent twice',{...base,idToken:'tok-t
 T('office "Send again" – sent',{...base,idToken:'tok-admin',ref:'so:2',resend:true},(r,s)=>r.ok&&s);
 T('same sign-off, second address – sent',{...base,to:'boss@farm.co.za',idToken:'tok-tech',ref:'so:2'},(r,s)=>r.ok&&s);
 T('app cannot choose sender name / reply-to',{...base,idToken:'tok-tech',ref:'so:9',fromName:'Bank',replyTo:'evil@x.com'},(r,s)=>r.ok&&s&&sent[sent.length-1].o.name==='Blue Cranes'&&sent[sent.length-1].o.replyTo==='office@bc.co.za');
+T('office gets a hidden copy (Bcc) of the client email',{...base,idToken:'tok-tech',ref:'so:bcc'},(r,s)=>r.ok&&s&&sent[sent.length-1].o.bcc==='reports.bluecranes@gmail.com');
+T('…but not when the email goes to the office address itself',{...base,to:'Reports.BlueCranes@gmail.com',idToken:'tok-tech',ref:'so:bcc2'},(r,s)=>r.ok&&s&&!sent[sent.length-1].o.bcc);
+console.log(/version: 3 \}/.test(src)?'ok   script says version 3':'FAIL script version'); if(!/version: 3 \}/.test(src)) process.exitCode=1;
 console.log('staff cache time (s):', /cache.put\(ck, '1', (\d+)\)/.exec(src)[1]);
 for(let i=0;i<60;i++) post({...base,idToken:'tok-tech',ref:'loop'+i});
 T('daily limit per person',{...base,idToken:'tok-tech',ref:'over'},(r,s)=>!r.ok&&/limit/.test(r.error)&&!s);
