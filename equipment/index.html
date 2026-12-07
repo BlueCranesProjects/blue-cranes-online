@@ -577,7 +577,11 @@
   // an inspection that signs the client's existing certificates (rule: README "Inspection – sign existing certificates"): no new certificates
   const isSignOnly = l => !!(l && !l.paper && taskOf(l) === 'Inspection' && (l.sign || ((schedOf(l) || {}).sign)));
   const noCerts = l => !!(l && !l.paper && (NO_CERT_TASKS.includes(taskOf(l)) || isSignOnly(l)));
-  const certItemOf = (l, r) => !noCerts(l) && (isCertItem(r) || !!(l && l.paper && isForklift(r) && (r.desc || r.serial)));
+  // a new item found on a sign-existing inspection (rule: README "Inspection – sign existing certificates"): added on site, or marked
+  // "New item" by the technician, and no certificate of its own to sign → a new inspection certificate (lifting machinery too, noted "to be load tested")
+  const newOnSign = (l, r) => isSignOnly(l) && !!r && !r.sign && (!!r.newCert || !r.office);
+  const certItemOf = (l, r) => isSignOnly(l) ? newOnSign(l, r) && isCertItem(r) : !noCerts(l) && (isCertItem(r) || !!(l && l.paper && isForklift(r) && (r.desc || r.serial)));
+  const ltNeeded = (l, r) => isSignOnly(l) && !isInspCert(r);   // a machine on an inspection certificate: to be load tested
   // the previous test date on a paper job's load test certificates: the item's own, else the job's (typed as on the paper)
   const prevTestOf = (l, r) => String((r && r.prevTest) || (l && l.paper && l.prevTest) || '').trim();
   function prevBox(l, r, i){ return `<div class="field"><label for="pt${i}">Previous test date <span style="font-weight:400">(empty = the job's${l.prevTest ? ': ' + esc(l.prevTest) : ''})</span></label><input id="pt${i}" data-f="prevTest" value="${esc(r.prevTest || '')}" placeholder="e.g. 14/05/2025"></div>`; }
@@ -590,10 +594,10 @@
   function certLine(l, r, i){
     if (!certItemOf(l, r)) return '';
     if (r.status === 'REFURB') return `<div class="certbar off"><span>📄 Certificate: <b>N/A</b> – for refurbishment</span></div>`;
-    const kind = isInspCert(r) || paperInsp(l) ? 'inspection' : 'load test';
+    const insp = isInspCert(r) || paperInsp(l) || isSignOnly(l), kind = insp ? 'inspection' : 'load test';
     if (r.noCert) return `<div class="certbar off"><span>📄 No ${kind} certificate for this item</span><button type="button" class="linkbtn" style="color:var(--navy)" data-certon="${i}">Add certificate</button></div>`;
-    return `${isHarness(r) ? `<div class="field"><label for="dom${i}">Date of manufacture</label><input id="dom${i}" data-f="dom" value="${esc(r.dom || '')}" placeholder="e.g. 15/12/2022 – O-190"></div>` : ''}<div class="certbar"><span>📄 ${isInspCert(r) ? 'Inspection' : 'Load test'} certificate <b>${esc(certNoOf(l, i))}</b>${r.status ? '' : ' · mark Safe or Unsafe first'}</span><span class="row" style="gap:6px;flex-wrap:nowrap">
-      <button type="button" class="flb" data-certview="${i}" ${r.status ? '' : 'disabled style="opacity:.5"'}>View</button><button type="button" class="linkbtn" data-certoff="${i}">${isInspCert(r) ? 'No certificate' : 'Not tested'}</button></span></div>`;
+    return `${isHarness(r) ? `<div class="field"><label for="dom${i}">Date of manufacture</label><input id="dom${i}" data-f="dom" value="${esc(r.dom || '')}" placeholder="e.g. 15/12/2022 – O-190"></div>` : ''}<div class="certbar"><span>📄 ${insp ? 'Inspection' : 'Load test'} certificate <b>${esc(certNoOf(l, i))}</b>${isSignOnly(l) ? ' · new item' + (ltNeeded(l, r) ? ' · <b style="color:var(--bad)">to be load tested</b>' : '') : ''}${r.status ? '' : ' · mark Safe or Unsafe first'}</span><span class="row" style="gap:6px;flex-wrap:nowrap">
+      <button type="button" class="flb" data-certview="${i}" ${r.status ? '' : 'disabled style="opacity:.5"'}>View</button><button type="button" class="linkbtn" data-certoff="${i}">${insp ? 'No certificate' : 'Not tested'}</button>${isSignOnly(l) && r.office && r.newCert ? `<button type="button" class="linkbtn" data-newcert="${i}">Not new</button>` : ''}</span></div>`;
   }
   // ---------- Inspection – sign existing certificates (rule: README "Inspection – sign existing certificates") ----------
   // the certificate an item got on a job, and its signing lines: load test (6 monthly: THOROUGH INSPECTION; 3 monthly: INSPECTION,
@@ -601,15 +605,15 @@
   function certInfoOf(l, i){ const r = l && l.rows && l.rows[i];
     if (!r || !certItemOf(l, r) || r.noCert || !r.status || r.status === 'REFURB') return null;
     if (isForklift(r) && !l.paper) return null;   // forklift and stacker certificates come from their own reports
-    const insp = isInspCert(r) || paperInsp(l), noMore = insp && r.status === 'UNSAFE' && (isFP(r) || NOREPAIR.test(r.desc || ''));
+    const insp = isInspCert(r) || paperInsp(l) || isSignOnly(l), noMore = insp && r.status === 'UNSAFE' && (isFP(r) || NOREPAIR.test(r.desc || ''));
     const lines = insp ? (noMore ? [] : ['1ST INSPECTION', '2ND INSPECTION', '3RD INSPECTION']) : Number(l.freq) === 3 ? ['INSPECTION', 'THOROUGH INSPECTION', 'INSPECTION'] : ['THOROUGH INSPECTION'];
-    return { no:certNoOf(l, i), kind:insp ? 'insp' : 'lt', freq:Number(l.freq) === 3 ? 3 : 6, lines, list:l.id, row:r.id, job:String(l.job || ''), date:String(r.at || l.date || '').slice(0, 10) }; }
+    return { no:certNoOf(l, i), kind:insp ? 'insp' : 'lt', ...(ltNeeded(l, r) ? { ltNeeded:true } : {}), freq:Number(l.freq) === 3 ? 3 : 6, lines, list:l.id, row:r.id, job:String(l.job || ''), date:String(r.at || l.date || '').slice(0, 10) }; }
   const certInfos = l => (l.rows || []).map((r, i) => certInfoOf(l, i)).filter(Boolean);
   const itemKey = r => (window.BC && BC.regItemKey) ? BC.regItemKey(r) : norm(r.serial);
   const sameClient = (a, b) => (window.BC && BC.custKey) ? BC.custKey(a) === BC.custKey(b) : norm(a) === norm(b);
   // the newest certificate of this item (my own jobs, and the office's shared list for everyone else's) and the lines already signed on it
   function certFor(l, r){ const k = itemKey(r); let best = null;
-    Object.values(S.lists).forEach(o => { if (!o || o === l || o.id === l.id || isSignOnly(o) || !sameClient(o.customer, l.customer) || String(o.date || '') > String(l.date || '')) return;
+    Object.values(S.lists).forEach(o => { if (!o || o === l || o.id === l.id || !sameClient(o.customer, l.customer) || String(o.date || '') > String(l.date || '')) return;
       (o.rows || []).forEach((x, i) => { if (!x.status || itemKey(x) !== k) return; const ci = certInfoOf(o, i); if (ci && (!best || ci.date > best.date)) best = ci; }); });
     let regSigns = []; const ck = (window.BC && BC.custKey) ? BC.custKey(l.customer) : '';
     const rc = (S.reg || []).find(c => c.key === ck), it = rc && (rc.items || []).find(x => x.k === k);
@@ -629,7 +633,8 @@
     if (isForklift(r)) return `<div class="certbar off"><span>✍ Forklift / stacker: sign its certificate in the client's file</span></div>`;
     if (r.sign && r.status) return `<div class="certbar"><span>✍ Sign <b>${esc(r.sign.label)}</b> on certificate <b>${esc(r.sign.no)}</b> <span class="hint">(${r.sign.kind === 'lt' ? 'load test' : 'inspection'} ${esc(dmy(r.sign.certDate))})</span></span></div>`;
     const f = certFor(l, r);
-    if (!f.cert) return `<div class="certbar off"><span>⚠ No certificate in the app for this item – the office must enter its last job (Admin → Paper jobs)</span></div>`;
+    if (!f.cert && newOnSign(l, r)) return certLine(l, r, i);
+    if (!f.cert) return `<div class="certbar off"><span>⚠ No certificate in the app for this item – the office must enter its last job (Admin → Paper jobs). A new item? </span><button type="button" class="linkbtn" style="color:var(--navy)" data-newcert="${i}">New item – make a certificate</button></div>`;
     if (f.none) return `<div class="certbar off"><span>Certificate <b>${esc(f.cert.no)}</b> was condemned – no further inspections</span></div>`;
     if (f.full) return `<div class="certbar off"><span>⚠ All lines on certificate <b>${esc(f.cert.no)}</b> are signed – the next one is the load test</span></div>`;
     return `<div class="certbar"><span>✍ Sign <b>${esc(f.cert.lines[f.next])}</b> on certificate <b>${esc(f.cert.no)}</b> <span class="hint">(${f.cert.kind === 'lt' ? 'load test' : 'inspection'} ${esc(dmy(f.cert.date))})</span></span></div>`; }
@@ -992,7 +997,7 @@
     `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button class="btn navy" id="pdf">${ICON.pdf} Save PDF – whole job</button>
       <div style="display:flex;gap:18px"><button type="button" id="pdfZip" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Download as zip folder</button>
       <button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF only</button>
-      ${noCerts(l) ? '' : `<button type="button" id="certOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Certificates PDF</button>`}
+      ${noCerts(l) && !(isSignOnly(l) && (l.rows || []).some(r => r.status && certItemOf(l, r))) ? '' : `<button type="button" id="certOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Certificates PDF</button>`}
       <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button></div>
       ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div>`}`;
   }
@@ -1069,7 +1074,10 @@
     const out = [verb + ' ' + done.length + (done.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf + nf.length ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : '', nf.length ? nf.length + ' not found' : ''].filter(Boolean).join(', ') + '.' : '.')];
     if (uns) out.push('Unsafe – ' + byType(done.filter(r => r.status === 'UNSAFE')) + '.');
     if (nf.length) out.push('Not found – ' + byType(nf) + '.');
-    if (isSignOnly(l)){ const sg = done.filter(r => r.sign).length; out.push('No new certificates' + (sg ? ' – ' + sg + (sg === 1 ? ' existing certificate' : ' existing certificates') + ' signed in the client\'s file' : '') + '.'); }
+    if (isSignOnly(l)){ const sg = done.filter(r => r.sign).length, nw = done.filter(r => certItemOf(l, r) && !r.noCert), lt = nw.filter(r => ltNeeded(l, r));
+      if (sg) out.push(sg + (sg === 1 ? ' existing certificate' : ' existing certificates') + ' signed in the client\'s file.');
+      out.push(nw.length ? 'New items: ' + nw.length + (nw.length === 1 ? ' new inspection certificate.' : ' new inspection certificates.') : 'No new certificates.');
+      if (lt.length) out.push('To be load tested – ' + byType(lt) + ' (' + lt.map(r => r.serial || r.desc).join(', ') + ').'); }
     return out.join('\n'); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
@@ -1330,6 +1338,7 @@
     const $ = id => document.getElementById(id);
     const ti = $('toInv'); if (ti) ti.onclick = () => { S.view = 'inventory'; render(); };
     const tl = $('toList'); if (tl) tl.onclick = () => { S.view = 'list'; render(); };
+    app.querySelectorAll('[data-newcert]').forEach(b => b.onclick = () => { const r = l.rows[Number(b.dataset.newcert)]; if (r.newCert) delete r.newCert; else r.newCert = true; saveList(l); render(); toast(r.newCert ? 'New item – it gets a new inspection certificate' : 'Not a new item'); });
     app.querySelectorAll('[data-certoff]').forEach(b => b.onclick = () => { l.rows[Number(b.dataset.certoff)].noCert = true; saveList(l); render(); });
     app.querySelectorAll('[data-certon]').forEach(b => b.onclick = () => { delete l.rows[Number(b.dataset.certon)].noCert; saveList(l); render(); });
     app.querySelectorAll('[data-certview]').forEach(b => b.onclick = async () => { const i = Number(b.dataset.certview); const old = b.textContent; b.disabled = true; b.textContent = '…';
@@ -1823,7 +1832,7 @@
     for (const i of idx){
       const r = l.rows[i]; if (!r) continue; if (!r.cno){ r.cno = certN(l, i); } const no = certNoOf(l, i); nos.push(no);
       { const gt = gTechOf(l, r); tech = gt ? { name:gt.name, signature:gt.sig } : tech0; techLmi = gt ? String(gt.lmi || '').trim() : lmi0; }
-      if (isInspCert(r) || paperInsp(l)){ if (pages++) doc.addPage(); harnessPage(doc, l, r, no, tech, sigImg, dots, isInspCert(r) ? null : 'lm', techLmi, sigSmall); continue; }
+      if (isInspCert(r) || paperInsp(l) || isSignOnly(l)){ if (pages++) doc.addPage(); harnessPage(doc, l, r, no, tech, sigImg, dots, isInspCert(r) ? null : 'lm', techLmi, sigSmall); continue; }
       if (isShelving(r)){ if (pages++) doc.addPage(); shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots, sigSmall); continue; }
       if (pages++) doc.addPage();
       let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setFontSize(20); doc.setTextColor(...INK); doc.text('ANNUAL STATUTORY LOAD TEST CERTIFICATE', 105, y, { align:'center' });

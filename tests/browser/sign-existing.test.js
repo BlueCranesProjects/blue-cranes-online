@@ -33,37 +33,51 @@ const L1rows = [
     localStorage.setItem('dts-v1', JSON.stringify({ sheets:{}, schedule:{ 'A_J-7100':{ id:'A_J-7100', date:TODAY, card:'7100', customer:'SPIER WINES', task:'Inspection', sign:true, freq:6, assigned:true, jobId:'J-7100' } } }));
     localStorage.setItem('bco-active-job', JSON.stringify({ date:TODAY, card:'7100', customer:'SPIER WINES', sched:'A_J-7100' }));
     const rows = [{ id:'n1', serial:'CB-01', desc:'Chain block', make:'Yale', swl:'1000', loc:'Workshop', status:'' }, { id:'n2', serial:'LH-01', desc:'Lever hoist', make:'Kito', swl:'750', loc:'Workshop', status:'' },
-      { id:'n3', serial:'WS-01', desc:'Web sling', swl:'2000', len:'2', loc:'Store', status:'' }, { id:'n4', serial:'SH-09', desc:'Bow shackle', swl:'3250', loc:'Store', status:'' }];
+      { id:'n3', serial:'WS-01', desc:'Web sling', swl:'2000', len:'2', loc:'Store', status:'' }, { id:'n4', serial:'SH-09', desc:'Bow shackle', swl:'3250', loc:'Store', status:'', office:true }, { id:'n5', serial:'CB-09', desc:'Chain block', make:'Yale', swl:'2000', loc:'Workshop', status:'' }];
     const L = {}; L[L1.id] = L1; L[id] = { id, sched:'A_J-7100', date:TODAY, job:'7100', customer:'SPIER WINES', location:'Stellenbosch', tech:'Tiaan van Tonder', rows, savedAt:2 };
     localStorage.setItem('bco-equipment', JSON.stringify(L)); }, [L1, id, TODAY]);
   await p.goto(B + 'equipment/'); await p.waitForTimeout(2500);
   // open every item
   await p.click('#togAll'); await p.waitForTimeout(400);
-  for (const rid of ['n1', 'n2', 'n3', 'n4']) { const t = p.locator(`[data-tog="${rid}"]`); if (await t.count() && !(await p.locator(`[data-st]`).count() >= 8)) { await t.first().click(); await p.waitForTimeout(150); } }
+  for (const rid of ['n1', 'n2', 'n3', 'n4', 'n5']) { const t = p.locator(`[data-tog="${rid}"]`); if (await t.count() && !(await p.locator(`[data-st]`).count() >= 10)) { await t.first().click(); await p.waitForTimeout(150); } }
   const txt = async () => p.innerText('main');
-  if (process.env.SHOT_DIR) { for (const [re, nm] of [['C7001/1', 'p1-chainblock'], ['No certificate in the app', 'p2-noCert'], ['1ST INSPECTION', 'p3-websling']]) { const el = p.locator('.certbar', { hasText:re }).first(); await el.evaluate(e => e.scrollIntoView({ block:'center' })); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/' + nm + '.png' }); } }
+  if (process.env.SHOT_DIR) { for (const [re, nm] of [['C7001/1', 'p1-chainblock'], ['No certificate in the app', 'p2-noCert'], ['1ST INSPECTION', 'p3-websling'], ['to be load tested', 'p6-newmachine']]) { const el = p.locator('.certbar', { hasText:re }).first(); await el.evaluate(e => e.scrollIntoView({ block:'center' })); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/' + nm + '.png' }); } }
   let t = await txt();
   check('chain block: sign THOROUGH INSPECTION on certificate C7001/…', /Sign THOROUGH INSPECTION on certificate C7001\/\d/.test(t), (t.match(/Sign .*C7001\/\d/g) || []).join(' | '));
   check('web sling: sign 1ST INSPECTION on its inspection certificate', /Sign 1ST INSPECTION on certificate C7001\/\d/.test(t));
-  check('new shackle: no certificate in the app – office must enter its last job', /No certificate in the app for this item/.test(t));
-  check('no Certificates button on this job', !/View certificate|📄 Load test certificate|📄 Inspection certificate/.test(t));
+  check('shackle from the client\'s list without a certificate: office must enter its last job, or "New item"', /No certificate in the app for this item/.test(t) && /New item – make a certificate/.test(t));
+  check('chain block added on site: new inspection certificate, to be load tested', /📄 Inspection certificate C7100\/\d · new item · to be load tested/.test(t), (t.match(/📄 .*C7100.*/g) || []).join(' | '));
+  await p.click('button:has-text("New item – make a certificate")'); await p.waitForTimeout(300); t = await txt();
+  if (process.env.SHOT_DIR) { await p.locator('.certbar', { hasText:'Not new' }).first().evaluate(e => e.scrollIntoView({ block:'center' })); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/p7-marknew.png' }); }
+  check('"New item" on the shackle: it gets a new inspection certificate (and can be undone)', /📄 Inspection certificate C7100\/\d · new item(?! · to be)/.test(t) && /Not new/.test(t));
   // mark the results
   const st = async (rid, v) => { const i = await p.evaluate(rid => { const l = JSON.parse(localStorage.getItem('bco-equipment'))[Object.keys(JSON.parse(localStorage.getItem('bco-equipment'))).find(k => k.endsWith('_7100'))]; return l.rows.findIndex(r => r.id === rid); }, rid);
     await p.click(`[data-st="${i}"][data-v="${v}"]`); await p.waitForTimeout(250); return i; };
-  await st('n1', 'SAFE'); await st('n3', 'SAFE'); await st('n4', 'SAFE'); const iu = await st('n2', 'UNSAFE');
+  await st('n1', 'SAFE'); await st('n3', 'SAFE'); await st('n4', 'SAFE'); await st('n5', 'SAFE'); const iu = await st('n2', 'UNSAFE');
   const rs = p.locator(`[data-f="reason"]`); if (await rs.count()) { await rs.first().fill('Pawl worn'); await rs.first().dispatchEvent('input'); await p.waitForTimeout(1500); }
   const saved = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id], id);
   const sg = Object.fromEntries(saved.rows.map(r => [r.serial, r.sign ? r.sign.label + ' @ ' + r.sign.no : '-']));
   check('the list is a sign-existing job', saved.sign === true && saved.task === 'Inspection', JSON.stringify({ sign:saved.sign, task:saved.task }));
-  check('each marked item remembers its line', /^THOROUGH INSPECTION @ C7001\//.test(sg['CB-01']) && /^THOROUGH INSPECTION @ C7001\//.test(sg['LH-01']) && /^1ST INSPECTION @ C7001\//.test(sg['WS-01']) && sg['SH-09'] === '-', JSON.stringify(sg));
+  check('each marked item remembers its line', /^THOROUGH INSPECTION @ C7001\//.test(sg['CB-01']) && /^THOROUGH INSPECTION @ C7001\//.test(sg['LH-01']) && /^1ST INSPECTION @ C7001\//.test(sg['WS-01']) && sg['SH-09'] === '-' && sg['CB-09'] === '-', JSON.stringify(sg));
+  check('phone: Certificates PDF button for the new items', await p.locator('#certOnly').count() === 1);
   await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path:SHOTS + '/so-phone.png', fullPage:true });
   if (process.env.SHOT_DIR) { await p.locator('.certbar', { hasText:'C7001/2' }).first().evaluate(e => e.scrollIntoView({ block:'start' })); await p.evaluate(() => window.scrollBy(0, -60)); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/p4-unsafe.png' });
-    await p.goto(B + 'equipment/?signoff=1'); await p.waitForTimeout(2000); await p.screenshot({ path:SHOTS + '/p5-timecard.png' }); }
+  }
+  await p.goto(B + 'equipment/?signoff=1'); await p.waitForTimeout(2000); if (process.env.SHOT_DIR) await p.screenshot({ path:SHOTS + '/p5-timecard.png' });
+  const wk = await p.inputValue('#soWork'); console.log(wk);
+  check('time card: existing certificates signed, new certificates and what to load test', /3 existing certificates signed/.test(wk) && /New items: 2 new inspection certificates\./.test(wk) && /To be load tested – Chain blocks: 1 \(CB-09\)\./.test(wk));
+  // the new items' certificates (inspection certificates, also for the chain block)
+  const nl = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id], id);
+  await p.goto(B + 'equipment/?embed=1'); await p.waitForFunction(() => window.BCE && window.jspdf);
+  const nb = await p.evaluate(async l => { const idx = window.BCE.certIdx(l); const f = await window.BCE.certDoc(l, idx, { name:'Tiaan van Tonder', signature:'' }); const buf = new Uint8Array(await f.blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return [idx.length, btoa(s)]; }, nl);
+  const np = path.join(OUT, 'new-certs.pdf'); fs.writeFileSync(np, Buffer.from(nb[1], 'base64')); const nt = execFileSync('pdftotext', ['-layout', np, '-']).toString();
+  check('two new certificates (shackle and chain block), both inspection certificates', nb[0] === 2 && (nt.match(/INSPECTION CERTIFICATE/g) || []).length === 2 && /CB-09/.test(nt) && /SH-09/.test(nt) && !/LOAD TEST CERTIFICATE/.test(nt), String(nb[0]));
+  if (process.env.SHOT_DIR) execFileSync('pdftoppm', ['-png', '-r', '60', '-f', '1', '-l', '2', np, path.join(SHOTS, 'new-cert')]);
   check('phone: no page errors', !errs.length, errs.join(' | '));
   // push to the cloud and let Admin build the client's inventory and the certificates
   await p.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await p.waitForTimeout(1500);
   const ctx2 = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 }, acceptDownloads:true }); await fake(ctx2, DB); await ctx2.route(/fonts\.g/, r => r.abort());
-  const a = await ctx2.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e))); a.on('dialog', d => { console.log('dialog:', d.message().slice(0, 200)); d.dismiss(); }); a.on('console', m => { if (m.type() === 'error') console.log('admin console:', m.text().slice(0, 300)); });
+  const a = await ctx2.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e))); a.on('dialog', d => { console.log('dialog:', d.message().slice(0, 200)); d.dismiss(); });
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(3500);
   const jl = await a.innerText('main');
@@ -77,6 +91,7 @@ const L1rows = [
   const ct = await a.innerText('main');
   check('client inventory: chain block shows its certificate and the line signed', /C7001\/1 · load test .*01 Dec 2026/.test(ct) && /THOROUGH INSPECTION signed .*07 Dec 2026 · Tiaan/.test(ct), ct.slice(0, 0));
   check('client inventory: web sling shows 1ST INSPECTION signed', /1ST INSPECTION signed/.test(ct));
+  check('client inventory: new chain block has its inspection certificate and "To be load tested"', /C7100\/\d · inspection .*07 Dec 2026\s*\n?\s*⚠ To be load tested/.test(ct), (ct.match(/C7100.*\n.*/g) || []).join(' | '));
   await a.screenshot({ path:SHOTS + '/so-admin-clients.png', fullPage:true });
   // the load test job's certificates, as Admin makes them: the lines are filled in
   await a.click('[data-tab="jobs"]').catch(() => {}); await a.waitForTimeout(800);
