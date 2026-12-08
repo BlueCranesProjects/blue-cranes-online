@@ -647,18 +647,20 @@
       out[x.sign.line] = { line:x.sign.line, date:o.date, name:o.tech || (S.profile && S.profile.name) || '', sig:(S.profile && S.profile.signature) || '', job:o.job || '', status:x.status || 'NF', reason:x.reason || '' }; }); });
     return out; }
   // writes the signing on its line: date, name, signature, job number, remarks (the same places the technician signs on paper)
-  function fillLine(doc, sg, L, R, y, yJob, sigSmall){ if (!sg) return; const VAL = [20, 60, 150];
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...VAL); doc.setFontSize(8.5);
-    doc.text(dmy(sg.date), L + 62.5, y - 0.6);
-    { let nm = String(sg.name || '').trim().toUpperCase(), f = 8.5; const parts = nm.split(/\s+/);
-      while (doc.getTextWidth(nm) > 23.5 && f > 6.5){ f -= 0.5; doc.setFontSize(f); }
-      if (doc.getTextWidth(nm) > 23.5 && parts.length > 1) nm = parts[0][0] + '. ' + parts.slice(1).join(' ');
-      doc.text(doc.splitTextToSize(nm, 24)[0] || '', L + 100.5, y - 0.6); doc.setFontSize(8.5); }
-    sigSmall(sg.sig, L + 150, y);
-    doc.text(String(sg.job || ''), L + 17.5, yJob - 0.6);
-    const rem = sg.status === 'NF' ? 'NOT FOUND AT TIME OF INSPECTION' : sg.status === 'UNSAFE' ? 'UNSAFE FOR USE' + (sg.reason ? ' – ' + String(sg.reason).toUpperCase() : '') : 'SAFE FOR USE';
-    if (sg.status === 'UNSAFE' || sg.status === 'NF') doc.setTextColor(190, 30, 30); doc.text(doc.splitTextToSize(rem, R - L - 72)[0] || '', L + 71.5, yJob - 0.6);
-    doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40); }
+  // in the certificate's own writing (Times bold, black, the same size), the name as initial + surname (T VAN TONDER)
+  function fillLine(doc, sg, L, R, y, yJob, sigSmall){ if (!sg) return;
+    doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40);
+    const put = (t, x, yy, w, min) => { t = String(t || ''); let f = 11; doc.setFontSize(f); while (doc.getTextWidth(t) > w && f > (min || 10)){ f -= 0.5; doc.setFontSize(f); }
+      if (doc.getTextWidth(t) <= w) doc.text(t, x, yy - 0.8);
+      else { const ln = doc.splitTextToSize(t, w); doc.text(ln[0], x, yy - 0.8); doc.text(ln.slice(1).join(' '), x, yy + 3.4); }   // still too long: a second line under it
+      doc.setFontSize(11); };
+    const parts = String(sg.name || '').trim().toUpperCase().split(/\s+/).filter(Boolean), nm = parts.length > 1 ? parts[0][0] + ' ' + parts.slice(1).join(' ') : (parts[0] || '');
+    put(dmy(sg.date), L + 62.5, y, 21);
+    put(nm, L + 100.5, y, 25.5, 9.5);
+    sigSmall(sg.sig, L + 150, y, R - L - 145);   // may reach a little into the right margin, never off the page
+    put(sg.job, L + 17.5, yJob, 28);
+    put(sg.status === 'NF' ? 'NOT FOUND AT TIME OF INSPECTION' : sg.status === 'UNSAFE' ? 'UNSAFE FOR USE' + (sg.reason ? ' – ' + String(sg.reason).toUpperCase() : '') : 'SAFE FOR USE', L + 71.5, yJob, R - L - 72, 7.5);   // a long reason gets smaller, it never runs into the next line
+    doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40); doc.setFontSize(11); }
   const RATIOS = [600, 650, 700, 750];
   const num = v => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) && String(v).trim() !== '' ? n : null; };
   function deflResult(d){ if (!d) return null; const span = num(d.span), meas = num(d.meas), ratio = RATIOS.includes(Number(d.ratio)) ? Number(d.ratio) : 600;
@@ -1720,7 +1722,8 @@
   const addMonths = (k, n) => { const [y, m, d] = k.split('-').map(Number); const t = new Date(y, m - 1 + n, Math.min(d, 28)); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   const monthYear = k => { const [y, m] = k.split('-').map(Number); return ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'][m - 1] + ' ' + y; };
   const dmy = k => { const [y, m, d] = String(k || '').split('-'); return d ? d + '/' + m + '/' + y : ''; };
-  const kgText = v => { const t = String(swlText(v) || '').replace(/\s*kg$/i, '').trim(); return t ? t + 'KG' : ''; };
+  // KG only after a number ("ONE PERSON", "2 PERSONS" or "N/A" stay as they are)
+  const kgText = v => { const t = String(swlText(v) || '').replace(/\s*kg$/i, '').trim(); return !t ? '' : /^[\d\s.,]+$/.test(t) ? t + 'KG' : t.toUpperCase(); };
   const mmText = v => { const n = num(v); if (n == null) return ''; const [a, b] = String(n).split('.'); return String(Number(a)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (b ? ',' + b : '') + 'mm'; };
   // safety harnesses and lanyards: inspection certificate (Construction Regulation 10(d)), no understudy
   // certificates are printed on the company letterhead: the text starts 65 mm from the top, spacing tightened to fit
@@ -1832,7 +1835,7 @@
     const sigImg = (img, x, base) => { if (!img) return; try { const d = dims[img] || { w:44, h:12.5 }, sc = Math.min(42 / d.w, 14 / d.h), w = d.w * sc, h = d.h * sc; doc.addImage(img, 'PNG', x + (42 - w) / 2, base - h + 1, w, h, undefined, 'FAST'); } catch(e){} };
     const dots = (x1, x2, yy) => { doc.setLineDashPattern([0.4, 0.9], 0); doc.line(x1, yy + 0.6, x2, yy + 0.6); doc.setLineDashPattern([], 0); };
     // a signature on an inspection line (smaller: the line's SIGNATURE space)
-    const sigSmall = (img, x, base) => { if (!img) return; try { const d = dims[img] || { w:44, h:12.5 }, sc = Math.min(38 / d.w, 8 / d.h), w = d.w * sc, h = d.h * sc; doc.addImage(img, 'PNG', x + 1, base - h + 0.5, w, h, undefined, 'FAST'); } catch(e){} };
+    const sigSmall = (img, x, base, maxW) => { if (!img) return; try { const d = dims[img] || { w:44, h:12.5 }, sc = Math.min((maxW || 38) / d.w, 9 / d.h), w = d.w * sc, h = d.h * sc; doc.addImage(img, 'PNG', x + 1 + Math.max(0, ((maxW || 38) - w) / 2), base - h + 0.8, w, h, undefined, 'FAST'); } catch(e){} };
     let pages = 0; const nos = [];
     for (const i of idx){
       const r = l.rows[i]; if (!r) continue; if (!r.cno){ r.cno = certN(l, i); } const no = certNoOf(l, i); nos.push(no);
