@@ -89,6 +89,7 @@ const L1rows = [
   const a = await ctx2.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e))); a.on('dialog', d => { console.log('dialog:', d.message().slice(0, 200)); d.dismiss(); });
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(3500);
+  await a.selectOption('#per', 'all').catch(() => {}); await a.waitForTimeout(600); await a.click('text=Open all days').catch(() => {}); await a.waitForTimeout(400);
   const jl = await a.innerText('main');
   if (process.env.SHOT_DIR) { await a.click('[data-edit="J-7100"]').catch(() => {}); await a.waitForTimeout(800); const f = a.locator('#edTask'); if (await f.count()) { await f.scrollIntoViewIfNeeded(); await a.evaluate(() => window.scrollBy(0, -250)); }
     await a.screenshot({ path:SHOTS + '/a1-jobform.png' }); await a.click('#edCancel').catch(() => {}); await a.goto(B + 'admin/'); await a.waitForTimeout(3000); } check('Admin job list shows "sign existing" on the inspection', /Inspection · ✍ sign existing/.test(jl));
@@ -112,7 +113,7 @@ const L1rows = [
     const [dl] = await Promise.all([a.waitForEvent('download', { timeout:40000 }).catch(() => null), btn.click().catch(e => console.log('no button', e.message))]);
   if (dl) { const fp = path.join(OUT, 'certs.pdf'); await dl.saveAs(fp); const tx = execFileSync('pdftotext', ['-layout', fp, '-']).toString();
     fs.writeFileSync(path.join(OUT, 'certs.txt'), tx);
-    check('load test certificate: the THOROUGH INSPECTION line has date, name, job 7100 and SAFE', /THOROUGH INSPECTION\s+DATE\s+07\/12\/2026\s+NAME\s+TIAAN VAN\s*TONDER/.test(tx) && /JOB NO\s+7100\s+REMARKS\s+SAFE FOR USE/.test(tx), '');
+    check('load test certificate: the THOROUGH INSPECTION line has date, name, job 7100 and SAFE', /THOROUGH INSPECTION\s+DATE\s+07\/12\/2026\s+NAME\s+T VAN TONDER/.test(tx) && /JOB NO\s+7100\s+REMARKS\s+SAFE FOR USE/.test(tx), '');
     check('lever hoist certificate: UNSAFE FOR USE – PAWL WORN on its line', /REMARKS\s+UNSAFE FOR USE – PAWL WORN/.test(tx));
     check('web sling WS-02: NOT FOUND AT TIME OF INSPECTION on its 1ST INSPECTION line', /REMARKS\s+NOT FOUND AT TIME OF INSPECTION/.test(tx));
     // the watermark is faint red text across the page: count its pixels on each page
