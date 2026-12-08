@@ -659,6 +659,7 @@
     put(nm, L + 100.5, y, 25.5, 9.5);
     sigSmall(sg.sig, L + 150, y, R - L - 145);   // may reach a little into the right margin, never off the page
     put(sg.job, L + 17.5, yJob, 28);
+    if (sg.status === 'UNSAFE') doc.setTextColor(190, 30, 30); else if (sg.status === 'NF') doc.setTextColor(20, 60, 150);   // unsafe in red, not found in blue
     put(sg.status === 'NF' ? 'NOT FOUND AT TIME OF INSPECTION' : sg.status === 'UNSAFE' ? 'UNSAFE FOR USE' + (sg.reason ? ' – ' + String(sg.reason).toUpperCase() : '') : 'SAFE FOR USE', L + 71.5, yJob, R - L - 72, 7.5);   // a long reason gets smaller, it never runs into the next line
     doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40); doc.setFontSize(11); }
   const RATIOS = [600, 650, 700, 750];
@@ -777,7 +778,7 @@
     return { type:'LOAD TEST', machine:isStacker(r) ? 'STACKER' : 'FORKLIFT', status:r.status, wr:{ insp:unsafe, load:unsafe }, val, res:[], note:[], photo:{},
       f:{ certNoText:certNoOf(l, i), customer:l.customer, site:l.location, location:r.loc || '', serial:r.serial || '', swl:String(r.swl || '').replace(/\s/g, ''), lc:r.flc || '', aserial:r.fas || '', aswl:r.faswl || '', alc:'',
         make:/^unknown$/i.test(r.make || '') ? '' : (r.make || ''), model:'', date:d, nextLoad:addMonths(d, 12), nextInsp:addMonths(d, 6), prevLoad:prevTestOf(l, r).toUpperCase(), docno:r.report && r.report.no ? String(r.report.no).toUpperCase() : '', engName:tech.name || l.tech || '', engLmi:tl, utName:u.name || '', utLmi:u.lmi || '', jobno:l.job },
-      sig:{ sigEng:tech.signature || null, sigUt:u.sig || null } }; }
+      sig:{ sigEng:tech.signature || null, sigUt:u.sig || null }, freq:Number(l.freq) === 3 ? 3 : 6, signs:signsFor(l, r) }; }
   function activeJob(){
     try { const a = JSON.parse(localStorage.getItem('bco-active-job') || 'null'); if (!a || (!a.sched && !a.edit && a.date !== today())) return null;
       const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null');
@@ -1733,7 +1734,8 @@
   const mmText = v => { const n = num(v); if (n == null) return ''; const [a, b] = String(n).split('.'); return String(Number(a)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (b ? ',' + b : '') + 'mm'; };
   // safety harnesses and lanyards: inspection certificate (Construction Regulation 10(d)), no understudy
   // certificates are printed on the company letterhead: the text starts 65 mm from the top, spacing tightened to fit
-  const CERT_TOP = 70, CERT_K = 0.82;
+  const CERT_TOP = 70, CERT_K = 0.82, CERT_FOOT = 282;   // the LME 017 line: at the same height on every certificate (A4 is 297 mm)
+  const certFoot = (doc, L) => { doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40); doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, CERT_FOOT); };
   // cranes / hoists and man cages: "Refurbished by" and the year from their report, only when filled in
   const refurbText = r => { const by = String(r.refurbBy || '').trim().toUpperCase(), yr = String(r.refurbYear || '').trim(); return by && yr ? by + ' (' + yr + ')' : by || (yr ? 'YEAR ' + yr : ''); };
   // unsafe items that can't be repaired are condemned: a big red CONDEMNED / REMOVED FROM SITE across the certificate, like a watermark
@@ -1795,7 +1797,7 @@
     const sgs = signsFor(l, r);
     if (!noMore) ['1ST', '2ND', '3RD'].forEach((n, k) => { y += (k ? 12 : 15) * CERT_K; const y1 = y; doc.text(n + ' INSPECTION', L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
       y += 12 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); doc.setFontSize(11); fillLine(doc, sgs[k], L, R, y1, y, sigSmall || (() => {})); doc.setFontSize(11); });
-    y += (noMore ? 22 : 14) * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);   // on every certificate
+    certFoot(doc, L);   // on every certificate, at the same height
   }
   // TEST CERTIFICATE – Shelving (from the office's Word certificate C124513/82)
   function shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots, sigSmall){
@@ -1826,7 +1828,7 @@
     y += 11 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
     if (Number(l.freq) === 3){ block('INSPECTION', 12); block('THOROUGH INSPECTION', 10); block('INSPECTION', 10); }
     else block('THOROUGH INSPECTION', 14);
-    y += 14 * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);
+    certFoot(doc, L);
   }
   async function certDoc(l, idx, opts){ opts = opts || {};
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
@@ -1849,42 +1851,46 @@
       if (isInspCert(r) || paperInsp(l) || isSignOnly(l)){ if (pages++) doc.addPage(); harnessPage(doc, l, r, no, tech, sigImg, dots, isInspCert(r) ? null : 'lm', techLmi, sigSmall); continue; }
       if (isShelving(r)){ if (pages++) doc.addPage(); shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots, sigSmall); continue; }
       if (pages++) doc.addPage();
+      // drawn with the usual spacing; if it would run past the bottom of the A4 page (3 monthly lines, span and deflection…) it is drawn again closer together
+      const ltPage = K => {
       let y = CERT_TOP; doc.setFont('times', 'bold'); doc.setFontSize(20); doc.setTextColor(...INK); doc.text('ANNUAL STATUTORY LOAD TEST CERTIFICATE', 105, y, { align:'center' });
-      y += 7 * CERT_K; doc.setFontSize(14); doc.text('Lifting Machinery', 105, y, { align:'center' });
-      y += 8 * CERT_K; doc.setFontSize(9.5); doc.text(doc.splitTextToSize('CERTIFICATE OF TEST AND INSPECTION IN ACCORDANCE WITH THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993 DRIVEN MACHINERY REGULATION 18(5).', R - L), L, y);
-      y += 13 * CERT_K; const VX = L + 68, unsafe = r.status === 'UNSAFE';
+      y += 7 * K; doc.setFontSize(14); doc.text('Lifting Machinery', 105, y, { align:'center' });
+      y += 8 * K; doc.setFontSize(9.5); doc.text(doc.splitTextToSize('CERTIFICATE OF TEST AND INSPECTION IN ACCORDANCE WITH THE OCCUPATIONAL HEALTH AND SAFETY ACT 85 OF 1993 DRIVEN MACHINERY REGULATION 18(5).', R - L), L, y);
+      y += 13 * K; const VX = L + 68, unsafe = r.status === 'UNSAFE';
       const swl = num(String(r.swl || '').replace(/\s/g, '')); const rows = [['CERTIFICATE No', no], ['CUSTOMER NAME', U(l.customer)], ['SITE ADDRESS', U(l.location)], ['ITEM LOCATION', U(r.loc)], ['ITEM No', U(r.serial)], ['DESCRIPTION OF ITEM', U(r.desc)],
         ['SAFE WORKING LOAD', kgText(r.swl)], ['OVERLOAD APPLIED', '10%'], ['TEST LOAD', swl ? kgText(String(Math.round(swl * 1.1 * 100) / 100)) : '']];
       if (isBeam(r) && r.defl){ const x = deflResult(r.defl); rows.push(['SPAN', mmText(r.defl.span)], ['DEFLECTION MEASURED', mmText(r.defl.meas)], ['ALLOWED DEFLECTION', x ? mmText(x.max) : '']); }
       rows.push(['MANUFACTURED BY', /^unknown$/i.test(r.make || '') ? '' : U(r.make)]);
       if (refurbText(r)) rows.push(['REFURBISHED BY', refurbText(r)]);
-      rows.forEach(([a, v]) => { doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(a, L, y); doc.text(doc.splitTextToSize(String(v || ''), R - VX)[0] || '', VX, y); y += 7.9 * CERT_K; });
+      rows.forEach(([a, v]) => { doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(a, L, y); doc.text(doc.splitTextToSize(String(v || ''), R - VX)[0] || '', VX, y); y += 7.9 * K; });
       doc.text('REMARKS', L, y); doc.setTextColor(...(unsafe ? RED : GREEN)); doc.text(unsafe ? 'UNSAFE FOR USE AT TIME OF TEST' : 'SAFE FOR USE AT TIME OF TEST', VX, y);
       const crNo = (r.cr || r.pt || r.tp || l.paper) && r.report && r.report.no ? String(r.report.no).toUpperCase() : '';
       if (crNo){ doc.setFontSize(13); doc.text('SEE REPORT ' + crNo, VX, y + 6.5); }
       if (unsafe && r.reason && !crNo){   /* with a report, the reason stays on the report only */ doc.setFontSize(10.5); doc.text(doc.splitTextToSize(U(r.reason), R - VX).slice(0, 2), VX, y + (crNo ? 12 : 6)); }
-      doc.setTextColor(...INK); y += 22 * CERT_K; doc.setFontSize(12.5);
+      doc.setTextColor(...INK); y += 22 * K; doc.setFontSize(12.5);
       doc.text('TESTED BY', L, y); doc.text('NAME: ' + U(tech.name || l.tech), L + 44, y); doc.text('SIGNATURE', L + 112, y); dots(L + 137, R, y); sigImg(tech.signature, L + 138, y);
       if (techLmi){ doc.setFontSize(8.5); doc.text('LMI : ' + techLmi, L + 58, y + 4.5); doc.setFontSize(12.5); }   // own LMI number: no understudy
-      else { y += 18 * CERT_K; doc.text('UNDERSTUDY TO', L, y); doc.text('NAME: ' + U(ut.name), L + 44, y); doc.text('SIGNATURE', L + 112, y); dots(L + 137, R, y); sigImg(ut.sig, L + 138, y);
+      else { y += 18 * K; doc.text('UNDERSTUDY TO', L, y); doc.text('NAME: ' + U(ut.name), L + 44, y); doc.text('SIGNATURE', L + 112, y); dots(L + 137, R, y); sigImg(ut.sig, L + 138, y);
         if (ut.lmi){ doc.setFontSize(8.5); doc.text('LMI : ' + ut.lmi, L + 58, y + 4.5); doc.setFontSize(12.5); } }
-      y += 15 * CERT_K; doc.text('TEST DATE', L, y); doc.text(dmy(r.at || l.date), L + 44, y);
-      y += 12 * CERT_K; doc.text('PREVIOUS TEST DATE:  ' + U(prevTestOf(l, r)), L, y); doc.text('NEXT TEST DATE:  ' + (unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, 12))), R, y, { align:'right' });
+      y += 15 * K; doc.text('TEST DATE', L, y); doc.text(dmy(r.at || l.date), L + 44, y);
+      y += 12 * K; doc.text('PREVIOUS TEST DATE:  ' + U(prevTestOf(l, r)), L, y); doc.text('NEXT TEST DATE:  ' + (unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, 12))), R, y, { align:'right' });
       // inspections between the load tests (rule: README "3 monthly"): 6 monthly = one thorough inspection; 3 monthly (the job's
       // freq 3) = an inspection at 3 months, the thorough inspection at 6 months and an inspection at 9 months
       const due = n => unsafe ? 'WHEN REPAIRED' : monthYear(addMonths(r.at || l.date, n));
       const sgs = signsFor(l, r); let bn = 0;
-      const signBlock = (title, gap, jg) => { y += gap * CERT_K; doc.setFontSize(11); const y1 = y;
+      const signBlock = (title, gap, jg) => { y += gap * K; doc.setFontSize(11); const y1 = y;
         doc.text(title, L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
-        y += (jg || 10) * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); fillLine(doc, sgs[bn++], L, R, y1, y, sigSmall); doc.setFontSize(11); };
+        y += (jg || 10) * K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); fillLine(doc, sgs[bn++], L, R, y1, y, sigSmall); doc.setFontSize(11); };
       if (Number(l.freq) === 3){
-        y += 12 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
+        y += 12 * K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
         signBlock('INSPECTION', 12, 8); signBlock('THOROUGH INSPECTION', 9, 8); signBlock('INSPECTION', 9, 8);
       } else {
-        y += 12 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
+        y += 12 * K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
         signBlock('THOROUGH INSPECTION', 15, 12);
       }
-      y += 14 * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);
+      y += 14 * K; certFoot(doc, L);   // y: where the line would have come – too low means the page is drawn closer together
+      return y; };
+      { let k = CERT_K, yEnd = ltPage(k); for (let t = 0; yEnd > CERT_FOOT && t < 4; t++){ doc.deletePage(doc.getNumberOfPages()); doc.addPage(); k *= Math.max(0.5, 0.98 * (CERT_FOOT - CERT_TOP) / (yEnd - CERT_TOP)); yEnd = ltPage(k); } }
     }
     if (!pages) return null; if (!opts.noSave) saveList(l, true);
     const name = idx.length === 1 ? `${isInspCert(l.rows[idx[0]]) ? 'Inspection' : 'Load_Test'}_Certificate_${safe(nos[0].replace('/', '-'))}_${safe(l.customer)}${l.rows[idx[0]].serial ? '_' + safe(l.rows[idx[0]].serial) : ''}_${l.date}.pdf` : `Certificates_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf`;
