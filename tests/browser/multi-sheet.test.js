@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const B = process.env.BASE || 'http:
 const fake = require(__dirname + '/fake-firebase/harness.js');
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
   const DB = { 'admins/a@bc.co.za': { owner:true }, 'users/u-abccoza': { email:'a@bc.co.za', name:'Office Admin' }, 'users/u-abccoza/items/profile': { kind:'profile', name:'Office Admin', signature:'' } };
-  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:900 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:900 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await p.waitForTimeout(800);
   await p.goto(B + 'admin/'); await p.waitForTimeout(1500);
@@ -35,6 +35,9 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     c = await chips(); check('new job from file: chips shown, first sheet chosen', c.length === 2 && /\*$/.test(c[0]), c.join(' | '));
     check('new job from file: site filled from the sheet', await p.inputValue('#njSite') === 'NORTH PLANT', await p.inputValue('#njSite'));
     { const t = await p.innerText('main'); check('area in the description goes to ITEM LOCATION, a make in brackets stays', /BOILER HOUSE/.test(t) && /CRAWL BEAM - 2m/.test(t) && /WEB SLING - 2m - GIANT/.test(t) && /WINELANDS PORK/.test(t) && /HARNESS\(GUNNEBO\)/.test(t), t.slice(t.indexOf('NP-1'), t.indexOf('NP-1') + 400)); }
+    { const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#icen')]); const f = require('os').tmpdir() + '/ms-census.xlsx'; await dl.saveAs(f);
+      const names = await p.evaluate(async b64 => { const wb = XLSX.read(b64, { type:'base64' }); return wb.SheetNames.map(n => n + ':' + XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1 }).slice(0, 4).map(r => r[0]).join('/') + ':' + XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1 }).length); }, fs.readFileSync(f).toString('base64'));
+      check('census layout download: one sheet per site in the census template, month from the file', names.length === 2 && /^NORTH PLANT:TEST CLIENT\/CENSUS OF LIFTING EQUIPMENT\/NOVEMBER 2026\/ITEM NO::/.test(names[0]) && /^SOUTH DEPOT - PAARL:/.test(names[1]), names.join(' | ')); }
     await p.click('[data-invsheet="inv:1"]'); await p.waitForTimeout(300);
     check('new job from file: picking SOUTH changes the site and items', await p.inputValue('#njSite') === 'SOUTH DEPOT - PAARL' && /SD-1/.test(await p.innerText('main')) && !/NP-1/.test(await p.innerText('main')));
   }

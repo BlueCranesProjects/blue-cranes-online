@@ -359,7 +359,8 @@
       rows.push(out);
     }
     if (/^customer name$/i.test(title)) title = '';
-    return { rows, site:site || titleSite, customer:cust || (col.customer == null ? title : ''), skipped };
+    const month = titles.find(x => /\b(19|20)\d\d\b/.test(x) && x.length < 25) || '';
+    return { rows, month, site:site || titleSite || (sheetName && !/^sheet\s*\d*$/i.test(sheetName) ? sheetName : ''), customer:cust || (col.customer == null ? title : ''), skipped };
   }
   // a job made here, from the inventory tab, for one technician
   function newJob(){ const n = S.nj; const tech = String(n.tech || '').trim().toLowerCase(); const customer = String(n.customer || S.invCust || '').trim();
@@ -401,7 +402,7 @@
             <td>${r.errs.length ? `<span class="warn">${esc(r.errs.join('; '))}</span>` : r.warns.length ? `<span class="hint" style="color:var(--warn)">${esc(r.warns.join('; '))}</span>` : '<span class="pill ok">OK</span>'}</td></tr>`).join('')}
           </tbody></table></div>
           ${S.invSkip.length ? `<span class="hint">Left out (not an item): ${S.invSkip.map(x => '“' + esc(x) + '”').join(', ')}</span>` : ''}
-          <button class="btn secondary" id="icen" ${ok.length ? '' : 'disabled'}>⬇ Download this file in our census layout</button>
+          <button class="btn secondary" id="icen" ${ok.length ? '' : 'disabled'}>⬇ Download this file in our census layout${S.book && S.book.inv && S.book.inv.sheets && S.book.inv.sheets.length > 1 ? ' – all ' + S.book.inv.sheets.length + ' sites, a sheet each' : ''}</button>
           </section>` : ''}
       <section class="card wide"><button class="btn primary" id="iload" ${job.ready && !S.busy ? '' : 'disabled'}>${S.busy ? 'Scheduling…' : esc(schedLabel(job, ok.length))}</button>
         <span class="hint">The technician sees the job on their schedule, starts it, marks each item Safe or Unsafe in <b>Client's inventory</b>, and taps <b>Finish job</b> to submit it.</span></section>
@@ -1719,7 +1720,19 @@
   }
   async function saveBook(wb, name){ const buf = await wb.xlsx.writeBuffer(); const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     if (window.BC && BC.saveFile) return BC.saveFile(blob, name); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+  // a client's file with several sheets (sites) → the census template (CUSTOMER / CENSUS OF LIFTING EQUIPMENT / MONTH / ITEM NO · DESCRIPTION ·
+  // MANUFACTURER · TONNAGE · ITEM LOCATION), one sheet per site, the tab named after the site (rule: README "Inventory import – several sheets")
+  function censusSites(book, cust){ const wb = XLSX.utils.book_new(), used = {};
+    book.sheets.forEach(x => { const rows = x.r.rows.filter(r => !r.errs.length); if (!rows.length) return;
+      let nm = (String(x.r.site || x.name).toUpperCase().replace(/[\[\]:*?\/\\]/g, ' ').replace(/\s+/g, ' ').trim() || 'SITE').slice(0, 28); let n = nm, i = 2; while (used[n]) n = nm.slice(0, 26) + ' ' + i++; used[n] = 1;
+      const ws = XLSX.utils.aoa_to_sheet([[String(cust || x.r.customer || 'CUSTOMER NAME').toUpperCase()], ['CENSUS OF LIFTING EQUIPMENT'], [String(x.r.month || monthText(today())).toUpperCase()], ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'ITEM LOCATION:'], [],
+        ...rows.map(r => [r.serial, r.desc, r.make && !/^unknown$/i.test(r.make) ? r.make : '', tonText(r.swl), r.loc].map(v => String(v || '').toUpperCase()))]);
+      ws['!merges'] = [0, 1, 2].map(r => ({ s:{ r, c:0 }, e:{ r, c:4 } })); ws['!cols'] = [20, 44, 20, 12, 24].map(w => ({ wch:w }));
+      XLSX.utils.book_append_sheet(wb, ws, n); });
+    return wb; }
   async function censusFromUpload(btn){
+    const bk = S.book && S.book.inv; if (bk && bk.sheets && bk.sheets.length > 1){ const cust = S.invCust || bk.customer || 'Customer';
+      try { await xlsxReady(); download(censusSites(bk, cust), cust + ' census (' + bk.sheets.length + ' sites).xlsx'); } catch(e){ console.error(e); toast('Could not make the file'); } return; }
     const job = S.jobs.find(j => j.id === S.invJob); const ok = (S.inv || []).filter(r => !r.errs.length); if (!ok.length) return;
     const name = (job && job.customer) || S.invCust || (ok.find(r => r.customer) || {}).customer || 'Customer';
     const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making…';
