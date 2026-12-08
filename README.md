@@ -164,7 +164,8 @@ Everything for a person is under `users/{uid}/items/`:
 
 - Non-quoted jobs (time record on; a quoted job – order nr from the office – has no time record): the client's TIME RECORD is in whole hours (`billHrs` in `cardTimes`, equipment/).
 - **Travel** = travel one way from the time sheet × 2 (to site and back to the workshop), then rounded up to the next hour: 15 min → 1:00, 45 min → 2:00, 1:00 → 2:00.
-- **Site hours** (and WORK HOURS) = time on site rounded up to the next hour; any part of an hour counts: 2:10 → 3:00, 1:00 → 1:00.
+- **Site hours** = time on site rounded up to the next hour; any part of an hour counts: 2:10 → 3:00, 1:00 → 1:00.
+- **WORK HOURS = workshop hours**: extra work done at the workshop. Starts at 0:00; the technician fills it in. TOTAL = travel + site + workshop (older cards, where WORK was a copy of the site hours, keep their old total).
 - Done per day. The real times show under the table on the phone; the technician can still tap a time to change it. The technician's daily time sheet keeps the real times (pay).
 
 ## Certificates (rule)
