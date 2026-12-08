@@ -1053,6 +1053,9 @@
   const hmIn = v => { const m = /^\s*(\d{1,2})(?:[:h.,](\d{1,2}))?\s*$/.exec(String(v || '')); if (!m) return null; const mm = Number(m[2] || 0); return Number(m[1]) + (m[2] && m[2].length === 1 && /[.,]/.test(v) ? mm / 10 : mm / 60); };
   function schedOf(l){ try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); const sid = l.sched || (S.active && S.active.sched); return (sid && ts && ts.schedule && ts.schedule[sid]) || null; } catch(e){ return null; } }
   // the job's days from the time sheet: travel to the job, time on site (the job still busy today: up to now, in 15-minute steps)
+  // total of a time record line; older cards (no ws) had WORK = a copy of the site hours, so it was not added
+  const tmTotal = t => (Number(t.travel) || 0) + (Number(t.site) || 0) + (t.ws ? Number(t.work) || 0 : 0);
+  const billHrs = h => { const m = Math.round((Number(h) || 0) * 60); return m > 0 ? Math.ceil(m / 60) : 0; };
   function cardTimes(l){
     let ts = null; try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
     const jc = jobCore(l.job), mins = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
@@ -1063,7 +1066,11 @@
         if (j.travel != null && j.travel !== '' && !isNaN(Number(j.travel))) tr = Number(j.travel); else if (prev != null && a != null && a >= prev) tr = (a - prev) / 60;
         const mine = (l.sched && j.sched === l.sched) || (jc && jobCore(j.card) === jc);
         if (mine){ let site = Number(j.hrs) || 0; if (!j.done && j.startedAt){ const h = (Date.now() - Date.parse(j.startedAt)) / 3600000; if (h > 0 && h < 24) site = Math.round(h * 4) / 4; }
-          out.push({ date:k, travel:tr || 0, site, work:site }); }
+          // the client is billed in whole hours (rule: README "Job card – billed hours"): travel × 2 (to site and back), then up to the next hour;
+          // site hours up to the next hour (2:10 → 3). WORK = workshop hours: extra work done at the workshop, filled in by the technician, added to the total.
+          // The time sheet keeps the real times for pay.
+          const bt = billHrs((tr || 0) * 2), bs = billHrs(site);
+          out.push({ date:k, travel:bt, site:bs, work:0, ws:true, real:{ travel:Math.round((tr || 0) * 60) / 60, site } }); }
         prev = j.done ? at(j.doneAt, k) : null; }); });
     return out;
   }
@@ -1118,8 +1125,8 @@
         <label class="sw"><input type="checkbox" id="soTimeOn" ${d.timeOn ? 'checked' : ''}><span></span> Add time record</label></div>
         ${d.timeOn ? (d.time.length ? `<table class="sot"><tr><th>Day</th><th>Date</th><th>Travel</th><th>Site</th><th>Work</th><th>Total</th></tr>
           ${d.time.map((t, i) => `<tr><td><b>${esc(day(t.date))}</b></td><td>${esc(new Date(t.date + 'T12:00:00').toLocaleDateString('en-ZA', { day:'numeric', month:'short' }))}</td>
-            ${['travel', 'site', 'work'].map(k => `<td><input data-tm="${i}" data-k="${k}" value="${hm(t[k])}" inputmode="decimal" aria-label="${k} hours"></td>`).join('')}<td><b id="tt${i}">${hm((Number(t.travel) || 0) + (Number(t.site) || 0))}</b></td></tr>`).join('')}</table>
-          <span class="hint">From your time sheet (hours:minutes). Tap a time to change it.</span>` : '<span class="hint">No times on the time sheet for this job yet.</span>')
+            ${['travel', 'site', 'work'].map(k => `<td><input data-tm="${i}" data-k="${k}" value="${hm(t[k])}" inputmode="decimal" aria-label="${k} hours"></td>`).join('')}<td><b id="tt${i}">${hm(tmTotal(t))}</b></td></tr>`).join('')}</table>
+          <span class="hint">From your time sheet, in whole hours for the client: travel × 2 (to site and back) and site hours, rounded up to the next hour. Work = workshop hours – fill in extra work done at the workshop.${d.time.some(t => t.real) ? ' Real times: ' + d.time.filter(t => t.real).map(t => esc(day(t.date)) + ' ' + hm(t.real.travel) + ' travel one way, ' + hm(t.real.site) + ' on site').join('; ') + '.' : ''} Tap a time to change it.</span>` : '<span class="hint">No times on the time sheet for this job yet.</span>')
           : `<span class="hint">No time record on the card${sx.assigned && String(sx.order || '').trim() ? ' – quoted job (the office gave order nr ' + esc(sx.order) + ')' : ''}. Switch it on to add your times.</span>`}</section>
       <section class="card"><h2>Customer's certificate</h2>
         <div class="socert">The above work has been completed / progressed. I have read and confirm this report and time sheet and certify that the work has been done to my satisfaction.</div>
@@ -1147,7 +1154,7 @@
     app.querySelectorAll('[data-yn]').forEach(x => x.onclick = () => { d[x.dataset.yn] = d[x.dataset.yn] === x.dataset.v ? '' : x.dataset.v; keep(); render(); });
     $('soTimeOn').onchange = e => { d.timeOn = e.target.checked; keep(); render(); };
     app.querySelectorAll('[data-tm]').forEach(x => x.onchange = () => { const i = Number(x.dataset.tm), v = hmIn(x.value); if (v == null){ x.value = hm(d.time[i][x.dataset.k]); toast('Type the time as hours:minutes, e.g. 1:30'); return; }
-      d.time[i][x.dataset.k] = v; x.value = hm(v); const t = $('tt' + i); if (t) t.textContent = hm((Number(d.time[i].travel) || 0) + (Number(d.time[i].site) || 0)); keep(); });
+      d.time[i][x.dataset.k] = v; x.value = hm(v); const t = $('tt' + i); if (t) t.textContent = hm(tmTotal(d.time[i])); keep(); });
     const pp = $('soPdf'); if (pp) pp.onclick = async () => { pp.disabled = true; try { const f = await timeCardDoc(l); await BC.saveFiles([f], f.name); } catch(e){ console.error(e); toast('Could not make the PDF'); } pp.disabled = false; };
     (async () => { const jc = jobCore(l.job); const mine = r => r && r.state && r.state.f && jc && jobCore(r.job || r.state.f.jobno) === jc;
       const [fl, cr, mc, pt, tp] = await Promise.all([idbAll('bc-forklift'), idbAll('bc-crane'), idbAll('bc-mancage'), idbAll('bc-pallettruck'), idbAll('bc-tipper')]); const all = [...cr.filter(mine), ...fl.filter(mine), ...mc.filter(mine), ...pt.filter(mine), ...tp.filter(mine)];
@@ -1285,7 +1292,7 @@
       cols.forEach(([t, w]) => { doc.rect(x, y + 6, w, 10); doc.text(t.split('\n'), x + w / 2, y + (t.includes('\n') ? 10 : 12), { align:'center' }); x += w; });
       const days = ['MON', 'TUES', 'WED', 'THURS', 'FRI', 'SAT', 'SUN'], byDay = {}; (c.time || []).forEach(t => { const wd = (new Date(t.date + 'T12:00:00').getDay() + 6) % 7; byDay[wd] = t; });
       days.forEach((dn, k) => { let xx = L; const t = byDay[k], yy = y + 16 + k * rH;
-        const v = t ? [dn, t.date.slice(8, 10) + '/' + t.date.slice(5, 7), hm(t.travel), hm(t.site), hm(t.work), hm((Number(t.travel) || 0) + (Number(t.site) || 0))] : [dn, '', '', '', '', ''];
+        const v = t ? [dn, t.date.slice(8, 10) + '/' + t.date.slice(5, 7), hm(t.travel), hm(t.site), hm(t.work), hm(tmTotal(t))] : [dn, '', '', '', '', ''];
         cols.forEach(([, w], ci) => { doc.rect(xx, yy, w, rH); doc.setFont('helvetica', ci ? 'normal' : 'bold'); doc.setFontSize(ci ? 9.5 : 8); doc.setTextColor(...(ci ? VAL : INK)); if (v[ci]) doc.text(v[ci], xx + 1.6, yy + 4.9); xx += w; }); });
       doc.setTextColor(...INK);
       if (!noMats){ const mx = L + tw, mw = W - tw, n = 9, mh = (16 + 7 * rH) / (n + 1);
