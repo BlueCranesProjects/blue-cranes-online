@@ -306,8 +306,8 @@
     if (!grid.length) throw Object.assign(new Error('empty'), { userMsg: /\.pdf$/.test(name) ? 'No text found in the PDF – a scanned (photo) PDF can\'t be read. Use the Word or Excel file instead.' : 'No table found in the Word file.' });
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(grid), 'Sheet1'); return wb;
   }
-  // a workbook with several sheets (rule: README "Inventory import – several sheets"): every sheet with items is read; the first is shown,
-  // and the office picks another sheet or "All sheets" (items then get their sheet's site as location when they have none)
+  // a workbook with several sheets (rule: README "Inventory import – several sheets"): every sheet with items is read – a sheet is a site;
+  // the first is shown and the office picks another sheet: one job per site
   async function readInv(file){
     const wb = await readBook(file), names = wb.SheetNames || [];
     const all = names.map((n, i) => ({ i, name:String(n).trim(), r:parseInvGrid(XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:'', raw:true, blankrows:true }), String(n).trim()) }));
@@ -315,16 +315,19 @@
     if (!withItems.length) return Object.assign({}, (all[0] || {}).r || { rows:[], site:'', customer:'', skipped:[], noHead:true }, { sheets:[] });
     return Object.assign({}, withItems[0].r, { sheets:withItems.length > 1 ? withItems : [], sheet:withItems.length > 1 ? 0 : null }); }
   // one sheet, or all of them together
-  function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r; if (k !== 'all'){ const x = r.sheets[Number(k)] || r.sheets[0]; return Object.assign({}, x.r, { sheets:r.sheets, sheet:Number(k) }); }
-    const seen = {}, rows = [], skipped = []; let cust = '';
-    r.sheets.forEach(x => { if (!cust && x.r.customer) cust = x.r.customer; skipped.push(...(x.r.skipped || []));
-      x.r.rows.forEach(o => { const c = Object.assign({}, o, { loc:o.loc || x.r.site || x.name, sheet:x.name, warns:(o.warns || []).filter(w => !/in the file twice/.test(w)), line:o.line });
-        const k = up(c.serial); if (k){ if (seen[k]) c.warns.push('item nr is in the file twice (' + seen[k] + ') – check it'); else seen[k] = 'sheet ' + x.name + ', row ' + c.line; } rows.push(c); }); });
-    return { rows, site:'', customer:cust, skipped, sheets:r.sheets, sheet:'all' }; }
+  function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r; const x = r.sheets[Number(k)] || r.sheets[0]; return Object.assign({}, x.r, { sheets:r.sheets, sheet:Number(k) }); }
   // the sheet chooser shown under the file name (ctx: which import it belongs to)
   function sheetChips(ctx, r){ if (!r || !r.sheets || r.sheets.length < 2) return '';
-    return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${r.sheets.length} sheets with items</b> – pick the one for this job, or all of them together (each item then gets its sheet's site as location):</span>
-      <div class="chips">${r.sheets.map((x, k) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${r.sheet === k}">${esc(x.r.site || x.name)} · ${x.r.rows.length}</button>`).join('')}<button class="chip" data-invsheet="${ctx}:all" aria-pressed="${r.sheet === 'all'}">All sheets · ${r.sheets.reduce((a, x) => a + x.r.rows.length, 0)}</button></div></div>`; }
+    return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${r.sheets.length} sheets with items</b> – each sheet is a site: pick the one for this job (the next site is its own job, same file):</span>
+      <div class="chips">${r.sheets.map((x, k) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${r.sheet === k}">${esc(x.r.site || x.name)} · ${x.r.rows.length}</button>`).join('')}</div></div>`; }
+  // the area on the site written into the description – "CRAWL BEAM (BOILER HOUSE)", "WEB SLING - 2m @WINELANDS PORK-GIANT" –
+  // goes to ITEM LOCATION (rule: README "Inventory import – several sheets"); brackets with a make, e.g. (GUNNEBO), stay
+  const AREA_W = /\b(HOUSE|ROOM|BAY|WORKSHOP|STORES?|PLANT|BUILDING|FACTORY|WAREHOUSE|AREA|YARD|SECTION|DOCK|OFFICE|KITCHEN|HALL|ROOF|LEVEL|FLOOR|CELLAR|BOILER|WORKS|MILL|SHED|TOWER|PUMP|SILO|BAKERY|DEPOT|GATE|PIT|LAB|STATION|WING|BASEMENT|MEZZANINE)\b/i;
+  function areaOf(desc){ let d = String(desc || ''), loc = '';
+    const at = /\s*@\s*([^@]+)$/.exec(d);
+    if (at){ const parts = at[1].split(/\s*-\s*/).map(x => x.trim()).filter(Boolean); loc = parts.shift() || ''; d = d.slice(0, at.index).replace(/[\s-]+$/, ''); if (parts.length) d += ' - ' + parts.join(' - '); }
+    else { const br = /\s*\(([^()]{2,40})\)/.exec(d); if (br && AREA_W.test(br[1])){ loc = br[1].trim(); d = (d.slice(0, br.index) + ' ' + d.slice(br.index + br[0].length)).replace(/\s+/g, ' ').replace(/\s+-\s*-\s+/g, ' - ').trim(); } }
+    return { desc:d.replace(/^[\s-]+|[\s-]+$/g, ''), loc }; }
   function parseInvGrid(grid, sheetName){
     const t = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
     let hr = -1, best = 1; for (let i = 0; i < Math.min(grid.length, 25); i++){ const n = new Set((grid[i] || []).map(hkey).filter(Boolean)).size; if (n > best){ best = n; hr = i; } }
@@ -347,6 +350,7 @@
           last.note = (last.note ? last.note + '; ' : '') + nt; continue; } }
       if (filled.length === 1 && filled[0] === col.serial && col.desc != null && /[=:]|\s\S+\s/.test(t(g[col.serial]))){ skipped.push(t(g[col.serial])); continue; }   // a footer line such as "RED = UNSAFE FOR USE"
       const out = { line:i + 1, customer:t(get('customer')), loc:t(get('loc')), serial:t(get('serial')), desc:t(get('desc')), make:t(get('make')), swl:swlIn(get('swl'), swlUnit), job:t(get('job')), note:'', errs:[], warns:[] };
+      if (!out.loc && out.desc){ const a = areaOf(out.desc); if (a.loc){ out.loc = a.loc; out.desc = a.desc; } }
       if (!site && t(get('site'))) site = t(get('site')); if (!cust && out.customer) cust = out.customer;
       if (!(out.customer || out.loc || out.serial || out.desc || out.make || out.swl)) continue;
       if (!out.serial && !out.desc) out.errs.push('serial nr or description needed');

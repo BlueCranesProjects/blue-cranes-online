@@ -152,10 +152,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Inventory import – several sheets (rule)
 
 - A client's Excel file with several sheets (one per site, e.g. AES AFRICA: MARTIN & MARTIN, APL CARTONS, TWINSAVER …) is read sheet by sheet (`readInv` → `parseInvGrid` per sheet). Empty sheets are left out.
-- Every import screen (New job from the client's file, ⬆ Add inventory, New paper job, Import into a paper job) shows a chip per sheet with its item count, plus **All sheets**. The first sheet is chosen; tapping another loads its items (`invSheet`).
+- **Each sheet is a site; one job per site.** Every import screen (New job from the client's file, ⬆ Add inventory, New paper job, Import into a paper job) shows a chip per sheet with its item count; the first sheet is chosen, tapping another loads its items (`invSheet`). There is no "all sheets": the next site is its own job from the same file.
 - Client = the first title line (e.g. AES AFRICA). Site = the title line that names the site (not "census / lifting equipment / inventory" and not the month and year), else the sheet name. Choosing another sheet changes the site unless it was typed by hand.
-- **All sheets**: all items together; an item without a location gets its sheet's site as ITEM LOCATION. An item nr in two sheets is flagged.
-- Normal use: one job (or paper job) per site – the same file, a different sheet each time.
+- **Area on the site = ITEM LOCATION.** When the file has no location column, an area written in the description moves to ITEM LOCATION (`areaOf`): "@ …" (WEB SLING - 2m @WINELANDS PORK-GIANT → WEB SLING - 2m - GIANT, location WINELANDS PORK) and brackets with an area word such as HOUSE, ROOM, WORKSHOP, STORE, PLANT, BAY (CRAWL BEAM (BOILER HOUSE) → location BOILER HOUSE). Brackets with a make, e.g. HARNESS(GUNNEBO), stay in the description.
 - Red / blue font colours in old .xls files can't be read, so Safe / Unsafe / Not found is not imported – it is marked on the job as usual.
 
 ## Certificates (rule)
