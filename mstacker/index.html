@@ -264,6 +264,7 @@
       <div class="full"><label for="serial">Serial no</label><input id="serial"></div>
       <div class="full"><div><label for="swl">SWL</label><div class="unit"><input id="swl" inputmode="decimal" placeholder="2000"><span>kg</span></div></div>
         <div style="display:none"><label for="persons">Equipment ID</label><input id="persons" placeholder="e.g. PT-03"></div></div>
+      <div class="full pair two"><div><label for="lc">Load centre</label><div class="unit"><input id="lc" inputmode="numeric" placeholder="500"><span>mm</span></div></div><div><label for="mh">Mast height</label><div class="unit"><input id="mh" inputmode="numeric" placeholder="1600"><span>mm</span></div></div></div>
       <div class="full" id="tlBox" hidden><label for="testLoad">Test load <span style="font-weight:400">(load test – as the manufacturer allows)</span></label><div class="unit"><input id="testLoad" inputmode="decimal" placeholder="2000"><span>kg</span></div></div>
       <div><label for="location">Location <span style="font-weight:400">(where it's used)</span></label><input id="location" placeholder="e.g. Workshop"></div>
       <div style="display:none"><label for="site">Site address <span style="font-weight:400">(town)</span></label><input id="site" placeholder="e.g. Ceres"></div>
@@ -348,13 +349,13 @@ const MC_ITEMS=[
   ["B","Hand pump and pump handle"],["B","Foot pump pedal (where fitted)"],["B","Hydraulic cylinder – rod and seals"],["B","Release / lowering valve"],["B","Oil level and reservoir"],["B","Oil leaks"],
   ["C","Steering / castor wheels"],["C","Load wheels (front)"],["C","Parking brake / floor lock"],["C","Push handles and grips"],
   ["D","Identification and capacity plate (SWL)"],["D","Load chart / capacity at height"],["D","Safety and operating labels"],["D","No unauthorised modifications"],
-  ["E","Lifting – smooth, to full height"],["E","Holds position – no sinking"],["E","Controlled lowering"],["E","Brake / floor lock holds"],["E","Manoeuvring and stability"],
+  ["E","Lifting – smooth, to full height"],["E","Holds position – no sinking"],["E","Controlled lowering"],["E","Manoeuvring and stability"],
   ["F","Test load raised to full height"],["F","Load held – no sinking or creep"],["F","No leaks or deformation under load"],["F","Controlled lowering with load"]];
 const COLS=[["lt","L/T","Long travel"],["ct","C/T","Cross travel"],["h","H","Hoist"],["ah","A/H","Aux hoist"]];   // (crane parts – not used here)
 const GREY={};
 const ROWS=MC_ITEMS.map(([sec,t],k)=>({id:"q"+(k+1),n:k+1,no:String(k+1),name:t,kind:"one",sec}));
 const RV={ok:"✓",w:"W",x:"X",na:"N/A"};
-const FIELDS=["customer","date","jobno","details","make","model","refurbBy","refurbYear","serial","swl","persons","testLoad","location","site","docno","prevLoad","nextInsp","nextLoad","remarks","engName","custName"];
+const FIELDS=["customer","date","jobno","details","make","model","refurbBy","refurbYear","serial","swl","lc","mh","persons","testLoad","location","site","docno","prevLoad","nextInsp","nextLoad","remarks","engName","custName"];
 const KEY="bc-mstacker-draft-v1",JOBKEY="bc-mstacker-jobs",LMIKEY="bc-crane-lmi",DKEY="bc-mstacker-drafts";
 function blank(){return{type:"INSPECTION",f:{},parts:{lt:true,ct:true,h:true,ah:false},res:{},val:{F:"",G:"",H:""},note:{},status:null,wr:{insp:false,load:false},photo:{},quote:{},sig:{sigEng:null,sigCust:null,sigUt:null},row:null,list:null};}
 let state=blank();
@@ -419,7 +420,7 @@ function jdRender(){const h=$("jdHead");if(!h)return;const miss=jdMissing();if(j
   const sc=$("jdSc");sc.textContent=miss.length?miss.length+" to fill in":"✓ Done";sc.classList.toggle("full",!miss.length);
   const U=v=>esc(String(v||"").toUpperCase()),mm=v=>/^n\/a$/i.test(String(v||""))?"N/A":v?esc(v)+" mm":"";
   const l1=[U(f.customer)||'<span class="miss">No customer</span>',esc(f.jobno||""),f.docno?"<b>"+esc(f.docno)+"</b>":""].filter(Boolean).join(" · ");
-  const l2=[U(f.details),U(f.make),f.serial?"Serial "+U(f.serial):"",f.swl?esc(f.swl)+" kg":"",U(f.location)].filter(Boolean).join(" · ");
+  const l2=[U(f.details),U(f.make),f.serial?"Serial "+U(f.serial):"",f.swl?esc(f.swl)+" kg"+(f.lc?" @ "+esc(f.lc)+" mm":""):"",f.mh?"Mast "+esc(f.mh)+" mm":"",U(f.location)].filter(Boolean).join(" · ");
   $("jdSum").innerHTML=open?"":l1+(l2?"<br>"+l2:"")+(miss.length?'<br><span class="miss">Still to fill in: '+miss.join(", ")+"</span>":"");$("jdSum").style.display=open?"none":"";}
 function render(){jdRender();subBtn();
   let done=0,tot=0;
@@ -799,6 +800,8 @@ async function buildPdf(st,opts){
     cell(L,y,150,"CUSTOMER :",U(f.customer));cell(L+150,y,W-150,"DATE :",fmt(f.date));y+=rh;
     cell(L,y,75,"MANUFACTURER :",U(f.make));cell(L+75,y,75,"MODEL :",U(f.model));cell(L+150,y,W-150,"JOB NO :",f.jobno);y+=rh;
     cell(L,y,70,"SERIAL NO :",U(f.serial));cell(L+70,y,80,"LOCATION :",U(f.location));cell(L+150,y,W-150,"SWL :",sw?kgT(sw)+" KG":U(f.swl));y+=rh;
+    // load centre and mast height, as on the forklift reports
+    cell(L,y,75,"LOAD CENTRE :",f.lc?String(f.lc).trim()+" MM":"");cell(L+75,y,W-75,"MAST HEIGHT :",f.mh?String(f.mh).trim()+" MM":"");y+=rh;
     // refurbished: by whom and when
     if(String(f.refurbBy||"").trim()||String(f.refurbYear||"").trim()){cell(L,y,130,"REFURBISHED BY :",U(f.refurbBy));cell(L+130,y,W-130,"YEAR REFURBISHED :",f.refurbYear||"");y+=rh;}
     y+=2;   // (no description, site, equipment ID or test load on this report)
