@@ -149,6 +149,15 @@ Everything for a person is under `users/{uid}/items/`:
 - The items are added to the job's office list (`job.inv`); items already on it (same item no, or for items without a number the same description, location, make and SWL) are left out, so loading the same file twice does nothing.
 - The technician's Client's inventory picks the new items up when it is opened (`loadOffice`, also while the job is busy); items the technician already added with the same item no are not doubled.
 
+## Inventory import – several sheets (rule)
+
+- A client's Excel file with several sheets (one per site, e.g. AES AFRICA: MARTIN & MARTIN, APL CARTONS, TWINSAVER …) is read sheet by sheet (`readInv` → `parseInvGrid` per sheet). Empty sheets are left out.
+- Every import screen (New job from the client's file, ⬆ Add inventory, New paper job, Import into a paper job) shows a chip per sheet with its item count, plus **All sheets**. The first sheet is chosen; tapping another loads its items (`invSheet`).
+- Client = the first title line (e.g. AES AFRICA). Site = the title line that names the site (not "census / lifting equipment / inventory" and not the month and year), else the sheet name. Choosing another sheet changes the site unless it was typed by hand.
+- **All sheets**: all items together; an item without a location gets its sheet's site as ITEM LOCATION. An item nr in two sheets is flagged.
+- Normal use: one job (or paper job) per site – the same file, a different sheet each time.
+- Red / blue font colours in old .xls files can't be read, so Safe / Unsafe / Not found is not imported – it is marked on the job as usual.
+
 ## Certificates (rule)
 
 - Load test certificate: lifting machinery – cranes, gantries, hoists, chain blocks, lever hoists, winches / Tirfors. With a report: SEE REPORT … under the remarks, no reason.
@@ -235,7 +244,7 @@ Everything for a person is under `users/{uid}/items/`:
 ## Certificates fit on the A4 page (rule)
 
 - The LME 017 line sits at the same height (282 mm, `CERT_FOOT`) on every certificate of every kind (load test, forklift / stacker, inspection, harness, man cage, shelving). When 3 monthly lines, span / deflection etc. would reach it, the load test page is drawn again closer together (equipment `ltPage`, forklift `buildCert`).
-- Forklift / stacker load test certificates (paper jobs and technicians' forklift reports in Admin) follow the job's 3 monthly too: INSPECTION, THOROUGH INSPECTION, INSPECTION, with the signed lines filled in like the other certificates.
+- Forklift / stacker load test certificates (paper jobs, technicians' forklift reports in Admin, and on the technician's phone – there the job's freq comes from its client's inventory or the time sheet's job) follow the job's 3 monthly too: INSPECTION, THOROUGH INSPECTION, INSPECTION, with the signed lines filled in like the other certificates.
 
 ## Inventory list – unsafe and not found (rule)
 

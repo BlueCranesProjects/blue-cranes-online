@@ -935,6 +935,13 @@ async function buildCert(st){
       const ls=Object.values(all).filter(x=>x&&x.ut&&x.ut.name);const l=ls.find(x=>(x.rows||[]).some(r=>(st.row&&r.id===st.row)||(rid&&r.fl===rid)))||(jc&&ls.filter(x=>jobCore(x.job||"")===jc).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0))[0]);
       if(l){const ju=l.ut,same=String(st.f.utName||"").trim().toLowerCase()===String(ju.name).trim().toLowerCase();st.f.utName=ju.name;st.f.utLmi=ju.lmi||(same?st.f.utLmi:"")||"";st.sig.sigUt=ju.sig||(same?st.sig.sigUt:null)||null;}}catch(e){}
     const u=utSaved();if(!st.f.utName&&!st.sig.sigUt&&(u.name||u.sig)){st.f.utName=u.name||"";st.f.utLmi=u.lmi||"";st.sig.sigUt=u.sig||null;}else if(st.f.utName&&!st.sig.sigUt&&u.sig&&(!u.name||String(u.name).trim().toLowerCase()===String(st.f.utName).trim().toLowerCase())){st.sig.sigUt=u.sig;if(!st.f.utLmi)st.f.utLmi=u.lmi||"";}}
+  // 3 monthly: Admin passes it (st.freq); on the phone it comes from the job – its client's inventory (freq 3) or the time sheet's job
+  if(st&&st.freq==null){try{const rid=st._rid||(st.f&&st.f.docno)||"",jc=jobCore((st.f&&st.f.jobno)||"");
+    const all=JSON.parse(localStorage.getItem("bco-equipment")||"{}")||{},ls=Object.values(all).filter(x=>x&&x.rows);
+    const l=ls.find(x=>(x.rows||[]).some(r=>(st.row&&r.id===st.row)||(rid&&r.fl===rid)))||(jc&&ls.filter(x=>jobCore(x.job||"")===jc).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0))[0]);
+    let fq=l&&Number(l.freq)===3?3:0;
+    if(!fq&&jc){const ts=JSON.parse(localStorage.getItem("dts-v1")||"{}")||{};if(Object.values(ts.schedule||{}).some(x=>x&&jobCore(x.card||"")===jc&&Number(x.freq)===3))fq=3;}
+    if(fq)st.freq=fq;}catch(e){}}
   const {jsPDF}=window.jspdf,f=st.f;let doc=new jsPDF({unit:"mm",format:"a4"});
   const NAVY=[27,47,110],YEL=[245,196,0],RED=[190,30,30],INK=[20,24,40],L=20,R=190;
   // 3 monthly (the job's freq 3): INSPECTION, THOROUGH INSPECTION, INSPECTION; the lines signed on later inspections (st.signs, from the inventory)
