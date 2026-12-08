@@ -168,6 +168,15 @@ Everything for a person is under `users/{uid}/items/`:
 - **WORK HOURS = workshop hours**: extra work done at the workshop. Starts at 0:00; the technician fills it in. TOTAL = travel + site + workshop (older cards, where WORK was a copy of the site hours, keep their old total).
 - Done per day. The real times show under the table on the phone; the technician can still tap a time to change it. The technician's daily time sheet keeps the real times (pay).
 
+## Manual stacker (rule)
+
+- Manual (hand-pump) pedestrian stackers have their own inspection / load test report (mstacker/, report numbers MS<job>.n), like pallet trucks and tippers. Same layout as every report; no SANS standard, so the SANS line stays empty.
+- Checklist: mast, forks & structure; hydraulic (hand / foot pump, cylinder, release valve, oil); wheels, brake & handles; safety & markings; functional checks; load test (load test only).
+- Like the forklift reports, the report has LOAD CENTRE and MAST HEIGHT (mm) in a row under SERIAL NO / LOCATION / SWL.
+- An inventory item is a manual stacker when its description says stacker and manual / hand / pump, and not electric, battery, powered, reach, walkie or rider (or it already has a manual stacker report). It gets "Manual stacker – open a report" (Inspection / Load test) and a **load test certificate** (lifting machinery), with SEE REPORT MS….
+- Electric pedestrian stackers stay on the forklift report (Electric stacker, S numbers) with the forklift / stacker certificate.
+- Unlike pallet trucks and tippers, manual stackers are repaired: W / X items get the For quote box and the technician's copy.
+
 ## Certificates (rule)
 
 - Load test certificate: lifting machinery – cranes, gantries, hoists, chain blocks, lever hoists, winches / Tirfors. With a report: SEE REPORT … under the remarks, no reason.

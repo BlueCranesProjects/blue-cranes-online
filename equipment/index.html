@@ -294,7 +294,7 @@
       Object.values(S.lists).forEach(l => { if (!seen[l.id] || ahead[l.id]) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); });
       if (S.cur && S.lists[S.cur.id] && S.lists[S.cur.id] !== S.cur){ S.cur = S.lists[S.cur.id]; lsSave(); render(); return; }
       let fixed = false; const core = j => String(j || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '');
-      const fixNo = no => { const t = String(no || '').trim(); if (!/\.\d+$/.test(t) || /^(CR|MC|PT|TP)/i.test(t) || /^S(?=\d)/i.test(t)) return t; return 'F' + core(/^F/i.test(t) ? t.slice(1) : t); };
+      const fixNo = no => { const t = String(no || '').trim(); if (!/\.\d+$/.test(t) || /^(CR|MC|PT|TP|MS)/i.test(t) || /^S(?=\d)/i.test(t)) return t; return 'F' + core(/^F/i.test(t) ? t.slice(1) : t); };
       Object.values(S.lists).forEach(l => { let c = false; (l.rows || []).forEach(x => {
         if (x.report && x.report.no && fixNo(x.report.no) !== x.report.no){ x.report.no = fixNo(x.report.no); c = true; }
         if (x.report && x.report.cert && /^CC(?=\d)/i.test(x.report.cert)){ x.report.cert = 'C' + x.report.cert.slice(2); c = true; }
@@ -311,7 +311,7 @@
       const N = v => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
       const job = jc(l.job || S.active.card); if (!job) return;
       let fixed = 0;
-      for (const [src, key, link] of [['../crane/?embed=1', 'BCC', 'cr'], ['../forklift/?embed=1', 'BCF', 'fl'], ['../mancage/?embed=1', 'BCM', 'mc'], ['../pallettruck/?embed=1', 'BCP', 'pt'], ['../tipper/?embed=1', 'BCT', 'tp']]){
+      for (const [src, key, link] of [['../crane/?embed=1', 'BCC', 'cr'], ['../forklift/?embed=1', 'BCF', 'fl'], ['../mancage/?embed=1', 'BCM', 'mc'], ['../pallettruck/?embed=1', 'BCP', 'pt'], ['../tipper/?embed=1', 'BCT', 'tp'], ['../mstacker/?embed=1', 'BCK', 'ms']]){
         // quick look in the phone's saved reports first; the report page is only loaded when something needs putting back
         const db = src.split('/')[1]; const saved = await new Promise(res => { try { const q = indexedDB.open('bc-' + db, 1); q.onupgradeneeded = () => q.result.createObjectStore('reports', { keyPath:'id' });
           q.onsuccess = () => { try { const g = q.result.transaction('reports').objectStore('reports').getAll(); g.onsuccess = () => { res(g.result || []); q.result.close(); }; g.onerror = () => { res([]); q.result.close(); }; } catch(e){ res([]); } }; q.onerror = () => res([]); } catch(e){ res([]); } });
@@ -354,8 +354,10 @@
   const FLRX = /fork\s*-?\s*lift|reach\s*truck|reach\s*stacker|\bstacker\b|order\s*picker|telehandler|counter\s*balance|side\s*loader|\bfork\s*truck/i;
   const NOTFL = /jib|attachment|spreader|sling|hook|shackle|chain|extension|tine|fork\s*arm|clamp|bucket|cage|platform|basket/i;
   // electric pedestrian stackers use the forklift report with the Stacker choice (report number S…)
-  const isStacker = r => /pedestrian|walkie|\bstacker\b/i.test((r.desc || '') + ' ' + (r.make || '')) && !/reach\s*stacker/i.test(r.desc || '');
-  const isForklift = r => { const t = (r.desc || '') + ' ' + (r.make || ''); return !!(r.fl || (FLRX.test(t) && !NOTFL.test(r.desc || ''))); };
+  // manual (hand-pump) pedestrian stackers have their own report (mstacker/) and a load test certificate (rule: README "Manual stacker")
+  const isManStacker = r => !r.fl && (!!r.ms || (/stacker/i.test(r.desc || '') && /manual|\bhand\b|hand\s*-?\s*(pump|operated)|\bpump\b/i.test(r.desc || '') && !/electric|battery|powered|reach|walkie|rider|ride\s*-?\s*on/i.test(r.desc || '')));
+  const isStacker = r => /pedestrian|walkie|\bstacker\b/i.test((r.desc || '') + ' ' + (r.make || '')) && !/reach\s*stacker/i.test(r.desc || '') && !isManStacker(r);
+  const isForklift = r => { const t = (r.desc || '') + ' ' + (r.make || ''); return !!(r.fl || (FLRX.test(t) && !NOTFL.test(r.desc || '') && !isManStacker(r))); };
   // the started time-sheet job this inventory belongs to (forklift reports need a started job)
   function startedJob(){
     try { const a = S.active; if (!a) return null; const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); if (!ts) return null;
@@ -398,7 +400,7 @@
   const FP_ORDER = FP_CATS.map(c => c[0]).sort();
   const GROUPS = [
     ...FP_CATS.map(([n]) => [n, r => fpCat(r) === n]),
-    ['Man cages', r => isManCage(r)], ['Forklifts & stackers', r => isForklift(r)],
+    ['Man cages', r => isManCage(r)], ['Forklifts & stackers', r => isForklift(r) || isManStacker(r)],
     ['Load beams & spreaders', r => /load\s*beam|lifting\s*beam|spreader|lifting\s*frame/i.test(r.desc || '')],
     ['Cranes & gantries', r => /crane|gantry|\bjib\b|monorail|runway|davit|a\s*-?\s*frame/i.test(r.desc || '')],
     ['Chain blocks', r => /chain\s*block|block\s*(and|&)\s*tackle|\bc\s*\/?\s*b\b/i.test(r.desc || '')],
@@ -451,7 +453,7 @@
     const rank = g => { const k = GORDER.indexOf(g); return k < 0 ? (g === 'New items' ? 9999 : 1000) : k; };
     return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])); }
   // can be marked Safe together with its group: small equipment that has no report of its own
-  const canBulk = r => !r.status && !!(r.serial || r.desc) && !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc && !r.pt && !r.tp;
+  const canBulk = r => !r.status && !!(r.serial || r.desc) && !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc && !r.pt && !r.tp && !r.ms;
   // MEWPs (mobile elevating work platforms, scissor lifts, cherry pickers) are lifting machinery, not man cages
   const MEWPRX = /mewp|elevating\s*work\s*platform|scissor\s*lift(?!\s*table)|cherry\s*picker|boom\s*lift|aerial\s*(work\s*)?platform/i;
   const isManCage = r => !!r.mc || !MEWPRX.test(r.desc || '') && /man\s*-?\s*cage|work(ing)?\s*platform|personnel\s*(basket|cage|carrier)|man\s*basket|\bcradle\b|access\s*cage/i.test(r.desc || '');
@@ -492,7 +494,8 @@
   // floor-mounted hydraulic (bin / crate) tippers: their own inspection / load test report (tipper/)
   const isTipper = r => !!r.tp || (/tipper|tipping\s*(unit|frame|machine)/i.test(r.desc || '') && !/truck|trailer|lorry|bakkie/i.test(r.desc || ''));
   function openTipper(i, type){ return openReportPage(i, type, 'bco-tp-item', 'TP', '../tipper/', 'Hydraulic tipper'); }
-  const isCrane = r => { const d = r.desc || ''; if (isForklift(r) || isManCage(r) || isPalletTruck(r) || isTipper(r)) return false; if (r.cr) return true;
+  function openManStacker(i, type){ return openReportPage(i, type, 'bco-ms-item', 'MS', '../mstacker/', 'Manual stacker'); }
+  const isCrane = r => { const d = r.desc || ''; if (isForklift(r) || isManCage(r) || isPalletTruck(r) || isTipper(r) || isManStacker(r)) return false; if (r.cr) return true;
     return /crane|hoist|winch|tirfor|gantry|monorail|runway|beam/i.test(d) && !/clamp|spreader|lifting\s*beam|sling|shackle|harness|lanyard|chain\s*block|lever\s*(hoist|block)|lever\b/i.test(d) && !(/trolley/i.test(d) && !/hoist|crane/i.test(d)); };
   function openCrane(i, type){
     const l = S.cur; const r = l && l.rows[i]; if (!r) return;
@@ -512,7 +515,7 @@
   // gantries and load / lifting beams get a deflection test (span, test load, measured deflection, allowed = span ÷ ratio)
   const isBeam = r => /gantry|beam|monorail|runway|crane/i.test(r.desc || '') && !/clamp|trolley|spreader|lifting\s*beam/i.test(r.desc || '');
   // lifting machines that get a load test certificate (forklifts have their own report and certificate; tackle and harnesses get none)
-  const MACHINE = /crane|gantr(y|ies)|beam|monorail|runway|hoist|chain\s*block|lever\s*block|lever\s*hoist|winch|tirfor|lifter|spreader|lifting\s*frame|a\s*-?\s*frame|pallet\s*(jack|truck)|lift\s*truck|car\s*lift|vehicle\s*lift|[24]\s*-?\s*post\s*(car\s*)?lift|mewp|elevating\s*work\s*platform|scissor\s*lift|cherry\s*picker|boom\s*lift|tail\s*-?\s*lift|drum\s*(lifter|handler)|tipper|tipping\s*(unit|frame|machine)/i;
+  const MACHINE = /crane|gantr(y|ies)|beam|monorail|runway|hoist|chain\s*block|lever\s*block|lever\s*hoist|winch|tirfor|lifter|spreader|lifting\s*frame|a\s*-?\s*frame|pallet\s*(jack|truck)|lift\s*truck|car\s*lift|vehicle\s*lift|[24]\s*-?\s*post\s*(car\s*)?lift|mewp|elevating\s*work\s*platform|scissor\s*lift|cherry\s*picker|boom\s*lift|tail\s*-?\s*lift|drum\s*(lifter|handler)|tipper|tipping\s*(unit|frame|machine)|stacker/i;
   const TACKLE = /sling|shackle|\bhook\b|eye\s*bolt|eye\s*nut|clamp|harness|lanyard|swivel|master\s*link|turnbuckle|rigging\s*screw|grab|trolley(?!.*hoist)|spreader|lifting\s*(beam|frame|bar|lug|point|clutch|magnet)|c[\s-]*hook|vacuum\s*lifter|\bring\b|wire\s*rope|round\s*sling|endless|bow\b/i;
   // lifting tackle (slings, shackles, eye bolts, spreader beams, plate grabs…): inspection certificate, DMR 18(10), every 3 months
   const isTackle = r => { const d = r.desc || ''; if (isForklift(r) || isHarness(r)) return false; return TACKLE.test(d) && !/hoist|crane|gantry|chain\s*block|lever\s*(block|hoist)|winch|tirfor|monorail|runway/i.test(d); };
@@ -919,10 +922,11 @@
           ${PAPER && isForklift(r) && !paperInsp(l) ? flPaperBox(r, i) : ''}
           ${PAPER && !isSup(l) && !paperInsp(l) && (isForklift(r) || (isCertItem(r) && !isInspCert(r))) ? prevBox(l, r, i) : ''}
           ${PAPER && !isSup(l) && (isForklift(r) || isManCage(r) || (isCertItem(r) && !isInspCert(r))) ? `<div class="field"><label for="rp${i}">Report number <span style="font-weight:400">(from the paper, if there is one – e.g. CR7101.1, F7101.2, MC7101.1)</span></label><input id="rp${i}" data-rep="${i}" value="${esc((r.report && r.report.no) || '')}" autocapitalize="characters" placeholder="Leave empty if there is no report"></div>` : ''}
-          ${!PAPER && isForklift(r) ? `<div class="flbar"><span>${FL} ${isStacker(r) ? 'Stacker' : 'Forklift'} – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-flopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-flopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
+          ${!PAPER && isForklift(r) ? `<div class="flbar"><span>${FL} ${isStacker(r) ? 'Electric stacker' : 'Forklift'} – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-flopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-flopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${!PAPER && isManCage(r) ? `<div class="flbar"><span>🧺 Man cage – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-mcopen="${i}">Inspection</button></div></div>` : ''}
           ${!PAPER && isPalletTruck(r) ? `<div class="flbar"><span>🛒 Pallet truck – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-ptopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-ptopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${!PAPER && isTipper(r) && !isPalletTruck(r) ? `<div class="flbar"><span>⚙️ Hydraulic tipper – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-tpopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-tpopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
+          ${!PAPER && isManStacker(r) ? `<div class="flbar"><span>⚙️ Manual stacker – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-msopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-msopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${!PAPER && isCrane(r) ? `<div class="flbar"><span>🏗 Crane / hoist – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-cropen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-cropen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${r.auto && rep ? `<div class="from">${FL}<span>Added from <b>${esc(rep.type)}</b> ${esc(rep.no)}${rep.cert ? ' · Cert ' + esc(certNoOf(l, i)) : ''}</span></div>` : ''}
           <div class="top"><div class="field" style="flex:1"><label for="s${i}">Serial nr</label><input id="s${i}" data-f="serial" value="${esc(r.serial)}" autocapitalize="characters" ${ro}></div>
@@ -1157,7 +1161,7 @@
       d.time[i][x.dataset.k] = v; x.value = hm(v); const t = $('tt' + i); if (t) t.textContent = hm(tmTotal(d.time[i])); keep(); });
     const pp = $('soPdf'); if (pp) pp.onclick = async () => { pp.disabled = true; try { const f = await timeCardDoc(l); await BC.saveFiles([f], f.name); } catch(e){ console.error(e); toast('Could not make the PDF'); } pp.disabled = false; };
     (async () => { const jc = jobCore(l.job); const mine = r => r && r.state && r.state.f && jc && jobCore(r.job || r.state.f.jobno) === jc;
-      const [fl, cr, mc, pt, tp] = await Promise.all([idbAll('bc-forklift'), idbAll('bc-crane'), idbAll('bc-mancage'), idbAll('bc-pallettruck'), idbAll('bc-tipper')]); const all = [...cr.filter(mine), ...fl.filter(mine), ...mc.filter(mine), ...pt.filter(mine), ...tp.filter(mine)];
+      const [fl, cr, mc, pt, tp, ms] = await Promise.all([idbAll('bc-forklift'), idbAll('bc-crane'), idbAll('bc-mancage'), idbAll('bc-pallettruck'), idbAll('bc-tipper'), idbAll('bc-mstacker')]); const all = [...cr.filter(mine), ...fl.filter(mine), ...mc.filter(mine), ...pt.filter(mine), ...tp.filter(mine), ...ms.filter(mine)];
       const txt = all.map(r => r.state.f.docno).filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric:true })).join(', ');
       S.soReps = txt; const h = $('soReps'); if (h && all.length) h.textContent = all.length + (all.length === 1 ? ' report: ' : ' reports: ') + txt;
     })();
@@ -1201,7 +1205,7 @@
     const pdfOf = a => ({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
     { let t = null; try { say && say('Forklift reports…'); t = await forkliftTools(); const ps = []; for (const r of mine(await t.api.reports(), 'fl')) ps.push(pdfOf(await t.api.buildPdf(JSON.parse(JSON.stringify(r.state)))));
         if (ps.length) files.push(await onePdf(ps, `Forklift_reports_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf`)); } catch(e){ console.error(e); } finally { if (t) t.done(); } }
-    for (const [src, key, link, what, label] of [['../crane/?embed=1', 'BCC', 'cr', 'Crane_hoist_reports', 'Crane / hoist reports…'], ['../mancage/?embed=1', 'BCM', 'mc', 'Man_cage_reports', 'Man cage reports…'], ['../pallettruck/?embed=1', 'BCP', 'pt', 'Pallet_truck_reports', 'Pallet truck reports…'], ['../tipper/?embed=1', 'BCT', 'tp', 'Hydraulic_tipper_reports', 'Hydraulic tipper reports…']]){
+    for (const [src, key, link, what, label] of [['../crane/?embed=1', 'BCC', 'cr', 'Crane_hoist_reports', 'Crane / hoist reports…'], ['../mancage/?embed=1', 'BCM', 'mc', 'Man_cage_reports', 'Man cage reports…'], ['../pallettruck/?embed=1', 'BCP', 'pt', 'Pallet_truck_reports', 'Pallet truck reports…'], ['../tipper/?embed=1', 'BCT', 'tp', 'Hydraulic_tipper_reports', 'Hydraulic tipper reports…'], ['../mstacker/?embed=1', 'BCK', 'ms', 'Manual_stacker_reports', 'Manual stacker reports…']]){
       let t = null; try { say && say(label); t = await hiddenPage(src, w => w[key] && w.jspdf && w[key]); const ps = []; for (const r of mine(await t.reports(), link)) ps.push(pdfOf(await t.buildPdf(JSON.parse(JSON.stringify(r.state)))));
         if (ps.length) files.push(await onePdf(ps, `${what}_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf`)); } catch(e){ console.error(e); } finally { if (t) t.done(); } }
     return files;
@@ -1365,6 +1369,7 @@
     app.querySelectorAll('[data-mcopen]').forEach(b => b.onclick = () => openManCage(Number(b.dataset.mcopen)));
     app.querySelectorAll('[data-ptopen]').forEach(b => b.onclick = () => openPalletTruck(Number(b.dataset.ptopen), b.dataset.type));
     app.querySelectorAll('[data-tpopen]').forEach(b => b.onclick = () => openTipper(Number(b.dataset.tpopen), b.dataset.type));
+    app.querySelectorAll('[data-msopen]').forEach(b => b.onclick = () => openManStacker(Number(b.dataset.msopen), b.dataset.type));
     app.querySelectorAll('[data-flopen]').forEach(b => b.onclick = () => openForklift(Number(b.dataset.flopen), b.dataset.type));
     app.querySelectorAll('[data-cust]').forEach(b => b.onclick = () => { S.cust = b.dataset.cust; S.view = 'customer'; render(); });
     const q = $('q'); if (q){ q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} }; }
@@ -1416,7 +1421,7 @@
     const cp = $('copy'); if (cp) cp.onclick = () => { const p = l.rows[l.rows.length - 1]; addRow(Object.assign({ id:rowId(), serial:'', desc:p.desc, make:p.make, swl:p.swl, status:'', loc:curLoc() || p.loc || '' }, supNew(), isSup(l) ? { len:p.len || '', hol:p.hol || '' } : {})); };
     app.querySelectorAll('[data-descpick]').forEach(sel => sel.onchange = () => { const r = l.rows[Number(sel.dataset.descpick)]; if (!sel.value) return; r.desc = sel.value; r.t = Date.now(); saveList(l); render(); const sw = document.getElementById('w' + sel.dataset.descpick); if (sw && !sw.value) sw.focus(); });
     app.querySelectorAll('[data-rep]').forEach(inp => inp.oninput = () => { const r = l.rows[Number(inp.dataset.rep)]; const v = inp.value.toUpperCase().trim();
-      if (v) r.report = Object.assign({}, r.report || {}, { no:v, type:(r.report && r.report.type) || (isForklift(r) ? 'Forklift report' : isManCage(r) ? 'Man cage report' : isPalletTruck(r) ? 'Pallet truck report' : isTipper(r) ? 'Hydraulic tipper report' : 'Crane / hoist report') }); else delete r.report; r.t = Date.now(); saveList(l); });
+      if (v) r.report = Object.assign({}, r.report || {}, { no:v, type:(r.report && r.report.type) || (isForklift(r) ? 'Forklift report' : isManCage(r) ? 'Man cage report' : isPalletTruck(r) ? 'Pallet truck report' : isTipper(r) ? 'Hydraulic tipper report' : isManStacker(r) ? 'Manual stacker report' : 'Crane / hoist report') }); else delete r.report; r.t = Date.now(); saveList(l); });
     { const pj = document.getElementById('ptJob'); if (pj) pj.oninput = () => { l.prevTest = pj.value; saveList(l); }; }
     app.querySelectorAll('[data-pfreq]').forEach(b => b.onclick = () => { l.freq = Number(b.dataset.pfreq) === 3 ? 3 : 6; saveList(l); render(); toast(l.freq === 3 ? '3 monthly – load test certificates get INSPECTION, THOROUGH INSPECTION, INSPECTION' : '6 monthly – one thorough inspection'); });
     app.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => { l.paperType = b.dataset.ptype; saveList(l); render(); toast(b.dataset.ptype === 'INSPECTION' ? 'Inspection job – lifting machinery gets inspection certificates' : 'Load test job – lifting machinery gets load test certificates'); });
@@ -1871,7 +1876,7 @@
       if (refurbText(r)) rows.push(['REFURBISHED BY', refurbText(r)]);
       rows.forEach(([a, v]) => { doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(a, L, y); doc.text(doc.splitTextToSize(String(v || ''), R - VX)[0] || '', VX, y); y += 7.9 * K; });
       doc.text('REMARKS', L, y); doc.setTextColor(...(unsafe ? RED : GREEN)); doc.text(unsafe ? 'UNSAFE FOR USE AT TIME OF TEST' : 'SAFE FOR USE AT TIME OF TEST', VX, y);
-      const crNo = (r.cr || r.pt || r.tp || l.paper) && r.report && r.report.no ? String(r.report.no).toUpperCase() : '';
+      const crNo = (r.cr || r.pt || r.tp || r.ms || l.paper) && r.report && r.report.no ? String(r.report.no).toUpperCase() : '';
       if (crNo){ doc.setFontSize(13); doc.text('SEE REPORT ' + crNo, VX, y + 6.5); }
       if (unsafe && r.reason && !crNo){   /* with a report, the reason stays on the report only */ doc.setFontSize(10.5); doc.text(doc.splitTextToSize(U(r.reason), R - VX).slice(0, 2), VX, y + (crNo ? 12 : 6)); }
       doc.setTextColor(...INK); y += 22 * K; doc.setFontSize(12.5);
