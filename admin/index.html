@@ -794,10 +794,11 @@
       ${(g.mc || []).length ? B('data-mcpdf', `⬇ Man cage reports (${g.mc.length})`) : ''}
       ${(g.pt || []).length ? B('data-ptpdf', `⬇ Pallet truck reports (${g.pt.length})`) : ''}
       ${(g.tp || []).length ? B('data-tppdf', `⬇ Tipper reports (${g.tp.length})`) : ''}
+      ${(g.ms || []).length ? B('data-mspdf', `⬇ Manual stacker reports (${g.ms.length})`) : ''}
       ${g.list && g.list.signoff && g.list.signoff.card ? B('data-cardpdf', '⬇ Report &amp; time card') : ''}
       ${g.list && (g.list.rows || []).some(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB') && !r.pt && !r.tp && !/pallet\s*-?\s*(jack|truck|trolley)|hand\s*pallet|tipper/i.test(r.desc || '')) ? B('data-quotepdf', '⬇ Equipment for quote') : ''}
       ${ts}
-      ${g.total || nfl || (g.cr || []).length || (g.mc || []).length || (g.pt || []).length || (g.tp || []).length ? B('data-jobpdf', '🖨 Job PDF (print)') + B('data-allpdf', '⬇ All files (zip)') : ''}</div>`; }
+      ${g.total || nfl || (g.cr || []).length || (g.mc || []).length || (g.pt || []).length || (g.tp || []).length || (g.ms || []).length ? B('data-jobpdf', '🖨 Job PDF (print)') + B('data-allpdf', '⬇ All files (zip)') : ''}</div>`; }
   // client sign-offs (kept on the technician's inventory): the hidden report tools put the client's name + signature on the client's reports
   window.BC_SIGNOFFS = window.BC_SIGNOFFS || {}; S.signs = S.signs || {};
   const soCore = c => String(c || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '').toUpperCase();
@@ -806,7 +807,7 @@
     const lk = window.Cloud.listKindOf.bind(window.Cloud); window.Cloud.listKindOf = async (...a) => { const r = await lk(...a); if (a[1] === 'equipment') (r || []).forEach(d => noteSign(d && d.data)); return r; }; })();
   let progBusy = false, progAt = 0;
   async function loadProgress(){
-    if (progBusy || Date.now() - progAt < 20000) return; progBusy = true; progAt = Date.now(); const cache = {}, flc = {}, crc = {}, mcc = {}, ptc = {}, tpc = {}; let changed = false;
+    if (progBusy || Date.now() - progAt < 20000) return; progBusy = true; progAt = Date.now(); const cache = {}, flc = {}, crc = {}, mcc = {}, ptc = {}, tpc = {}, msc = {}; let changed = false;
     try { if (!S.users.length) await refreshUsers();
       for (const j of S.jobs){ if (!(j.inv || []).length && !j.sheetDate) continue;
         const u = S.users.find(x => x.email === j.tech); if (!u) continue;
@@ -826,10 +827,13 @@
         if (!tpc[u.uid]){ try { tpc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'tipper')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ tpc[u.uid] = []; } }
         const tp = j.card ? tpc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
         if (tp.length){ const o = S.invProg[j.id] || {}; if ((o.tp || []).length !== tp.length) changed = true; S.invProg[j.id] = Object.assign(o, { tp, uid:u.uid }); }
+        if (!msc[u.uid]){ try { msc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'mstacker')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ msc[u.uid] = []; } }
+        const ms = j.card ? msc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
+        if (ms.length){ const o = S.invProg[j.id] || {}; if ((o.ms || []).length !== ms.length) changed = true; S.invProg[j.id] = Object.assign(o, { ms, uid:u.uid }); }
         const l = cache[u.uid].find(x => x.sched === 'A_' + j.id) || (j.sheetDate ? cache[u.uid].find(x => x.id === listIdOf(j.sheetDate, j) || (x.also || []).includes(listIdOf(j.sheetDate, j))) : null); if (!l) continue;
         if (l.signoff && l.signoff.sig && (!S.signs[j.id] || S.signs[j.id].mail !== l.signoff.mail)){ S.signs[j.id] = l.signoff; noteSign(l); changed = true; }
         const rows = (l.rows || []).filter(r => r.serial || r.desc); if (!rows.length) continue;
-        const g = { fl:(S.invProg[j.id] || {}).fl || [], cr:(S.invProg[j.id] || {}).cr || [], mc:(S.invProg[j.id] || {}).mc || [], pt:(S.invProg[j.id] || {}).pt || [], tp:(S.invProg[j.id] || {}).tp || [], total:rows.length, done:rows.filter(r => r.status).length, unsafe:rows.filter(r => r.status === 'UNSAFE').length, list:l, uid:u.uid }; g.open = g.total - g.done;
+        const g = { fl:(S.invProg[j.id] || {}).fl || [], cr:(S.invProg[j.id] || {}).cr || [], mc:(S.invProg[j.id] || {}).mc || [], pt:(S.invProg[j.id] || {}).pt || [], tp:(S.invProg[j.id] || {}).tp || [], ms:(S.invProg[j.id] || {}).ms || [], total:rows.length, done:rows.filter(r => r.status).length, unsafe:rows.filter(r => r.status === 'UNSAFE').length, list:l, uid:u.uid }; g.open = g.total - g.done;
         const o = S.invProg[j.id]; if (!o || o.done !== g.done || o.total !== g.total || o.unsafe !== g.unsafe) changed = true; S.invProg[j.id] = g; }
     } finally { progBusy = false; }
     if (changed && (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail')) render();
@@ -931,6 +935,11 @@
           const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); parts.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }) }); const n = a.doc.getNumberOfPages();
           if (t.api.needsTech && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); if (b.doc.getNumberOfPages() > n) parts.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), from:n, tech:true }); } } }
       finally { t.done(); } }
+    if ((g.ms || []).length){ const t = await hiddenTool('../mstacker/?embed=1', w => w.BCK && w.jspdf && w.BCK);
+      try { for (const r of g.ms.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){
+          const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); parts.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }) }); const n = a.doc.getNumberOfPages();
+          if (t.api.needsTech && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); if (b.doc.getNumberOfPages() > n) parts.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), from:n, tech:true }); } } }
+      finally { t.done(); } }
     if ((g.cr || []).length){ const t = await hiddenTool('../crane/?embed=1', w => w.BCC && w.jspdf && w.BCC);
       try { const reps = g.cr.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true })), quote = [];
         for (const r of reps){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); const n = a.doc.getNumberOfPages();
@@ -1023,6 +1032,14 @@
         if (mtp.length) files.push(await onePdf(mtp, packName('TECHNICIAN_Hydraulic_tipper_reports_for_quote', { job:j.card, customer:j.customer, date:j.date }))); }
       finally { t.done(); }
     }
+    if ((g.ms || []).length && (which === 'ms' || which === 'all')){
+      const t = await hiddenTool('../mstacker/?embed=1', w => w.BCK && w.jspdf && w.BCK);
+      try { const mcp = [], mtp = []; for (const r of g.ms.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); mcp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
+          if (t.api.needsTech && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); mtp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } }
+        if (mcp.length) files.push(await onePdf(mcp, packName('Manual_stacker_reports', { job:j.card, customer:j.customer, date:j.date })));
+        if (mtp.length) files.push(await onePdf(mtp, packName('TECHNICIAN_Manual_stacker_reports_for_quote', { job:j.card, customer:j.customer, date:j.date }))); }
+      finally { t.done(); }
+    }
     return files;
   }
   // phones (also the installed app): a plain download often goes nowhere, so offer the share menu (open with a PDF viewer, WhatsApp, email, Drive, Files)
@@ -1065,6 +1082,7 @@
         try { (await window.Cloud.listKindOf(u.uid, 'mancage')).map(d => d.data || {}).filter(r => r && r.state && r.state.f && (r.state.f.date || r.date) >= from && (r.state.f.date || r.date) <= to).forEach(r => { r._mc = true; reps.push(r); }); } catch(e){}
         try { (await window.Cloud.listKindOf(u.uid, 'pallettruck')).map(d => d.data || {}).filter(r => r && r.state && r.state.f && (r.state.f.date || r.date) >= from && (r.state.f.date || r.date) <= to).forEach(r => { r._pt = true; reps.push(r); }); } catch(e){}
         try { (await window.Cloud.listKindOf(u.uid, 'tipper')).map(d => d.data || {}).filter(r => r && r.state && r.state.f && (r.state.f.date || r.date) >= from && (r.state.f.date || r.date) <= to).forEach(r => { r._tp = true; reps.push(r); }); } catch(e){}
+        try { (await window.Cloud.listKindOf(u.uid, 'mstacker')).map(d => d.data || {}).filter(r => r && r.state && r.state.f && (r.state.f.date || r.date) >= from && (r.state.f.date || r.date) <= to).forEach(r => { r._ms = true; reps.push(r); }); } catch(e){}
         try { reps = reps.concat((await window.Cloud.listKindOf(u.uid, 'forklift')).map(d => d.data || {}).filter(r => r && r.state && r.state.f && (r.state.f.date || r.date) >= from && (r.state.f.date || r.date) <= to)); } catch(e){}
         if (!lists.length && !reps.length) continue;
         prof = await profOf(u.uid);
@@ -1087,17 +1105,18 @@
     const old = btn.textContent; btn.disabled = true; let box = null;
     const say = t => { btn.textContent = t; box = exportBox(`<h2>Exporting…</h2><span class="hint" style="font-size:14px">${esc(t)}<br>Keep this page open.</span>`); try { sessionStorage.setItem('bco-admin-export', from + ' to ' + to + ', ' + t); } catch(e){} };
     const end = () => { try { sessionStorage.removeItem('bco-admin-export'); } catch(e){} };
-    let eq = null, fk = null, cz = null, mz = null, pz = null, tz = null;
+    let eq = null, fk = null, cz = null, mz = null, pz = null, tz = null, kz = null;
     try {
       say('Collecting…'); const groups = pre || await collectGroups(from, to);
       if (!groups.length){ end(); if (box) box.remove(); if (opts.auto) return { jobs:0, files:0, parts:[] }; toast('Nothing found for those dates'); return; }
       // the tools that make the PDFs; closed and opened again between parts, so their memory is given back
-      const tools = async () => { say('Loading tools…'); for (const t of [eq, fk, cz, mz, pz, tz]) if (t) t.done(); eq = fk = cz = mz = pz = tz = null;
+      const tools = async () => { say('Loading tools…'); for (const t of [eq, fk, cz, mz, pz, tz, kz]) if (t) t.done(); eq = fk = cz = mz = pz = tz = kz = null;
         eq = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
         if (groups.some(g => g.reps.some(r => r._mc))) mz = await hiddenTool('../mancage/?embed=1', w => w.BCM && w.jspdf && w.BCM);
         if (groups.some(g => g.reps.some(r => r._pt))) pz = await hiddenTool('../pallettruck/?embed=1', w => w.BCP && w.jspdf && w.BCP);
         if (groups.some(g => g.reps.some(r => r._tp))) tz = await hiddenTool('../tipper/?embed=1', w => w.BCT && w.jspdf && w.BCT);
-        if (groups.some(g => g.reps.some(r => !r._cr && !r._mc && !r._pt && !r._tp))) fk = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
+        if (groups.some(g => g.reps.some(r => r._ms))) kz = await hiddenTool('../mstacker/?embed=1', w => w.BCK && w.jspdf && w.BCK);
+        if (groups.some(g => g.reps.some(r => !r._cr && !r._mc && !r._pt && !r._tp && !r._ms))) fk = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
         if (groups.some(g => g.reps.some(r => r._cr))) cz = await hiddenTool('../crane/?embed=1', w => w.BCC && w.jspdf && w.BCC); };
       await tools();
       for (let i = 0; i < 50 && !window.JSZip; i++){ if (!document.getElementById('jszipS')){ const sc = document.createElement('script'); sc.id = 'jszipS'; sc.src = '../vendor/jszip.min.js'; document.head.appendChild(sc); } await new Promise(r => setTimeout(r, 100)); }
@@ -1123,10 +1142,12 @@
         const g = groups[gi], l = JSON.parse(JSON.stringify(g.l)); say(`Job ${gi + 1} of ${groups.length}…${part > 1 || nParts > 1 ? ` (part ${part})` : ''}`); inPart++;
         let dn = BC.zipDir(l.job, l.customer, l.date); if (usedDir[dn]) dn += ' (' + (++usedDir[dn]) + ')'; else usedDir[dn] = 1;
         const dir = root.folder(dn); const usedF = {}; const put = async (f) => { let n = BC.zipFile(f.name); if (usedF[n]) n = n.replace(/(\.\w+)$/, ' (' + (++usedF[n]) + ')$1'); else usedF[n] = 1; dir.file(n, await own(f.blob)); nFiles++; };
-        const tech = { name:g.prof.name || g.u.name || '', signature:g.prof.signature || '', lmi:lmiFor(g.u.email) }; stampJob(l); l.techLmi = tech.lmi; let jut; const parts = [], flp = [], crp = [], tcp = [], mcp = [], mtp = [], ptp = [], ptt = [], tpp = [], tpt = [];
+        const tech = { name:g.prof.name || g.u.name || '', signature:g.prof.signature || '', lmi:lmiFor(g.u.email) }; stampJob(l); l.techLmi = tech.lmi; let jut; const parts = [], flp = [], crp = [], tcp = [], mcp = [], mtp = [], ptp = [], ptt = [], tpp = [], tpt = [], msp = [], mst = [];
         try {
           if (l.rows){ await put(await eq.api.listDoc(l)); try { await put(await eq.api.listXlsx(l)); } catch(e){} try { const qd = eq.api.quoteDoc && await eq.api.quoteDoc(l, tech.name); if (qd) await put(qd); } catch(e){} jut = await utFor(g.u.uid, l, null); parts.push(...(await eq.api.itemCertParts(l, tech, jut))); }
           for (const r of g.reps.sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){
+            if (r._ms){ const a = await kz.api.buildPdf(JSON.parse(JSON.stringify(r.state))); msp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
+              if (kz.api.needsTech && kz.api.needsTech(r.state)){ const b = await kz.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); mst.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } continue; }
             if (r._tp){ const a = await tz.api.buildPdf(JSON.parse(JSON.stringify(r.state))); tpp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
               if (tz.api.needsTech && tz.api.needsTech(r.state)){ const b = await tz.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); tpt.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } continue; }
             if (r._pt){ const a = await pz.api.buildPdf(JSON.parse(JSON.stringify(r.state))); ptp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
@@ -1146,6 +1167,8 @@
           if (ptt.length) await put(await onePdf(ptt, packName('TECHNICIAN_Pallet_truck_reports_for_quote', l)));
           if (tpp.length) await put(await onePdf(tpp, packName('Hydraulic_tipper_reports', l)));
           if (tpt.length) await put(await onePdf(tpt, packName('TECHNICIAN_Hydraulic_tipper_reports_for_quote', l)));
+          if (msp.length) await put(await onePdf(msp, packName('Manual_stacker_reports', l)));
+          if (mst.length) await put(await onePdf(mst, packName('TECHNICIAN_Manual_stacker_reports_for_quote', l)));
           if (parts.length){ const c = await eq.api.mergeCerts(l, parts); if (c) await put(c); }
           if (l.date){ const ts = await sheetFileOf(g.u.uid, l.date, { card:l.job, customer:l.customer }); if (ts) await put(ts); }
         } catch(e){ console.error(e); dir.file('PROBLEM.txt', 'Some files of this job could not be made: ' + (e && e.message || e)); }
@@ -1160,7 +1183,7 @@
         if (opts.backup){ S.backup = { kind:'backup', at:Date.now(), from, to, jobs:groups.length, by:window.Cloud.email() }; try { window.Cloud.putItem('backup', S.backup); } catch(e){} render(); } };
       m.querySelector('#xbClose').onclick = () => m.remove();
     } catch(e){ console.error(e); end(); const m = exportBox(`<h2>Export failed</h2><span class="hint" style="font-size:14px">${esc((e && (e.code || e.message)) || String(e))}</span><button class="btn secondary" id="xbClose">Close</button>`); m.querySelector('#xbClose').onclick = () => m.remove(); }
-    finally { if (eq) eq.done(); if (fk) fk.done(); if (cz) cz.done(); if (mz) mz.done(); if (pz) pz.done(); if (tz) tz.done(); btn.disabled = false; btn.textContent = old; }
+    finally { if (eq) eq.done(); if (fk) fk.done(); if (cz) cz.done(); if (mz) mz.done(); if (pz) pz.done(); if (tz) tz.done(); if (kz) kz.done(); btn.disabled = false; btn.textContent = old; }
   }
   async function downloadJob(id, which, btn, day){
     const j = S.jobs.find(x => x.id === id); const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
@@ -1598,6 +1621,7 @@
     app.querySelectorAll('[data-mcpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.mcpdf, 'mc', b));
     app.querySelectorAll('[data-ptpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.ptpdf, 'pt', b));
     app.querySelectorAll('[data-tppdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.tppdf, 'tp', b));
+    app.querySelectorAll('[data-mspdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.mspdf, 'ms', b));
     app.querySelectorAll('[data-cardpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.cardpdf, 'card', b));
     app.querySelectorAll('[data-quotepdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.quotepdf, 'quote', b));
     app.querySelectorAll('[data-flpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.flpdf, 'fl', b));
@@ -1875,7 +1899,7 @@
       toast(r.ok ? '✓ Test email sent to ' + window.Cloud.email() : 'Not sent: ' + r.error); ts.disabled = false; ts.textContent = 'Send a test email to me'; };
     app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow), so = j && S.signs[j.id]; if (!so || !so.email) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Making the PDFs…';
-      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp']){ try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
+      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
         b.textContent = 'Sending…'; const mail = Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files));
         let r = await BC.sendMail(S.mailCfg, mail);
         // the script is not sure an earlier try reached the client: the office checks the log and decides (addresses already sent are still skipped)
