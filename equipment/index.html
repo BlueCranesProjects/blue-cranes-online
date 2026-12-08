@@ -1722,7 +1722,8 @@
   const addMonths = (k, n) => { const [y, m, d] = k.split('-').map(Number); const t = new Date(y, m - 1 + n, Math.min(d, 28)); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   const monthYear = k => { const [y, m] = k.split('-').map(Number); return ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'][m - 1] + ' ' + y; };
   const dmy = k => { const [y, m, d] = String(k || '').split('-'); return d ? d + '/' + m + '/' + y : ''; };
-  const kgText = v => { const t = String(swlText(v) || '').replace(/\s*kg$/i, '').trim(); return t ? t + 'KG' : ''; };
+  // KG only after a number ("ONE PERSON", "2 PERSONS" or "N/A" stay as they are)
+  const kgText = v => { const t = String(swlText(v) || '').replace(/\s*kg$/i, '').trim(); return !t ? '' : /^[\d\s.,]+$/.test(t) ? t + 'KG' : t.toUpperCase(); };
   const mmText = v => { const n = num(v); if (n == null) return ''; const [a, b] = String(n).split('.'); return String(Number(a)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (b ? ',' + b : '') + 'mm'; };
   // safety harnesses and lanyards: inspection certificate (Construction Regulation 10(d)), no understudy
   // certificates are printed on the company letterhead: the text starts 65 mm from the top, spacing tightened to fit
