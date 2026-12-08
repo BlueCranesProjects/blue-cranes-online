@@ -798,10 +798,10 @@ async function buildPdf(st,opts){
       let fs=10,t=String(val||"");while(fs>7&&doc.getTextWidth(t)>w-lw-2){fs-=0.5;doc.setFontSize(fs);}doc.text(doc.splitTextToSize(t,w-lw-2)[0]||"",x+lw,yy+4.8);}
     const U=s=>String(s||"").toUpperCase(),sw=kgN(f.swl);
     cell(L,y,150,"CUSTOMER :",U(f.customer));cell(L+150,y,W-150,"DATE :",fmt(f.date));y+=rh;
-    cell(L,y,75,"MANUFACTURER :",U(f.make));cell(L+75,y,75,"MODEL :",U(f.model));cell(L+150,y,W-150,"JOB NO :",f.jobno);y+=rh;
-    cell(L,y,70,"SERIAL NO :",U(f.serial));cell(L+70,y,80,"LOCATION :",U(f.location));cell(L+150,y,W-150,"SWL :",sw?kgT(sw)+" KG":U(f.swl));y+=rh;
+    cell(L,y,78,"MANUFACTURER :",U(f.make));cell(L+78,y,72,"MODEL :",U(f.model));cell(L+150,y,W-150,"JOB NO :",f.jobno);y+=rh;
+    cell(L,y,78,"SERIAL NO :",U(f.serial));cell(L+78,y,72,"LOCATION :",U(f.location));cell(L+150,y,W-150,"SWL :",sw?kgT(sw)+" KG":U(f.swl));y+=rh;
     // load centre and mast height, as on the forklift reports
-    cell(L,y,75,"LOAD CENTRE :",f.lc?String(f.lc).trim()+" MM":"");cell(L+75,y,W-75,"MAST HEIGHT :",f.mh?String(f.mh).trim()+" MM":"");y+=rh;
+    cell(L,y,78,"LOAD CENTRE :",f.lc?String(f.lc).trim()+" MM":"");cell(L+78,y,W-78,"MAST HEIGHT :",f.mh?String(f.mh).trim()+" MM":"");y+=rh;
     // refurbished: by whom and when
     if(String(f.refurbBy||"").trim()||String(f.refurbYear||"").trim()){cell(L,y,130,"REFURBISHED BY :",U(f.refurbBy));cell(L+130,y,W-130,"YEAR REFURBISHED :",f.refurbYear||"");y+=rh;}
     y+=2;   // (no description, site, equipment ID or test load on this report)
