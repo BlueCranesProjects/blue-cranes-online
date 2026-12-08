@@ -324,6 +324,8 @@ const VALUE_ITEMS={};
 const UNIT_ITEMS={29:"h"};
 const UNIT_PH={29:"Hours"};
 const FIELDS=["customer","date","jobno","make","model","serial","swl","lc","mh","aserial","aswl","alc","location","site","utName","utLmi","docno","nextInsp","prevLoad","nextLoad","remarks","engName","custName"];
+// opened out of sight by Admin / the inventory to build PDFs (defined first: a new browser with no draft runs keepDraft at start)
+const EMBED=/[?&]embed=1/.test(location.search);
 const KEY="bc-forklift-draft-v1", ENGKEY="bc-forklift-engineer", JOBKEY="bc-forklift-jobs", SESSKEY="bc-forklift-session", TECHKEY="bc-forklift-techs";
 
 let state=blank();
@@ -933,9 +935,13 @@ async function buildCert(st){
       const ls=Object.values(all).filter(x=>x&&x.ut&&x.ut.name);const l=ls.find(x=>(x.rows||[]).some(r=>(st.row&&r.id===st.row)||(rid&&r.fl===rid)))||(jc&&ls.filter(x=>jobCore(x.job||"")===jc).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0))[0]);
       if(l){const ju=l.ut,same=String(st.f.utName||"").trim().toLowerCase()===String(ju.name).trim().toLowerCase();st.f.utName=ju.name;st.f.utLmi=ju.lmi||(same?st.f.utLmi:"")||"";st.sig.sigUt=ju.sig||(same?st.sig.sigUt:null)||null;}}catch(e){}
     const u=utSaved();if(!st.f.utName&&!st.sig.sigUt&&(u.name||u.sig)){st.f.utName=u.name||"";st.f.utLmi=u.lmi||"";st.sig.sigUt=u.sig||null;}else if(st.f.utName&&!st.sig.sigUt&&u.sig&&(!u.name||String(u.name).trim().toLowerCase()===String(st.f.utName).trim().toLowerCase())){st.sig.sigUt=u.sig;if(!st.f.utLmi)st.f.utLmi=u.lmi||"";}}
-  const {jsPDF}=window.jspdf,f=st.f,doc=new jsPDF({unit:"mm",format:"a4"});
+  const {jsPDF}=window.jspdf,f=st.f;let doc=new jsPDF({unit:"mm",format:"a4"});
   const NAVY=[27,47,110],YEL=[245,196,0],RED=[190,30,30],INK=[20,24,40],L=20,R=190;
-  const dims={};for(const im of [st.sig.sigEng,st.sig.sigUt])if(im)dims[im]=await imgDims(im);
+  // 3 monthly (the job's freq 3): INSPECTION, THOROUGH INSPECTION, INSPECTION; the lines signed on later inspections (st.signs, from the inventory)
+  const fq3=Number(st.freq)===3,sgs=st.signs||{};
+  const dims={};for(const im of [st.sig.sigEng,st.sig.sigUt,...Object.values(sgs).map(x=>x&&x.sig)])if(im&&!dims[im])dims[im]=await imgDims(im);
+  // drawn with the usual spacing; if it would run past the bottom of the A4 page it is drawn again closer together
+  const draw=CERT_K=>{
   let y=CERT_TOP;
   doc.setFont("times","bold");doc.setFontSize(20);doc.setTextColor(...INK);doc.text("ANNUAL STATUTORY LOAD TEST CERTIFICATE",105,y,{align:"center"});
   y+=7 * CERT_K;doc.setFontSize(14);doc.text("Lifting Machinery",105,y,{align:"center"});
@@ -968,9 +974,24 @@ async function buildCert(st){
   doc.text("6 MONTHLY THOROUGH INSPECTION DATE:  "+ni,L,y);
   y+=15 * CERT_K;
   doc.setFontSize(11);const dots=(x1,x2,yy)=>{doc.setLineDashPattern([0.4,0.9],0);doc.line(x1,yy+0.6,x2,yy+0.6);doc.setLineDashPattern([],0);};
-  doc.text("THOROUGH INSPECTION",L,y);doc.text("DATE",L+50,y);dots(L+62,L+84,y);doc.text("NAME",L+87,y);dots(L+100,L+124,y);doc.text("SIGNATURE",L+127,y);dots(L+150,R,y);
-  y+=12 * CERT_K;doc.text("JOB NO",L,y);dots(L+17,L+46,y);doc.text("REMARKS",L+50,y);dots(L+71,R,y);
-  y+=14 * CERT_K;doc.setFontSize(9.5);doc.text("LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017",L,y);
+  let bn=0;const block=(title,gap,jg)=>{if(gap)y+=gap*CERT_K;doc.setFont("times","bold");doc.setFontSize(11);doc.setTextColor(...INK);const y1=y;
+    doc.text(title,L,y);doc.text("DATE",L+50,y);dots(L+62,L+84,y);doc.text("NAME",L+87,y);dots(L+100,L+124,y);doc.text("SIGNATURE",L+127,y);dots(L+150,R,y);
+    y+=jg*CERT_K;doc.text("JOB NO",L,y);dots(L+17,L+46,y);doc.text("REMARKS",L+50,y);dots(L+71,R,y);fillLine(sgs[bn++],y1,y);};
+  if(fq3){block("INSPECTION",0,8);block("THOROUGH INSPECTION",9,8);block("INSPECTION",9,8);}else block("THOROUGH INSPECTION",0,12);
+  y+=14 * CERT_K;doc.setFont("times","bold");doc.setTextColor(...INK);doc.setFontSize(9.5);doc.text("LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017",L,y);
+  return y;};
+  // a signed line in the certificate's own writing (as on the inventory's certificates): date, initial + surname, signature, job no, remarks
+  function fillLine(sg,y,yJob){if(!sg)return;doc.setFont("times","bold");doc.setTextColor(...INK);
+    const put=(t,x,yy,w,min)=>{t=String(t||"");let fs=11;doc.setFontSize(fs);while(doc.getTextWidth(t)>w&&fs>(min||10)){fs-=0.5;doc.setFontSize(fs);}doc.text(doc.getTextWidth(t)>w?doc.splitTextToSize(t,w)[0]:t,x,yy-0.8);doc.setFontSize(11);};
+    const ds=String(sg.date||""),dt=/^\d{4}-\d{2}-\d{2}$/.test(ds)?ds.slice(8,10)+"/"+ds.slice(5,7)+"/"+ds.slice(0,4):ds;
+    const pa=String(sg.name||"").trim().toUpperCase().split(/\s+/).filter(Boolean),nm=pa.length>1?pa[0][0]+" "+pa.slice(1).join(" "):(pa[0]||"");
+    put(dt,L+62.5,y,21);put(nm,L+100.5,y,25.5,9.5);
+    if(sg.sig){try{const d=dims[sg.sig]||{w:44,h:12.5},mw=R-L-145,sc=Math.min(mw/d.w,9/d.h),w=d.w*sc,h=d.h*sc;doc.addImage(sg.sig,"PNG",L+151+Math.max(0,(mw-w)/2),y-h+0.8,w,h,undefined,"FAST");}catch(e){}}
+    put(sg.job,L+17.5,yJob,28);
+    if(sg.status==="UNSAFE")doc.setTextColor(190,30,30);else if(sg.status==="NF")doc.setTextColor(20,60,150);
+    put(sg.status==="NF"?"NOT FOUND AT TIME OF INSPECTION":sg.status==="UNSAFE"?"UNSAFE FOR USE"+(sg.reason?" – "+String(sg.reason).toUpperCase():""):"SAFE FOR USE",L+71.5,yJob,R-L-72,7.5);
+    doc.setTextColor(...INK);}
+  {let k=0.82,yEnd=draw(k);for(let t=0;yEnd>287&&t<4;t++){doc=new jsPDF({unit:"mm",format:"a4"});k*=Math.max(0.5,0.98*(287-CERT_TOP)/(yEnd-CERT_TOP));yEnd=draw(k);}}
   const safe=s=>(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");
   const name=`Load_Test_Certificate_${certNo(f)?safe(certNo(f).replace("/","-"))+"_":""}${safe(f.customer)||"Customer"}${f.serial?"_"+safe(f.serial):""}_${f.date||today()}.pdf`;
   return {doc,name};}
@@ -1042,7 +1063,6 @@ function showGate(){modal(`<h3>No job started</h3><p>New forklift inspections an
 const WANT_REPORTS=/[?&]reports=1/.test(location.search);
 // opened from the job page (In progress / Completed): that report opens straight away
 const HANDOFF=(()=>{try{const h=JSON.parse(load("bco-open-report")||"null");if(h&&h.kind==="fl"&&Date.now()-(h.at||0)<15*60000)return h;}catch(e){}return null;})();
-const EMBED=/[?&]embed=1/.test(location.search);
 if(!EMBED){if(WANT_REPORTS){$("repPanel").classList.add("show");showReports();}else if(!ACTIVE)showGate();}
 // a past job opened from History: show its saved reports first, so one can be opened and changed
 if(ACTIVE&&!EMBED&&!HANDOFF){setTimeout(async()=>{await syncDrafts();const jc=jobCore(ACTIVE.card||"");const mine=draftList().filter(r=>jc&&jobCore(r.job)===jc);
