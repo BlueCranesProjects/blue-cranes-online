@@ -306,25 +306,40 @@
     if (!grid.length) throw Object.assign(new Error('empty'), { userMsg: /\.pdf$/.test(name) ? 'No text found in the PDF – a scanned (photo) PDF can\'t be read. Use the Word or Excel file instead.' : 'No table found in the Word file.' });
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(grid), 'Sheet1'); return wb;
   }
-  // a workbook with several sheets (rule: README "Inventory import – several sheets"): every sheet with items is read; the first is shown,
-  // and the office picks another sheet or "All sheets" (items then get their sheet's site as location when they have none)
+  // a workbook with several sheets (rule: README "Inventory import – several sheets"): every sheet with items is read – a sheet is a site;
+  // the first is shown and the office picks another sheet: one job per site
   async function readInv(file){
     const wb = await readBook(file), names = wb.SheetNames || [];
-    const all = names.map((n, i) => ({ i, name:String(n).trim(), r:parseInvGrid(XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:'', raw:true, blankrows:true }), String(n).trim()) }));
+    const all = []; names.forEach((n, i) => { const name = String(n).trim(), r = parseInvGrid(XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:'', raw:true, blankrows:true }), name);
+      if (!r.secs || !r.secs.length) return all.push({ i, name, r });
+      // a sheet with site headings inside it: each part is its own site (chip)
+      for (let k = 0; k <= r.secs.length; k++){ const rows = r.rows.filter(o => o.sec === k); if (!rows.length) continue;
+        all.push({ i, name, part:k, r:Object.assign({}, r, { rows, site:k ? r.secs[k - 1] : r.site }) }); } });
     const withItems = all.filter(x => x.r.rows.length);
     if (!withItems.length) return Object.assign({}, (all[0] || {}).r || { rows:[], site:'', customer:'', skipped:[], noHead:true }, { sheets:[] });
     return Object.assign({}, withItems[0].r, { sheets:withItems.length > 1 ? withItems : [], sheet:withItems.length > 1 ? 0 : null }); }
   // one sheet, or all of them together
-  function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r; if (k !== 'all'){ const x = r.sheets[Number(k)] || r.sheets[0]; return Object.assign({}, x.r, { sheets:r.sheets, sheet:Number(k) }); }
-    const seen = {}, rows = [], skipped = []; let cust = '';
-    r.sheets.forEach(x => { if (!cust && x.r.customer) cust = x.r.customer; skipped.push(...(x.r.skipped || []));
-      x.r.rows.forEach(o => { const c = Object.assign({}, o, { loc:o.loc || x.r.site || x.name, sheet:x.name, warns:(o.warns || []).filter(w => !/in the file twice/.test(w)), line:o.line });
-        const k = up(c.serial); if (k){ if (seen[k]) c.warns.push('item nr is in the file twice (' + seen[k] + ') – check it'); else seen[k] = 'sheet ' + x.name + ', row ' + c.line; } rows.push(c); }); });
-    return { rows, site:'', customer:cust, skipped, sheets:r.sheets, sheet:'all' }; }
+  function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r; const x = r.sheets[Number(k)] || r.sheets[0]; return Object.assign({}, x.r, { sheets:r.sheets, sheet:Number(k) }); }
   // the sheet chooser shown under the file name (ctx: which import it belongs to)
+  // the sheet chooser shown under the file name (ctx: which import it belongs to). A sheet with site headings inside it (e.g. VEOLIA's
+  // "Kleinmond:" … "Kleinmond Waste Water Treatment Works:") gets a second row of chips, one per site on that sheet
   function sheetChips(ctx, r){ if (!r || !r.sheets || r.sheets.length < 2) return '';
-    return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${r.sheets.length} sheets with items</b> – pick the one for this job, or all of them together (each item then gets its sheet's site as location):</span>
-      <div class="chips">${r.sheets.map((x, k) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${r.sheet === k}">${esc(x.r.site || x.name)} · ${x.r.rows.length}</button>`).join('')}<button class="chip" data-invsheet="${ctx}:all" aria-pressed="${r.sheet === 'all'}">All sheets · ${r.sheets.reduce((a, x) => a + x.r.rows.length, 0)}</button></div></div>`; }
+    const cur = r.sheets[r.sheet] || r.sheets[0], sheets = []; r.sheets.forEach((x, k) => { let g = sheets.find(s => s.i === x.i); if (!g) sheets.push(g = { i:x.i, name:x.name, first:k, n:0, parts:[] }); g.n += x.r.rows.length; g.parts.push(k); });
+    const one = sheets.length === r.sheets.length, lab = x => x.r.site || x.name, chip = (k, txt, on) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${on}">${esc(txt)}</button>`;
+    if (one) return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${r.sheets.length} sheets with items</b> – each sheet is a site: pick the one for this job (the next site is its own job, same file):</span>
+      <div class="chips">${r.sheets.map((x, k) => chip(k, lab(x) + ' · ' + x.r.rows.length, r.sheet === k)).join('')}</div></div>`;
+    const g = sheets.find(s => s.i === cur.i);
+    return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${sheets.length} sheets, ${r.sheets.length} sites</b> – pick the sheet, then the site for this job (the next site is its own job, same file):</span>
+      <div class="chips">${sheets.map(s => chip(s.first, s.name + ' · ' + s.n, s.i === cur.i)).join('')}</div>
+      ${g.parts.length > 1 ? `<span class="hint">Sites on ${esc(g.name)}:</span><div class="chips">${g.parts.map(k => chip(k, lab(r.sheets[k]) + ' · ' + r.sheets[k].r.rows.length, r.sheet === k)).join('')}</div>` : ''}</div>`; }
+  // the area on the site written into the description – "CRAWL BEAM (BOILER HOUSE)", "WEB SLING - 2m @WINELANDS PORK-GIANT" –
+  // goes to ITEM LOCATION (rule: README "Inventory import – several sheets"); brackets with a make, e.g. (GUNNEBO), stay
+  const AREA_W = /\b(HOUSE|ROOM|BAY|WORKSHOP|STORES?|PLANT|BUILDING|FACTORY|WAREHOUSE|AREA|YARD|SECTION|DOCK|OFFICE|KITCHEN|HALL|ROOF|LEVEL|FLOOR|CELLAR|BOILER|WORKS|MILL|SHED|TOWER|PUMP|SILO|BAKERY|DEPOT|GATE|PIT|LAB|STATION|WING|BASEMENT|MEZZANINE)\b/i;
+  function areaOf(desc){ let d = String(desc || ''), loc = '';
+    const at = /\s*@\s*([^@]+)$/.exec(d);
+    if (at){ const parts = at[1].split(/\s*-\s*/).map(x => x.trim()).filter(Boolean); loc = parts.shift() || ''; d = d.slice(0, at.index).replace(/[\s-]+$/, ''); if (parts.length) d += ' - ' + parts.join(' - '); }
+    else { const br = /\s*\(([^()]{2,40})\)/.exec(d); if (br && AREA_W.test(br[1])){ loc = br[1].trim(); d = (d.slice(0, br.index) + ' ' + d.slice(br.index + br[0].length)).replace(/\s+/g, ' ').replace(/\s+-\s*-\s+/g, ' - ').trim(); } }
+    return { desc:d.replace(/^[\s-]+|[\s-]+$/g, ''), loc }; }
   function parseInvGrid(grid, sheetName){
     const t = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
     let hr = -1, best = 1; for (let i = 0; i < Math.min(grid.length, 25); i++){ const n = new Set((grid[i] || []).map(hkey).filter(Boolean)).size; if (n > best){ best = n; hr = i; } }
@@ -333,20 +348,29 @@
     if (col.serial == null && col['serial?'] != null) col.serial = col['serial?'];
     const swlHead = col.swl == null ? '' : String(grid[hr][col.swl]).toLowerCase();
     const swlUnit = /\bkg\b|kilo/.test(swlHead) ? 'kg' : /\(\s*t\s*\)|\bt\b|ton/.test(swlHead) ? 't' : '';
-    let title = ''; for (let i = 0; i < hr && !title; i++) title = t((grid[i] || []).find(v => t(v)));
-    const titles = []; for (let i = 0; i < hr; i++){ const v = t((grid[i] || []).find(x => t(x))); if (v) titles.push(v); }
-    // a title line that names the site ("MARTIN & MARTIN" under "AES AFRICA / CENSUS OF LIFTING EQUIPMENT"), not a heading or a month
-    const titleSite = titles.slice(1).find(x => !/census|lifting equipment|inventory|register|equipment list/i.test(x) && !/\b(19|20)\d\d\b/.test(x) && up(x) !== up(title)) || '';
-    const seen = {}, rows = [], skipped = []; let site = '', cust = '';
+    // a date typed in Excel (e.g. 2026-05-01) comes in as a day number → its month, like "MAY 2026"
+    const tt = v => typeof v === 'number' && v > 20000 && v < 80000 ? new Date(Math.round((v - 25569) * 86400000)).toLocaleDateString('en-ZA', { month:'long', year:'numeric', timeZone:'UTC' }).toUpperCase() : t(v);
+    let title = ''; for (let i = 0; i < hr && !title; i++) title = tt((grid[i] || []).find(v => t(v)));
+    const titles = []; for (let i = 0; i < hr; i++){ const v = tt((grid[i] || []).find(x => t(x))); if (v) titles.push(v); }
+    // the title lines that name the site ("MARTIN & MARTIN" under "AES AFRICA / CENSUS OF LIFTING EQUIPMENT"; "Hermanus:" + "Workshop:"),
+    // not a heading or a month; a town line goes in front unless the site line already names it; "(Gate Pin: 1289#)" goes to the job notes
+    const notes = [], siteLines = titles.slice(1).filter(x => !/census|lifting equipment|inventory|register|equipment list/i.test(x) && !/\b(19|20)\d\d\b/.test(x) && up(x) !== up(title))
+      .map(x => x.replace(/\(([^()]*)\)/g, (m, n) => { notes.push(n.trim()); return ' '; }).replace(/\s+/g, ' ').replace(/[\s:]+$/, '').trim()).filter(Boolean);
+    const sl = siteLines.slice(-2), titleSite = sl.length === 2 && !up(sl[1]).includes(up(sl[0])) ? sl[0] + ' – ' + sl[1] : (sl[sl.length - 1] || '');
+    const seen = {}, rows = [], skipped = [], secs = []; let site = '', cust = '';
     for (let i = hr + 1; i < grid.length; i++){
       const g = grid[i] || []; const filled = g.map((v, c) => t(v) ? c : -1).filter(c => c >= 0); if (!filled.length) continue;
       const get = f => col[f] == null ? '' : g[col[f]];
+      if (i > hr && new Set(g.map(hkey).filter(Boolean)).size >= 2) continue;   // the headings again under a site heading
       if (filled.length === 1 && col.desc != null && filled[0] !== col.serial){ const last = rows[rows.length - 1];   // a remark under an item
         if (filled[0] === col.desc && last){ const nt = t(g[col.desc]); const mk = /^\(([^()]{2,30})\)$/.exec(nt);
           if (mk && !last.make && col.make == null){ last.make = mk[1].trim(); continue; }
           last.note = (last.note ? last.note + '; ' : '') + nt; continue; } }
+      if (filled.length === 1 && filled[0] !== col.desc && /:/.test(t(g[filled[0]])) && !/=/.test(t(g[filled[0]]))){   // "Kleinmond Waste Water Treatment Works:" – the next items are at another site
+        secs.push(t(g[filled[0]]).replace(/\(([^()]*)\)/g, ' ').replace(/\s+/g, ' ').replace(/[\s:]+$/, '').trim()); continue; }
       if (filled.length === 1 && filled[0] === col.serial && col.desc != null && /[=:]|\s\S+\s/.test(t(g[col.serial]))){ skipped.push(t(g[col.serial])); continue; }   // a footer line such as "RED = UNSAFE FOR USE"
-      const out = { line:i + 1, customer:t(get('customer')), loc:t(get('loc')), serial:t(get('serial')), desc:t(get('desc')), make:t(get('make')), swl:swlIn(get('swl'), swlUnit), job:t(get('job')), note:'', errs:[], warns:[] };
+      const out = { sec:secs.length, line:i + 1, customer:t(get('customer')), loc:t(get('loc')), serial:t(get('serial')), desc:t(get('desc')), make:t(get('make')), swl:swlIn(get('swl'), swlUnit), job:t(get('job')), note:'', errs:[], warns:[] };
+      if (!out.loc && out.desc){ const a = areaOf(out.desc); if (a.loc){ out.loc = a.loc; out.desc = a.desc; } }
       if (!site && t(get('site'))) site = t(get('site')); if (!cust && out.customer) cust = out.customer;
       if (!(out.customer || out.loc || out.serial || out.desc || out.make || out.swl)) continue;
       if (!out.serial && !out.desc) out.errs.push('serial nr or description needed');
@@ -355,7 +379,8 @@
       rows.push(out);
     }
     if (/^customer name$/i.test(title)) title = '';
-    return { rows, site:site || titleSite, customer:cust || (col.customer == null ? title : ''), skipped };
+    const month = titles.find(x => /\b(19|20)\d\d\b/.test(x) && x.length < 25) || '';
+    return { rows, month, secs, notes:notes.join('; '), site:site || titleSite || (sheetName && !/^sheet\s*\d*$/i.test(sheetName) ? sheetName : ''), customer:cust || (col.customer == null ? title : ''), skipped };
   }
   // a job made here, from the inventory tab, for one technician
   function newJob(){ const n = S.nj; const tech = String(n.tech || '').trim().toLowerCase(); const customer = String(n.customer || S.invCust || '').trim();
@@ -397,7 +422,7 @@
             <td>${r.errs.length ? `<span class="warn">${esc(r.errs.join('; '))}</span>` : r.warns.length ? `<span class="hint" style="color:var(--warn)">${esc(r.warns.join('; '))}</span>` : '<span class="pill ok">OK</span>'}</td></tr>`).join('')}
           </tbody></table></div>
           ${S.invSkip.length ? `<span class="hint">Left out (not an item): ${S.invSkip.map(x => '“' + esc(x) + '”').join(', ')}</span>` : ''}
-          <button class="btn secondary" id="icen" ${ok.length ? '' : 'disabled'}>⬇ Download this file in our census layout</button>
+          <button class="btn secondary" id="icen" ${ok.length ? '' : 'disabled'}>⬇ Download this file in our census layout${S.book && S.book.inv && S.book.inv.sheets && S.book.inv.sheets.length > 1 ? ' – all ' + S.book.inv.sheets.length + ' sites, a sheet each' : ''}</button>
           </section>` : ''}
       <section class="card wide"><button class="btn primary" id="iload" ${job.ready && !S.busy ? '' : 'disabled'}>${S.busy ? 'Scheduling…' : esc(schedLabel(job, ok.length))}</button>
         <span class="hint">The technician sees the job on their schedule, starts it, marks each item Safe or Unsafe in <b>Client's inventory</b>, and taps <b>Finish job</b> to submit it.</span></section>
@@ -1534,7 +1559,7 @@
     app.querySelectorAll('[data-invsheet]').forEach(b => b.onclick = () => { const [ctx, k] = b.dataset.invsheet.split(':'); const book = S.book && S.book[ctx]; if (!book) return;
       const r = invSheet(book, k); S.book[ctx] = r; const swap = (cur, old, nu) => (!cur || cur === old) ? (nu || '') : cur;
       if (ctx === 'ia' && S.ia){ S.ia = Object.assign({}, S.ia, { rows:r.rows, site:r.site || '', cust:r.customer || S.ia.cust || '' }); }
-      else if (ctx === 'inv'){ const oldSite = S.invSite; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || S.invCust || ''; S.invSkip = r.skipped || []; if (S.nj) S.nj.site = swap(S.nj.site, oldSite, r.site); }
+      else if (ctx === 'inv'){ const oldSite = S.invSite; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || S.invCust || ''; S.invSkip = r.skipped || []; if (S.nj){ S.nj.site = swap(S.nj.site, oldSite, r.site); const oldN = S.invNotes || ''; S.invNotes = r.notes || ''; S.nj.notes = swap(S.nj.notes, oldN, S.invNotes); } }
       else if (ctx === 'pj' && S.pjInv){ const oldSite = S.pjInv.site; S.pjInv = Object.assign({}, S.pjInv, { rows:r.rows, site:r.site || '', cust:r.customer || S.pjInv.cust || '' }); if (S.pj){ S.pj.site = swap(S.pj.site, oldSite, r.site); if (r.customer && !S.pj.customer) S.pj.customer = r.customer; } }
       else if (ctx === 'pi' && S.pjIa){ S.pjIa = Object.assign({}, S.pjIa, { rows:r.rows, cust:r.customer || S.pjIa.cust || '' }); }
       render(); });
@@ -1589,9 +1614,9 @@
     app.querySelectorAll('[data-nj]').forEach(el => { const upd = () => { S.nj[el.dataset.nj] = el.value; if (el.dataset.nj === 'date') syncUntil('nj'); const b = $('iload'); if (b){ const j = newJob(); const n = (S.inv || []).filter(r => !r.errs.length).length; b.disabled = !(j.ready && !S.busy); b.textContent = schedLabel(j, n); } if (el.dataset.nj === 'task') render(); };
       el.oninput = upd; el.onchange = upd; });
     const fi = $('ifile'); if (fi) fi.onchange = async () => { const file = fi.files && fi.files[0]; fi.value = ''; if (!file) return;
-      try { const r = await readInv(file); S.book = { inv:r }; S.invFile = file.name; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || ''; S.invSkip = r.skipped || [];
+      try { const r = await readInv(file); const oldSite = S.invSite || '', oldN = S.invNotes || ''; S.book = { inv:r }; S.invFile = file.name; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || ''; S.invSkip = r.skipped || [];
         if (!S.inv.length) toast(r.noHead ? 'Could not find the headings (Serial nr / Item no, Description…)' : 'No items found in that file');
-        { const nrs = [...new Set(S.inv.map(x => String(x.job || '').trim()).filter(Boolean))]; if (nrs.length === 1 && !S.nj.card) S.nj.card = nrs[0]; if (S.invCust && !S.nj.customer) S.nj.customer = S.invCust; if (S.invSite && !S.nj.site) S.nj.site = S.invSite; }
+        { const nrs = [...new Set(S.inv.map(x => String(x.job || '').trim()).filter(Boolean))]; if (nrs.length === 1 && !S.nj.card) S.nj.card = nrs[0]; if (S.invCust && !S.nj.customer) S.nj.customer = S.invCust; if (!S.nj.site || S.nj.site === oldSite) S.nj.site = S.invSite || ''; S.invNotes = r.notes || ''; if (!S.nj.notes || S.nj.notes === oldN) S.nj.notes = S.invNotes; }
         render(); }
       catch(e){ console.error(e); toast(e && e.userMsg ? e.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
     const il = $('iload'); if (il) il.onclick = async () => {
@@ -1715,7 +1740,19 @@
   }
   async function saveBook(wb, name){ const buf = await wb.xlsx.writeBuffer(); const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     if (window.BC && BC.saveFile) return BC.saveFile(blob, name); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+  // a client's file with several sheets (sites) → the census template (CUSTOMER / CENSUS OF LIFTING EQUIPMENT / MONTH / ITEM NO · DESCRIPTION ·
+  // MANUFACTURER · TONNAGE · ITEM LOCATION), one sheet per site, the tab named after the site (rule: README "Inventory import – several sheets")
+  function censusSites(book, cust){ const wb = XLSX.utils.book_new(), used = {};
+    book.sheets.forEach(x => { const rows = x.r.rows.filter(r => !r.errs.length); if (!rows.length) return;
+      let nm = (String(x.r.site || x.name).toUpperCase().replace(/[\[\]:*?\/\\]/g, ' ').replace(/\s+/g, ' ').trim() || 'SITE').slice(0, 28); let n = nm, i = 2; while (used[n]) n = nm.slice(0, 26) + ' ' + i++; used[n] = 1;
+      const ws = XLSX.utils.aoa_to_sheet([[String(cust || x.r.customer || 'CUSTOMER NAME').toUpperCase()], ['CENSUS OF LIFTING EQUIPMENT'], [String(x.r.month || monthText(today())).toUpperCase()], ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'ITEM LOCATION:'], [],
+        ...rows.map(r => [r.serial, r.desc, r.make && !/^unknown$/i.test(r.make) ? r.make : '', tonText(r.swl), r.loc].map(v => String(v || '').toUpperCase()))]);
+      ws['!merges'] = [0, 1, 2].map(r => ({ s:{ r, c:0 }, e:{ r, c:4 } })); ws['!cols'] = [20, 44, 20, 12, 24].map(w => ({ wch:w }));
+      XLSX.utils.book_append_sheet(wb, ws, n); });
+    return wb; }
   async function censusFromUpload(btn){
+    const bk = S.book && S.book.inv; if (bk && bk.sheets && bk.sheets.length > 1){ const cust = S.invCust || bk.customer || 'Customer';
+      try { await xlsxReady(); download(censusSites(bk, cust), cust + ' census (' + bk.sheets.length + ' sites).xlsx'); } catch(e){ console.error(e); toast('Could not make the file'); } return; }
     const job = S.jobs.find(j => j.id === S.invJob); const ok = (S.inv || []).filter(r => !r.errs.length); if (!ok.length) return;
     const name = (job && job.customer) || S.invCust || (ok.find(r => r.customer) || {}).customer || 'Customer';
     const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making…';
@@ -1977,8 +2014,8 @@
         else { files.forEach((f, i) => setTimeout(() => dlFile(f), i * 400)); toast(files.length === 1 ? 'Downloaded' : files.length + ' files downloaded'); }
       } catch(e){ console.error(e); toast('Could not make the files'); } finally { b.disabled = false; b.textContent = old; } });
     const pf = $('pjFile'); if (pf) pf.onchange = async () => { const file = pf.files && pf.files[0]; pf.value = ''; if (!file) return;
-      try { const r = await readInv(file); S.book = { pj:r }; S.pjInv = { rows:r.rows, file:file.name, site:r.site || '', cust:r.customer || '' };
-        if (r.customer && !S.pj.customer) S.pj.customer = r.customer; if (r.site && !S.pj.site) S.pj.site = r.site;
+      try { const r = await readInv(file); const oldSite = (S.pjInv && S.pjInv.site) || ''; S.book = { pj:r }; S.pjInv = { rows:r.rows, file:file.name, site:r.site || '', cust:r.customer || '' };
+        if (r.customer && !S.pj.customer) S.pj.customer = r.customer; if (!S.pj.site || S.pj.site === oldSite) S.pj.site = r.site || '';
         { const nrs = [...new Set(r.rows.map(x => String(x.job || '').trim()).filter(Boolean))]; if (nrs.length === 1 && !S.pj.job) S.pj.job = nrs[0]; }
         if (!r.rows.length) toast(r.noHead ? 'Could not find the headings (Item no, Description…)' : 'No items found in that file'); render(); }
       catch(e){ console.error(e); toast(e && e.userMsg ? e.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
