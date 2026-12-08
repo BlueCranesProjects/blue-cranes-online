@@ -404,6 +404,17 @@
         try { const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.BCE.certInfos && w.BCE, true);
           try { src.forEach(x => { if (x.src !== 'office') x.certs = new Map(t.api.certInfos(x.list).map(ci => [ci.row, ci])); }); } finally { t.done(); } }
         catch(e){ console.warn('certificates for the client inventories', e); }
+        // a not-found item on a finished sign-existing job that did not get its line on the phone (jobs before 7 Dec H):
+        // give it the next free line of its certificate now – "NOT FOUND AT TIME OF INSPECTION" (only in Admin's copy, nothing is saved)
+        try { const ck = (l, r) => BC.custKey(l.customer) + '|' + BC.regItemKey(r), certIx = new Map();
+          src.forEach(x => { if (!x.certs) return; (x.list.rows || []).forEach(r => { const ci = x.certs.get(r.id); if (!ci) return; const k = ck(x.list, r); if (!certIx.has(k)) certIx.set(k, []); certIx.get(k).push(ci); }); });
+          const usedOf = ci => { const n = new Set(); src.forEach(y => (y.list.rows || []).forEach(r => { if (r && r.sign && r.sign.list === ci.list && r.sign.row === ci.row && (r.status || r.sign.at === 'NF')) n.add(r.sign.line); })); return n; };
+          src.filter(x => x.src === 'tech' && x.list.sign && x.list.signoff && x.list.signoff.at).sort((a, b) => String(a.list.date || '').localeCompare(String(b.list.date || ''))).forEach(x => { const l = x.list;
+            (l.rows || []).forEach(r => { if (!r || r.status || r.sign || !(r.serial || r.desc)) return;
+              const ci = (certIx.get(ck(l, r)) || []).filter(c => c.list !== l.id && String(c.date || '') <= String(l.date || '')).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0];
+              if (!ci || !ci.lines || !ci.lines.length) return; const used = usedOf(ci), n = ci.lines.findIndex((t, i) => !used.has(i)); if (n < 0) return;
+              r.sign = { list:ci.list, row:ci.row, no:ci.no, line:n, label:ci.lines[n], kind:ci.kind, certDate:ci.date, certJob:ci.job, at:'NF' }; }); }); }
+        catch(e){ console.warn('not found lines', e); }
         const raw = {}; src.forEach(x => { const l = x.list; if (x.src !== 'tech' || !l.sign) return;
           (l.rows || []).forEach(r => { if (!r || !r.sign || !(r.status || r.sign.at === 'NF')) return; const k = r.sign.list + '|' + r.sign.row;
             (raw[k] = raw[k] || []).push({ line:r.sign.line, date:l.date, name:x.tech, uid:x.uid || '', job:String(l.job || ''), status:r.status || 'NF', reason:r.status === 'UNSAFE' ? String(r.reason || '') : '', from:l.id }); }); });

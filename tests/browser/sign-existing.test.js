@@ -85,6 +85,13 @@ const L1rows = [
   check('phone: no page errors', !errs.length, errs.join(' | '));
   // push to the cloud and let Admin build the client's inventory and the certificates
   await p.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await p.waitForTimeout(1500);
+  // the inventory list of this job: the unsafe and not-found lists fit in the free space under the list – one page
+  { const ib = await p.evaluate(async l => { const f = await window.BCE.listDoc(l); const buf = new Uint8Array(await f.blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(s); }, fin);
+    const ip = path.join(OUT, 'inv.pdf'); fs.writeFileSync(ip, Buffer.from(ib, 'base64')); const pages = +(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [ip]).toString()) || [])[1], it = execFileSync('pdftotext', ['-layout', ip, '-']).toString();
+    const pg = it.split('\f'); check('inventory PDF: the list page stays clean; UNSAFE ITEMS and NOT FOUND together on the next page', pages === 2 && !/UNSAFE ITEMS/.test(pg[0]) && /UNSAFE ITEMS/.test(pg[1]) && /NOT FOUND/.test(pg[1]) && /their certificate says NOT FOUND AT TIME OF INSPECTION/.test(it), pages + ' page(s)');
+    if (process.env.SHOT_DIR) execFileSync('pdftoppm', ['-png', '-r', '70', ip, path.join(SHOTS, 'inv')]); }
+  // a job finished on an older app version: the not-found web sling has no line on the phone – Admin still gives it one
+  { const k = Object.keys(DB).find(x => /items\/eq-.*_7100$/.test(x)); check('(test set-up: the job is in the cloud)', !!k); if (k) DB[k].rows.forEach(r => { if (r.serial === 'WS-02') delete r.sign; }); }
   const ctx2 = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 }, acceptDownloads:true }); await fake(ctx2, DB); await ctx2.route(/fonts\.g/, r => r.abort());
   const a = await ctx2.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e))); a.on('dialog', d => { console.log('dialog:', d.message().slice(0, 200)); d.dismiss(); });
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
