@@ -1196,7 +1196,8 @@
   // ---------- the client's email after sign-off: inventory list, client's reports and the signed report & time card ----------
   // Sent straight after the client signs (Admin → Email sets up the office's Google script). No signal: it goes the next time this page is opened.
   async function clientFiles(l, say){
-    const files = [await listDoc(l)];
+    // Service, Repairs, Breakdown and Delivery / supply have no client's inventory (rule: README "Job task"): no inventory list in the email
+    const files = !l.paper && NO_CERT_TASKS.includes(taskOf(l)) ? [] : [await listDoc(l)];
     if (l.signoff && l.signoff.card){ try { say && say('Report & time card…'); files.push(await timeCardDoc(l)); } catch(e){ console.error(e); } }
     const core = j => norm(j).replace(/\s+/g, '').replace(/^C(?=\d)/, '');
     const mine = (reps, key) => { const linked = new Set((l.rows || []).map(x => x[key]).filter(Boolean));
@@ -1212,9 +1213,9 @@
   }
   function mailText(l, files){
     const so = l.signoff || {}, c = so.card || {}, first = String(so.name || '').trim().split(/\s+/)[0] || '', tech = c.tech || l.tech || (S.profile && S.profile.name) || '';
-    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test' }[c.type] || 'work';
-    const sub = `Blue Cranes – ${c.type && c.type !== 'N/A' ? c.type : 'Job'} reports – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
-    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the reports for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
+    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work';
+    const sub = `Blue Cranes – ${c.type && c.type !== 'N/A' ? c.type : 'Job'} ${['Repairs', 'Breakdown', 'Delivery / supply'].includes(c.type) ? 'job card' : 'reports'} – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
+    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${['Repairs', 'Breakdown', 'Delivery / supply'].includes(c.type) ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
       'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', tech, 'Blue Cranes – Material Handling & Lifting Equipment'].filter(x => x !== undefined);
     const html = lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('');
     return { subject:sub, text:lines.join('\n'), html:`<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">${html}</div>` };
