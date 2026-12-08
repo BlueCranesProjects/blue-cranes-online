@@ -1641,8 +1641,8 @@
       try { const dm = (await imgDims(so.sig)) || { w:3, h:1 }, k = Math.min((c3 - 6) / dm.w, (BH - 7) / dm.h); doc.addImage(so.sig, 'PNG', L + c1 + c2 + (c3 - dm.w * k) / 2, y + 5.5, dm.w * k, dm.h * k, undefined, 'FAST'); } catch(e){}
       y += BH; }
     const rows = (l.rows || []).filter(r => r.serial || r.desc || r.make || r.swl);
-    // the unsafe and not-found lists go in the free space under the list when they fit (rule: README "Inventory list")
-    let ye = await unsafePages(doc, l, rows, y);
+    // the inventory page stays clean: the unsafe items start on a new page, and the not-found items follow on that same page when they fit (rule: README "Inventory list")
+    const ye = await unsafePages(doc, l, rows, null);
     notFoundPage(doc, l, ye);
     return { blob: doc.output('blob'), name: `Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf` };
   }

@@ -234,7 +234,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Inventory list – unsafe and not found (rule)
 
-- The inventory PDF puts **UNSAFE ITEMS** and **NOT FOUND** in the free space under the list (after the client's signature) when they fit; they go on a new page only when there is no room. On a sign-existing inspection the NOT FOUND note says their certificate says NOT FOUND AT TIME OF INSPECTION.
+- The inventory page stays clean (list, RED = UNSAFE FOR USE, client's signature). **UNSAFE ITEMS** start on a new page; **NOT FOUND** follows on that same page when it fits (a new page only when there is no room, or when nothing was unsafe). On a sign-existing inspection the NOT FOUND note says their certificate says NOT FOUND AT TIME OF INSPECTION.
 
 ## Full backup (rule)
 
