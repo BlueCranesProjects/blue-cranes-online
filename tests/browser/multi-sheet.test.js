@@ -42,6 +42,18 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     check('new job from file: picking SOUTH changes the site and items', await p.inputValue('#njSite') === 'SOUTH DEPOT - PAARL' && /SD-1/.test(await p.innerText('main')) && !/NP-1/.test(await p.innerText('main')));
   }
   else check('new job from file screen found', false);
+  // 2b. a VEOLIA-style file: town + site lines, a real Excel date, (Gate Pin) → notes, a second site heading inside the sheet with the headings again
+  { const b2 = await p.evaluate(() => { const X = window.XLSX, wb = X.utils.book_new(); const H = ['ITEM NO:', 'DESCRIPTION:', 'TONNAGE:', 'ITEM LOCATION:'];
+      const ws = X.utils.aoa_to_sheet([['VEOLIA'], ['CENSUS OF LIFTING EQUIPMENT'], [new Date(Date.UTC(2026, 4, 1))], [], ['Stanford: (Gate Pin: 1289#)'], ['Stanford Waste Water Treatment Works:'], H,
+        ['SF 1', 'JIB CRANE', '80KG', 'RASS PUMPS'], ['SF2', 'JIB CRANE', '80KG', 'PUMP SET 1'], [], ['Stanford:'], H, ['3B', 'JIB ARM C/W WINCH', '280KG', 'KLEIN RIVIER PUMP STATION']], { cellDates:true });
+      X.utils.book_append_sheet(wb, ws, 'STANFORD'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['VEOLIA'], ['CENSUS OF LIFTING EQUIPMENT'], ['MAY 2026'], [], ['Hermanus:'], ['Workshop:'], H, ['V1', 'TRIPOD', '500 KG', 'WORKSHOP']]), 'HERMANUS WS');
+      return Array.from(new Uint8Array(X.write(wb, { type:'array', bookType:'xlsx' }))); });
+    await p.setInputFiles('#ifile', { name:'VEOLIA.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer:Buffer.from(b2) }); await p.waitForTimeout(1200);
+    c = await chips(); const t = await p.innerText('main');
+    check('sites inside a sheet: sheet chips, then a chip per site on the sheet', /STANFORD · 3\*/.test(c.join('|')) && /HERMANUS WS · 1/.test(c.join('|')) && /Stanford Waste Water Treatment Works · 2\*/.test(c.join('|')) && /Stanford · 1/.test(c.join('|')), c.join(' | '));
+    check('site from the title lines, (Gate Pin) to the notes, headings not read as an item', await p.inputValue('#njSite') === 'Stanford Waste Water Treatment Works' && await p.inputValue('#njNotes') === 'Gate Pin: 1289#' && !/ITEM NO:/.test(t.slice(t.indexOf('SERIAL NR'))), await p.inputValue('#njSite') + ' / ' + await p.inputValue('#njNotes'));
+    await p.click('[data-invsheet="inv:2"]'); await p.waitForTimeout(300);
+    check('town line goes in front of the site (Hermanus – Workshop)', await p.inputValue('#njSite') === 'Hermanus – Workshop', await p.inputValue('#njSite')); }
   // 3. the client's real file (not kept in the repo)
   if (process.env.REAL && fs.existsSync(process.env.REAL)){
     await p.click('[data-tab="paper"]'); await p.waitForTimeout(800); if (await p.$('#pjNewClose')) { await p.click('#pjNewClose'); await p.waitForTimeout(300); } await p.click('#pjNewOpen'); await p.waitForTimeout(300);
