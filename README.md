@@ -228,6 +228,10 @@ Everything for a person is under `users/{uid}/items/`:
 
 - Time sheet screens with a back arrow also have a 🏠 Home button top right (to the home screen, `../?home=1`). A finished day (View sheet / send on WhatsApp) also has a **Home** button at the bottom, above Delete this sheet.
 
+## Client inventories – certificates (rule)
+
+- Admin → Client inventories → a client: **📄 Current certificates (N)** gives one PDF with every item's newest certificate (of the items shown – search and site filters count), and **📄 Cert** on an item gives just that item's. Each is made from the job the certificate comes from (technician's job or paper job, same number C<job>/<n>), with every inspection line signed since filled in – the same as that job's Certificates button. (`currentCerts`; Admin keeps the jobs it read for the client inventories, `S.regSrc`.)
+
 ## Full backup (rule)
 
 - **Full backup = all the app's data** in one file: `BC-FULL-BACKUP_<date>.zip` with `blue-cranes-data.json` (every document of jobs, office, settings, admins, register, users and each person's items – time sheets, inventories, reports, profiles; Firebase dates as `{ __ts: ms }`, `Cloud.dumpCol`) and `READ ME.txt`. It only reads. Keep it private (client and staff details).
