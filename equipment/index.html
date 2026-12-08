@@ -765,7 +765,7 @@
     if (opts.ut === undefined){ const u = utFull(l); if (u && (u.name || u.sig)) opts.ut = u; }
     let ft = null;
     try {
-      for (const i of (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; })){
+      for (const i of (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB' && (!opts.only || opts.only.has(r.id)); })){
         const r = l.rows[i];
         if (l.paper && isForklift(r) && !paperInsp(l)){ ft = ft || await forkliftTools(); const c = await ft.api.buildCert(paperFlState(l, r, i, opts)); parts.push({ no:certNoOf(l, i), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); continue; }
         const f = await certDoc(l, [i], opts); if (f) parts.push({ no:certNoOf(l, i), blob:f.blob, name:f.name }); }
@@ -2044,7 +2044,7 @@
   if (new URLSearchParams(location.search).get('embed') === '1'){
     window.BCE = { certIdx: l => (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; }),
       certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), setSigns: m => { S.signExt = m || null; },
-      flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut) => itemCertParts(l, { tech, noSave:true, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
+      flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut, only) => itemCertParts(l, { tech, noSave:true, only:only ? new Set(only) : null, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){
     lsLoad(); S.profile = BC.cachedProfile();

@@ -104,6 +104,16 @@ const L1rows = [
   check('client inventory: WS-02 shows 1ST INSPECTION signed: not found', /1ST INSPECTION signed: not found/.test(ct));
   check('client inventory: new chain block has its inspection certificate and "To be load tested"', /C7100\/\d · inspection .*07 Dec 2026\s*\n?\s*⚠ To be load tested/.test(ct), (ct.match(/C7100.*\n.*/g) || []).join(' | '));
   await a.screenshot({ path:SHOTS + '/so-admin-clients.png', fullPage:true });
+  // the items' current certificates, straight from the client's inventory
+  { const one = a.locator('tr:has-text("CB-01") [data-regcert]').first();
+    const [d1] = await Promise.all([a.waitForEvent('download', { timeout:40000 }).catch(() => null), one.click().catch(e => console.log('no cert button', e.message))]);
+    if (d1) { const fp = path.join(OUT, 'one.pdf'); await d1.saveAs(fp); const tx = execFileSync('pdftotext', ['-layout', fp, '-']).toString();
+      check('client inventory: 📄 Cert on the chain block gives its certificate C7001/… with the THOROUGH INSPECTION line signed', (tx.match(/CERTIFICATE No/g) || []).length === 1 && /C7001\/\d/.test(tx) && /THOROUGH INSPECTION\s+DATE\s+07\/12\/2026\s+NAME\s+T VAN TONDER/.test(tx), d1.suggestedFilename()); }
+    else check('client inventory: 📄 Cert downloads the certificate', false);
+    const [d2] = await Promise.all([a.waitForEvent('download', { timeout:60000 }).catch(() => null), a.click('#regCerts').catch(e => console.log('no all button', e.message))]);
+    if (d2) { const fp = path.join(OUT, 'all.pdf'); await d2.saveAs(fp); const tx = execFileSync('pdftotext', ['-layout', fp, '-']).toString(), n = (tx.match(/CERTIFICATE No/g) || []).length;
+      check('client inventory: 📄 Current certificates gives every item\'s newest certificate (old job and the new items\' new ones) in one PDF', n >= 6 && /C7001\//.test(tx) && /C7100\//.test(tx) && /NOT FOUND AT TIME OF INSPECTION/.test(tx), n + ' certificates, ' + d2.suggestedFilename()); }
+    else check('client inventory: 📄 Current certificates downloads', false); }
   // the load test job's certificates, as Admin makes them: the lines are filled in
   await a.click('[data-tab="jobs"]').catch(() => {}); await a.waitForTimeout(800);
   await a.selectOption('#per', 'all').catch(() => {}); await a.waitForTimeout(600);
