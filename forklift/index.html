@@ -978,7 +978,7 @@ async function buildCert(st){
     doc.text(title,L,y);doc.text("DATE",L+50,y);dots(L+62,L+84,y);doc.text("NAME",L+87,y);dots(L+100,L+124,y);doc.text("SIGNATURE",L+127,y);dots(L+150,R,y);
     y+=jg*CERT_K;doc.text("JOB NO",L,y);dots(L+17,L+46,y);doc.text("REMARKS",L+50,y);dots(L+71,R,y);fillLine(sgs[bn++],y1,y);};
   if(fq3){block("INSPECTION",0,8);block("THOROUGH INSPECTION",9,8);block("INSPECTION",9,8);}else block("THOROUGH INSPECTION",0,12);
-  y+=14 * CERT_K;doc.setFont("times","bold");doc.setTextColor(...INK);doc.setFontSize(9.5);doc.text("LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017",L,y);
+  y+=14 * CERT_K;doc.setFont("times","bold");doc.setTextColor(...INK);doc.setFontSize(9.5);doc.text("LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017",L,282);   // the same height on every certificate
   return y;};
   // a signed line in the certificate's own writing (as on the inventory's certificates): date, initial + surname, signature, job no, remarks
   function fillLine(sg,y,yJob){if(!sg)return;doc.setFont("times","bold");doc.setTextColor(...INK);
@@ -991,7 +991,7 @@ async function buildCert(st){
     if(sg.status==="UNSAFE")doc.setTextColor(190,30,30);else if(sg.status==="NF")doc.setTextColor(20,60,150);
     put(sg.status==="NF"?"NOT FOUND AT TIME OF INSPECTION":sg.status==="UNSAFE"?"UNSAFE FOR USE"+(sg.reason?" – "+String(sg.reason).toUpperCase():""):"SAFE FOR USE",L+71.5,yJob,R-L-72,7.5);
     doc.setTextColor(...INK);}
-  {let k=0.82,yEnd=draw(k);for(let t=0;yEnd>287&&t<4;t++){doc=new jsPDF({unit:"mm",format:"a4"});k*=Math.max(0.5,0.98*(287-CERT_TOP)/(yEnd-CERT_TOP));yEnd=draw(k);}}
+  {let k=0.82,yEnd=draw(k);for(let t=0;yEnd>282&&t<4;t++){doc=new jsPDF({unit:"mm",format:"a4"});k*=Math.max(0.5,0.98*(282-CERT_TOP)/(yEnd-CERT_TOP));yEnd=draw(k);}}
   const safe=s=>(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");
   const name=`Load_Test_Certificate_${certNo(f)?safe(certNo(f).replace("/","-"))+"_":""}${safe(f.customer)||"Customer"}${f.serial?"_"+safe(f.serial):""}_${f.date||today()}.pdf`;
   return {doc,name};}

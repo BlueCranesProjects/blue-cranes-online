@@ -234,7 +234,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Certificates fit on the A4 page (rule)
 
-- Every load test certificate ends with the LME 017 line no lower than 287 mm (`PAGE_END`): when 3 monthly lines, span / deflection etc. would run past the page, the page is drawn again closer together (equipment `ltPage`, forklift `buildCert`).
+- The LME 017 line sits at the same height (282 mm, `CERT_FOOT`) on every certificate of every kind (load test, forklift / stacker, inspection, harness, man cage, shelving). When 3 monthly lines, span / deflection etc. would reach it, the load test page is drawn again closer together (equipment `ltPage`, forklift `buildCert`).
 - Forklift / stacker load test certificates (paper jobs and technicians' forklift reports in Admin) follow the job's 3 monthly too: INSPECTION, THOROUGH INSPECTION, INSPECTION, with the signed lines filled in like the other certificates.
 
 ## Inventory list – unsafe and not found (rule)

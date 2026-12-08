@@ -1734,7 +1734,8 @@
   const mmText = v => { const n = num(v); if (n == null) return ''; const [a, b] = String(n).split('.'); return String(Number(a)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (b ? ',' + b : '') + 'mm'; };
   // safety harnesses and lanyards: inspection certificate (Construction Regulation 10(d)), no understudy
   // certificates are printed on the company letterhead: the text starts 65 mm from the top, spacing tightened to fit
-  const CERT_TOP = 70, CERT_K = 0.82, PAGE_END = 287;   // A4 is 297 mm: the last line no lower than 287 mm
+  const CERT_TOP = 70, CERT_K = 0.82, CERT_FOOT = 282;   // the LME 017 line: at the same height on every certificate (A4 is 297 mm)
+  const certFoot = (doc, L) => { doc.setFont('times', 'bold'); doc.setTextColor(20, 24, 40); doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, CERT_FOOT); };
   // cranes / hoists and man cages: "Refurbished by" and the year from their report, only when filled in
   const refurbText = r => { const by = String(r.refurbBy || '').trim().toUpperCase(), yr = String(r.refurbYear || '').trim(); return by && yr ? by + ' (' + yr + ')' : by || (yr ? 'YEAR ' + yr : ''); };
   // unsafe items that can't be repaired are condemned: a big red CONDEMNED / REMOVED FROM SITE across the certificate, like a watermark
@@ -1796,7 +1797,7 @@
     const sgs = signsFor(l, r);
     if (!noMore) ['1ST', '2ND', '3RD'].forEach((n, k) => { y += (k ? 12 : 15) * CERT_K; const y1 = y; doc.text(n + ' INSPECTION', L, y); doc.text('DATE', L + 50, y); dots(L + 62, L + 84, y); doc.text('NAME', L + 87, y); dots(L + 100, L + 124, y); doc.text('SIGNATURE', L + 127, y); dots(L + 150, R, y);
       y += 12 * CERT_K; doc.text('JOB NO', L, y); dots(L + 17, L + 46, y); doc.text('REMARKS', L + 50, y); dots(L + 71, R, y); doc.setFontSize(11); fillLine(doc, sgs[k], L, R, y1, y, sigSmall || (() => {})); doc.setFontSize(11); });
-    y += (noMore ? 22 : 14) * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);   // on every certificate
+    certFoot(doc, L);   // on every certificate, at the same height
   }
   // TEST CERTIFICATE – Shelving (from the office's Word certificate C124513/82)
   function shelvingPage(doc, l, r, no, tech, techLmi, sigImg, dots, sigSmall){
@@ -1827,7 +1828,7 @@
     y += 11 * CERT_K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
     if (Number(l.freq) === 3){ block('INSPECTION', 12); block('THOROUGH INSPECTION', 10); block('INSPECTION', 10); }
     else block('THOROUGH INSPECTION', 14);
-    y += 14 * CERT_K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);
+    certFoot(doc, L);
   }
   async function certDoc(l, idx, opts){ opts = opts || {};
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
@@ -1887,9 +1888,9 @@
         y += 12 * K; doc.text('6 MONTHLY THOROUGH INSPECTION DATE:  ' + due(6), L, y);
         signBlock('THOROUGH INSPECTION', 15, 12);
       }
-      y += 14 * K; doc.setFontSize(9.5); doc.text('LIFTING MACHINERY ENTITY DEPARTMENT OF LABOUR REGISTRATION NO.: LME 017', L, y);
+      y += 14 * K; certFoot(doc, L);   // y: where the line would have come – too low means the page is drawn closer together
       return y; };
-      { let k = CERT_K, yEnd = ltPage(k); for (let t = 0; yEnd > PAGE_END && t < 4; t++){ doc.deletePage(doc.getNumberOfPages()); doc.addPage(); k *= Math.max(0.5, 0.98 * (PAGE_END - CERT_TOP) / (yEnd - CERT_TOP)); yEnd = ltPage(k); } }
+      { let k = CERT_K, yEnd = ltPage(k); for (let t = 0; yEnd > CERT_FOOT && t < 4; t++){ doc.deletePage(doc.getNumberOfPages()); doc.addPage(); k *= Math.max(0.5, 0.98 * (CERT_FOOT - CERT_TOP) / (yEnd - CERT_TOP)); yEnd = ltPage(k); } }
     }
     if (!pages) return null; if (!opts.noSave) saveList(l, true);
     const name = idx.length === 1 ? `${isInspCert(l.rows[idx[0]]) ? 'Inspection' : 'Load_Test'}_Certificate_${safe(nos[0].replace('/', '-'))}_${safe(l.customer)}${l.rows[idx[0]].serial ? '_' + safe(l.rows[idx[0]].serial) : ''}_${l.date}.pdf` : `Certificates_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf`;
