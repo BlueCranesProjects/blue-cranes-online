@@ -1876,9 +1876,9 @@
   }
   function mailBodyFor(j, so, files){
     const first = String((so && so.name) || '').trim().split(/\s+/)[0] || '', c = (so && so.card) || {};
-    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work', jc = ['Repairs', 'Breakdown', 'Delivery / supply'].includes(c.type);
-    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${jc ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(j.date)}${j.site ? ' at ' + j.site : ''} (job ${j.card || ''}).`, '', 'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', c.tech || nameOf(j.tech) || '', 'Blue Cranes – Material Handling & Lifting Equipment'];
-    return { subject:`Blue Cranes – ${c.type && c.type !== 'N/A' ? c.type : 'Job'} ${jc ? 'job card' : 'reports'} – Job ${j.card || ''} – ${j.customer || ''}`, text:lines.join('\n'), html:'<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('') + '</div>' };
+    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work', jc = ['Repairs', 'Breakdown'].includes(c.type), dn = c.type === 'Delivery / supply';
+    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${dn ? 'signed delivery note' : jc ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(j.date)}${j.site ? ' at ' + j.site : ''} (job ${j.card || ''}).`, '', 'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', c.tech || nameOf(j.tech) || '', 'Blue Cranes – Material Handling & Lifting Equipment'];
+    return { subject:`Blue Cranes – ${dn ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (jc ? 'job card' : 'reports')} – Job ${j.card || ''} – ${j.customer || ''}`, text:lines.join('\n'), html:'<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('') + '</div>' };
   }
   function wireMail($){
     if (S.tab !== 'mail') return;

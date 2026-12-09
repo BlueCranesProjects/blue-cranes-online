@@ -1078,12 +1078,18 @@
         prev = j.done ? at(j.doneAt, k) : null; }); });
     return out;
   }
-  function cardEquip(l){ const rows = (l.rows || []).filter(r => r.serial || r.desc); const g = groupRows(rows.map((r, i) => [r, i]));
+  function cardEquip(l){ const rows = (l.rows || []).filter(r => r.serial || r.desc); if (!rows.length) return '';   // breakdown, delivery, service, repairs: nothing listed – the technician types it
+    const g = groupRows(rows.map((r, i) => [r, i]));
     return rows.length + (rows.length === 1 ? ' item' : ' items') + (g.length ? ': ' + g.slice(0, 6).map(([n, rs]) => n.toLowerCase() + ' (' + rs.length + ')').join(', ') + (g.length > 6 ? ', …' : '') : ''); }
   // the work done on the card (rule: README "Time card work text"): how many items, and per item type how many were unsafe and not found – no report numbers
   const NO_MATS = ['Inspection', 'Load test'];   // inspections and load tests have no Materials used
+  // time record on the card (rule: README "Job card – billed hours"): a breakdown always gets the hours; a delivery / supply is a delivery note (no hours);
+  // any other job is quoted – no hours – when it has an order number or its job number ends in Q
+  const DELIV = 'Delivery / supply';
+  const quotedWhy = (l, order) => String(order || '').trim() ? 'order no ' + String(order).trim() : /q\s*$/i.test(String((l && l.job) || '')) ? 'job no ' + String(l.job).trim() + ' ends in Q' : '';
+  const autoTime = (l, type, order) => type === DELIV ? false : type === 'Breakdown' ? true : !quotedWhy(l, order);
   function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
-    if (type === 'N/A') return '';
+    if (type === 'N/A' || !rows.length) return '';
     const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[type] || 'Inspected';
     const n = st => done.filter(r => r.status === st).length, safe = n('SAFE'), uns = n('UNSAFE'), rf = n('REFURB');
     const byType = rs => { const m = new Map(); rs.forEach(r => { const g = gname(l, groupOf(r)); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, k]) => g + ': ' + k).join(', '); };
@@ -1101,17 +1107,19 @@
     const d = S.soDraft = S.soDraft || { name:so.name || '', email:so.email || schedEmail(l), sig:so.sig || '',
       type:c0.type || (CARD_TYPES.includes(taskOf(l)) ? taskOf(l) : 'Inspection'), reportTo:c0.reportTo != null ? c0.reportTo : (sx.contact || (S.active && S.active.contact) || ''), order:c0.order || sx.order || (S.active && S.active.order) || '',
       equip:c0.equipment || cardEquip(l), work:c0.work || '', workAuto:!c0.work, mat:(c0.materials || []).slice(), fileUpd:c0.fileUpd || '', newFile:c0.newFile || '',
-      timeOn:c0.timeOn != null ? c0.timeOn : !(sx.assigned && String(sx.order || '').trim()),   // an order number from the office = a quoted job: no time record
+      timeOn:c0.timeOn, timeAuto:c0.timeOn == null,   // worked out from the type, the order no and the job no until the technician flips the switch
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
     if (d.workAuto && !d.work) d.work = cardWork(l, d.type);
+    if (d.timeAuto) d.timeOn = autoTime(l, d.type, d.order);
+    const DN = d.type === DELIV, qw = quotedWhy(l, d.order);
     if (!d.mat.length) d.mat.push('');
     const when = so.at ? new Date(so.at).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
     const ro = (lab, v) => `<div class="field"><label>${lab}</label><input value="${esc(v || '–')}" readonly class="ro" tabindex="-1"></div>`;
     const yn = (k, lab) => `<div class="field"><label>${lab}</label><div class="yn">${['yes', 'no'].map(v => `<button type="button" data-yn="${k}" data-v="${v}" class="${d[k] === v ? 'on' : ''}" aria-pressed="${d[k] === v}">${v === 'yes' ? 'Yes' : 'No'}</button>`).join('')}</div></div>`;
     const day = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short' });
-    return head('Job ' + (l.job || '–') + ' · ' + niceDate(l.date), "Technician's report & time card", `<a class="ib" href="../timesheet/" data-back="match" aria-label="Back">${ICON.back}</a>`) + `<main class="socard">
+    return head('Job ' + (l.job || '–') + ' · ' + niceDate(l.date), DN ? 'Delivery note' : "Technician's report & time card", `<a class="ib" href="../timesheet/" data-back="match" aria-label="Back">${ICON.back}</a>`) + `<main class="socard">
       ${so.sig ? `<div class="sodone"><b>✓ Signed by ${esc(so.name)}${when ? ' · ' + esc(when) : ''}</b>${so.email ? (so.mail === 'sent' ? '✓ Emailed to ' : '⏳ To be emailed to ') + esc(so.email) : 'No email address – not emailed'}<br><span>Signing again replaces this signature.</span>
-        <button type="button" class="btn secondary small" id="soPdf" style="margin-top:8px">⬇ Report &amp; time card (PDF)</button></div>` : ''}
+        <button type="button" class="btn secondary small" id="soPdf" style="margin-top:8px">⬇ ${DN ? 'Delivery note' : 'Report &amp; time card'} (PDF)</button></div>` : ''}
       <section class="card"><h2>Job</h2><div class="sog">
         ${ro('Customer', l.customer)}${ro('Job no', l.job)}${ro('Site', l.location || (S.active && S.active.site))}
         <div class="field"><label for="soOrder">Order no</label><input id="soOrder" value="${esc(d.order)}" autocomplete="off"></div>
@@ -1120,26 +1128,26 @@
         ${ro('Date', niceDate(l.date))}
         <div class="field"><label for="soType">Type of work</label><select id="soType">${CARD_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
         <div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div></section>
-      <section class="card"><h2>Work done</h2><textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">Filled in for you – change or add anything.</span></section>
-      ${NO_MATS.includes(d.type) ? '' : `<section class="card"><h2>Materials used</h2>
+      <section class="card"><h2>${DN ? 'Items delivered / supplied' : 'Work done'}</h2><textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">${DN ? 'List what was delivered, e.g. 2 × 5T shackles.' : 'Filled in for you – change or add anything.'}</span></section>
+      ${NO_MATS.includes(d.type) || DN ? '' : `<section class="card"><h2>Materials used</h2>
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
         <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>`}
-      <section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>
+      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>
       <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Time record</h2>
         <label class="sw"><input type="checkbox" id="soTimeOn" ${d.timeOn ? 'checked' : ''}><span></span> Add time record</label></div>
         ${d.timeOn ? (d.time.length ? `<table class="sot"><tr><th>Day</th><th>Date</th><th>Travel</th><th>Site</th><th>Work</th><th>Total</th></tr>
           ${d.time.map((t, i) => `<tr><td><b>${esc(day(t.date))}</b></td><td>${esc(new Date(t.date + 'T12:00:00').toLocaleDateString('en-ZA', { day:'numeric', month:'short' }))}</td>
             ${['travel', 'site', 'work'].map(k => `<td><input data-tm="${i}" data-k="${k}" value="${hm(t[k])}" inputmode="decimal" aria-label="${k} hours"></td>`).join('')}<td><b id="tt${i}">${hm(tmTotal(t))}</b></td></tr>`).join('')}</table>
           <span class="hint">From your time sheet, in whole hours for the client: travel × 2 (to site and back) and site hours, rounded up to the next hour. Work = workshop hours – fill in extra work done at the workshop.${d.time.some(t => t.real) ? ' Real times: ' + d.time.filter(t => t.real).map(t => esc(day(t.date)) + ' ' + hm(t.real.travel) + ' travel one way, ' + hm(t.real.site) + ' on site').join('; ') + '.' : ''} Tap a time to change it.</span>` : '<span class="hint">No times on the time sheet for this job yet.</span>')
-          : `<span class="hint">No time record on the card${sx.assigned && String(sx.order || '').trim() ? ' – quoted job (the office gave order nr ' + esc(sx.order) + ')' : ''}. Switch it on to add your times.</span>`}</section>
+          : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
       <section class="card"><h2>Customer's certificate</h2>
-        <div class="socert">The above work has been completed / progressed. I have read and confirm this report and time sheet and certify that the work has been done to my satisfaction.</div>
+        <div class="socert">${DN ? 'I confirm that the above items were delivered and received in good order.' : 'The above work has been completed / progressed. I have read and confirm this report and time sheet and certify that the work has been done to my satisfaction.'}</div>
         <div class="field"><label for="soName">Print name</label><input id="soName" autocomplete="off" value="${esc(d.name)}"></div>
         <div class="field"><label>Customer's signature</label><div style="position:relative;border:1.5px dashed var(--line);border-radius:10px;background:#fff;height:150px"><canvas id="soPad" style="width:100%;height:100%;touch-action:none;display:block"></canvas>
           ${d.sig ? '' : '<span class="hint" id="soPh" style="position:absolute;left:12px;top:62px;pointer-events:none">Sign here</span>'}</div>
           <div class="row" style="gap:8px"><button type="button" class="btn secondary small" id="soClr">Clear</button></div></div>
-        <div class="field"><label for="soEmail">Email the reports to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}"><div class="hint">More than one person: put a comma between the addresses.</div>
-          <span class="hint">The client's reports, the inventory and this card go to this address. Admin can fill it in on the job.</span></div>
+        <div class="field"><label for="soEmail">Email the ${DN ? 'delivery note' : 'reports'} to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}"><div class="hint">More than one person: put a comma between the addresses.</div>
+          <span class="hint">${DN ? 'The signed delivery note goes' : NO_CERT_TASKS.includes(d.type) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. Admin can fill it in on the job.</span></div>
         <div class="hint" id="soReps"></div></section>
       <button class="btn primary" id="soSign" style="height:58px;font-size:18px">✓ ${SIGN_FIN ? 'Sign &amp; finish job' : 'Save sign-off'}</button>
       ${SIGN_FIN ? '<button class="btn secondary" id="soSkip">Skip – client not here</button>' : ''}
@@ -1149,14 +1157,15 @@
     const $ = id => document.getElementById(id), d = S.soDraft;
     const keep = () => { try { sessionStorage.setItem('bco-so-draft:' + l.id, JSON.stringify(d)); } catch(e){} };
     $('soName').oninput = e => { d.name = e.target.value; keep(); }; $('soEmail').oninput = e => { d.email = e.target.value.trim(); keep(); };
-    $('soOrder').oninput = e => { d.order = e.target.value; keep(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
+    $('soOrder').oninput = e => { d.order = e.target.value; keep(); };
+    $('soOrder').onchange = () => { if (d.timeAuto && autoTime(l, d.type, d.order) !== !!d.timeOn) render(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
     $('soWork').oninput = e => { d.work = e.target.value; d.workAuto = false; keep(); };
-    $('soType').onchange = e => { const was = NO_MATS.includes(d.type); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); if (was !== NO_MATS.includes(d.type)) render(); };
+    $('soType').onchange = e => { const was = NO_MATS.includes(d.type); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); if (was !== NO_MATS.includes(d.type) || d.type === DELIV || d.timeAuto) render(); };
     app.querySelectorAll('[data-mat]').forEach(x => x.oninput = () => { d.mat[Number(x.dataset.mat)] = x.value; keep(); });
     app.querySelectorAll('[data-matx]').forEach(x => x.onclick = () => { d.mat.splice(Number(x.dataset.matx), 1); keep(); render(); });
     if ($('soMatAdd')) $('soMatAdd').onclick = () => { d.mat.push(''); keep(); render(); const ins = app.querySelectorAll('[data-mat]'); if (ins.length) ins[ins.length - 1].focus(); };
     app.querySelectorAll('[data-yn]').forEach(x => x.onclick = () => { d[x.dataset.yn] = d[x.dataset.yn] === x.dataset.v ? '' : x.dataset.v; keep(); render(); });
-    $('soTimeOn').onchange = e => { d.timeOn = e.target.checked; keep(); render(); };
+    if ($('soTimeOn')) $('soTimeOn').onchange = e => { d.timeOn = e.target.checked; d.timeAuto = false; keep(); render(); };
     app.querySelectorAll('[data-tm]').forEach(x => x.onchange = () => { const i = Number(x.dataset.tm), v = hmIn(x.value); if (v == null){ x.value = hm(d.time[i][x.dataset.k]); toast('Type the time as hours:minutes, e.g. 1:30'); return; }
       d.time[i][x.dataset.k] = v; x.value = hm(v); const t = $('tt' + i); if (t) t.textContent = hm(tmTotal(d.time[i])); keep(); });
     const pp = $('soPdf'); if (pp) pp.onclick = async () => { pp.disabled = true; try { const f = await timeCardDoc(l); await BC.saveFiles([f], f.name); } catch(e){ console.error(e); toast('Could not make the PDF'); } pp.disabled = false; };
@@ -1179,7 +1188,7 @@
       if (!d.sig){ toast('The client still has to sign'); return; }
       if (d.email && !okEmail(d.email)){ toast('That email address doesn\'t look right'); $('soEmail').focus(); return; }
       const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
-        materials:NO_MATS.includes(d.type) ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.fileUpd, newFile:d.newFile, timeOn:!!d.timeOn, time:d.timeOn ? d.time : [],
+        materials:NO_MATS.includes(d.type) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV ? '' : d.fileUpd, newFile:d.type === DELIV ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
         site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
       l.signoff = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
       saveList(l, true); S.soDraft = null; toast('Signed by ' + l.signoff.name);
@@ -1214,8 +1223,8 @@
   function mailText(l, files){
     const so = l.signoff || {}, c = so.card || {}, first = String(so.name || '').trim().split(/\s+/)[0] || '', tech = c.tech || l.tech || (S.profile && S.profile.name) || '';
     const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work';
-    const sub = `Blue Cranes – ${c.type && c.type !== 'N/A' ? c.type : 'Job'} ${['Repairs', 'Breakdown', 'Delivery / supply'].includes(c.type) ? 'job card' : 'reports'} – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
-    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${['Repairs', 'Breakdown', 'Delivery / supply'].includes(c.type) ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
+    const sub = `Blue Cranes – ${c.type === DELIV ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (['Repairs', 'Breakdown'].includes(c.type) ? 'job card' : 'reports')} – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
+    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${c.type === DELIV ? 'signed delivery note' : ['Repairs', 'Breakdown'].includes(c.type) ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
       'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', tech, 'Blue Cranes – Material Handling & Lifting Equipment'].filter(x => x !== undefined);
     const html = lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('');
     return { subject:sub, text:lines.join('\n'), html:`<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">${html}</div>` };
@@ -1256,7 +1265,7 @@
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const so = l.signoff || {}, c = so.card || {}, U = v => String(v || '').toUpperCase(), L = 12, R = 198, W = R - L, INK = [34, 34, 34], NV = [29, 63, 154], VAL = [10, 20, 60];
     const LOGO = await logoWide();
-    doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('TECHNICIANS REPORT', L, 20); doc.text('AND TIME CARD', L, 27.5);
+    doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(16); const DN = c.type === DELIV; if (DN) doc.text('DELIVERY NOTE', L, 24); else { doc.text('TECHNICIANS REPORT', L, 20); doc.text('AND TIME CARD', L, 27.5); }
     if (LOGO){ let lh = 22, lw = lh * LOGO.w / LOGO.h; if (lw > 62){ lw = 62; lh = lw * LOGO.h / LOGO.w; } try { doc.addImage(LOGO.data, 'JPEG', R - lw, 7, lw, lh, 'bclogo', 'FAST'); } catch(e){} }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.text('Reg No CK 1990/024648/23', R - 18, 35, { align:'right' }); doc.text('LME 017', R, 35, { align:'right' });
     // the job box: 4 rows of 2 fields, the offices on the right
@@ -1279,19 +1288,20 @@
     // file updated / new file needed / technician's signature
     const fh = 15, box = (x, yy, on) => { doc.setLineWidth(0.3); doc.rect(x, yy - 3.2, 3.6, 3.6); if (on){ doc.setLineWidth(0.5); doc.line(x + 0.6, yy - 1.4, x + 1.5, yy - 0.2); doc.line(x + 1.5, yy - 0.2, x + 3.1, yy - 2.8); } };
     doc.rect(L, y, 60, fh); doc.rect(L + 60, y, 60, fh); doc.rect(L + 120, y, W - 120, fh); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
-    [['FILE UPDATED:', c.fileUpd, L], ['NEW FILE NEEDED:', c.newFile, L + 60]].forEach(([t, v, x]) => { doc.text(t, x + 14, y + 4.5); box(x + 10, y + 11, v === 'yes'); doc.text('YES', x + 15, y + 11); box(x + 32, y + 11, v === 'no'); doc.text('NO', x + 37, y + 11); });
+    if (DN){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('ITEMS ABOVE DELIVERED / SUPPLIED BY BLUE CRANES', L + 2, y + 9); } else [['FILE UPDATED:', c.fileUpd, L], ['NEW FILE NEEDED:', c.newFile, L + 60]].forEach(([t, v, x]) => { doc.text(t, x + 14, y + 4.5); box(x + 10, y + 11, v === 'yes'); doc.text('YES', x + 15, y + 11); box(x + 32, y + 11, v === 'no'); doc.text('NO', x + 37, y + 11); });
     doc.text("TECHNICIAN'S SIGNATURE:", L + 123, y + 4.5); if (c.techSig) try { doc.addImage(c.techSig, 'PNG', L + 126, y + 5.5, 34, 9, undefined, 'FAST'); } catch(e){}
     y += fh;
     // the customer's certificate and signature
     const ch = 27; doc.rect(L, y, W, ch); doc.setFontSize(7.6); doc.text("CUSTOMER'S CERTIFICATE", L + 2, y + 4);
-    doc.text(doc.splitTextToSize('THE ABOVE WORK HAS BEEN COMPLETED/PROGRESSED. I HAVE READ AND CONFIRM THIS REPORT AND TIME SHEET AND CERTIFY THAT THE WORK HAS BEEN DONE TO MY SATISFACTION.', W - 4), L + 2, y + 8);
+    doc.text(doc.splitTextToSize(DN ? 'I CONFIRM THAT THE ABOVE ITEMS WERE DELIVERED AND RECEIVED IN GOOD ORDER.' : 'THE ABOVE WORK HAS BEEN COMPLETED/PROGRESSED. I HAVE READ AND CONFIRM THIS REPORT AND TIME SHEET AND CERTIFY THAT THE WORK HAS BEEN DONE TO MY SATISFACTION.', W - 4), L + 2, y + 8);
     doc.setFontSize(8.5); doc.text("CUSTOMER'S SIGNATURE:", L + 2, y + 24); doc.setLineWidth(0.25); doc.line(L + 42, y + 24.5, L + 104, y + 24.5); doc.text('PRINT NAME:', L + 108, y + 24); doc.line(L + 130, y + 24.5, R - 3, y + 24.5);
     if (so.sig) try { doc.addImage(so.sig, 'PNG', L + 46, y + 13.5, 44, 11, undefined, 'FAST'); } catch(e){}
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(...VAL); doc.text(U(so.name), L + 132, y + 23.2); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold');
     y += ch;
     // time record (Mon–Sun) and materials used – or only the materials on a quoted job
     const mats = c.materials || [], noMats = NO_MATS.includes(c.type) && !mats.length;   // inspection / load test: no Materials used box
-    if (c.timeOn){
+    if (DN){ /* a delivery note: no time record, no materials */
+    } else if (c.timeOn){
       const tw = noMats ? W : 136, sc = tw / 136, cols = [['DAY', 18], ['DATE', 20], ['TRAVELING\nTIME', 25], ['SITE\nHOURS', 24], ['WORK\nHOURS', 24], ['TOTAL\nHOURS', 25]].map(([t, w]) => [t, w * sc]), rH = 7;
       doc.rect(L, y, tw, 6); doc.setFontSize(8); doc.text('TIME RECORD', L + tw / 2, y + 4.2, { align:'center' }); let x = L;
       cols.forEach(([t, w]) => { doc.rect(x, y + 6, w, 10); doc.text(t.split('\n'), x + w / 2, y + (t.includes('\n') ? 10 : 12), { align:'center' }); x += w; });
@@ -1314,7 +1324,7 @@
     }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120);
     if (so.at){ const t = new Date(so.at); doc.text('Signed ' + t.toLocaleDateString('en-GB') + ' ' + t.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) + ' · Blue Cranes Online', R, y + 6, { align:'right' }); }
-    const name = 'Report_and_time_card_' + safe(l.job || 'job') + '_' + safe(l.customer || '') + '_' + (l.date || '') + '.pdf';
+    const name = (DN ? 'Delivery_note_' : 'Report_and_time_card_') + safe(l.job || 'job') + '_' + safe(l.customer || '') + '_' + (l.date || '') + '.pdf';
     return { blob:doc.output('blob'), name };
   }
   function vGate(){
