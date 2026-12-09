@@ -1087,14 +1087,14 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       return { total:rows.length, open:rows.filter(r => !(r.status === 'SAFE' || r.status === 'REFURB' || (r.status === 'UNSAFE' && String(r.reason || '').trim()))).length, so:(l && l.signoff && l.signoff.sig) ? l.signoff : null, loc:(l && l.location) || '' }; } catch(e){ return {}; } }
   // opening an inventory or report remembers where you were (e.g. a day in History), so coming back opens there again
   const PLACE = 'bco-ts-place';
-  function keepPlace(){ try { sessionStorage.setItem(PLACE, JSON.stringify({ view:state.view, detailKey:state.detailKey, jobIdx:state.jobIdx, schedId:state.schedId, schedDate:state.schedDate, schedWeek:state.schedWeek, activeDate:state.activeDate, _schedBack:state._schedBack, pjKey:state.pjKey, pjIdx:state.pjIdx, y:window.scrollY, at:Date.now() })); } catch(e){} }
+  function keepPlace(){ try { sessionStorage.setItem(PLACE, JSON.stringify({ view:state.view, detailKey:state.detailKey, jobIdx:state.jobIdx, schedId:state.schedId, schedDate:state.schedDate, schedWeek:state.schedWeek, activeDate:state.activeDate, _schedBack:state._schedBack, pjKey:state.pjKey, pjIdx:state.pjIdx, histTab:state.histTab, y:window.scrollY, at:Date.now() })); } catch(e){} }
   // read the remembered place before the page is first drawn, so the time sheet opens straight on it (no flash of Today)
   function takePlace(){
     let p = null; try { p = JSON.parse(sessionStorage.getItem(PLACE) || 'null'); sessionStorage.removeItem(PLACE); } catch(e){}
     if (!p || Date.now() - (p.at || 0) > 3 * 3600e3) return null;
     let ref = ''; try { ref = new URL(document.referrer).pathname; } catch(e){}
     let nav = ''; try { nav = performance.getEntriesByType('navigation')[0].type; } catch(e){}
-    if (nav !== 'back_forward' && !/\/(equipment|forklift|crane)\/?/.test(ref)) return null;
+    if (nav !== 'back_forward' && !/\/(equipment|forklift|crane)\/?/.test(ref) && !(nav === '' && Date.now() - (p.at || 0) < 10 * 60e3)) return null;   // some phones don't say how the page was reached
     if (!['today', 'jobs', 'history', 'detail', 'schedjob', 'schedule', 'jobpage', 'pastjob'].includes(p.view)) return null;
     const y = p.y || 0; delete p.y; delete p.at; Object.assign(state, p); return { y };
   }
@@ -1299,7 +1299,14 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     </div></main>`;
   }
 
+  // finished jobs the client hasn't signed yet (rule: README "Waiting for the client's signature"): any task, last 60 days;
+  // internal jobs and the earlier days of a multi-day job (the client signs on the last day) are left out
+  function waitingSign(){ const from = keyOf(new Date(Date.now() - 60 * 864e5)), out = [];
+    Object.keys(state.sheets).filter(k => k >= from).sort().reverse().forEach(k => ((state.sheets[k] || {}).jobs || []).forEach((j, i) => {
+      if (!j || !j.done || j.cont || j.internal || !(j.card || j.customer)) return; if (!invLeft(k, i).so) out.push({ k, i, j }); }));
+    return out; }
   function viewHistory(){
+    const ws = waitingSign();
     const all = Object.keys(state.sheets).sort().reverse();
     const now = new Date(); const ym = state.histMonth || (now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'));
     const keys = all.filter(k=>k.startsWith(ym));
@@ -1325,9 +1332,14 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
         <div class="hint" style="color:var(--navyDeep);font-weight:600">${needTxt !== 'done' ? 'Hours due ' + esc(dShort(pp.need)) + ' (' + esc(needTxt) + ')' : 'Paid ' + esc(dShort(pp.pay))}</div>
       </section>` : `<section class="card paybox"><div class="k">Pay period</div><span class="hint">Pay dates for ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }))} are not in the app yet.</span>${PAY_DATES[ymAdd(pym, -1)] ? `<button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" style="align-self:flex-start">‹ Previous pay period</button>` : ''}</section>`}
       <div class="hint" style="padding:0 4px;color:var(--label)"><b>${esc(mDate.toLocaleDateString('en-ZA',{month:'long'}))}:</b> ${month.length} ${month.length === 1 ? 'sheet' : 'sheets'} · ${fmtKm(mKm)} km · ${esc(payLine(pay) || 'no hours yet')}</div>
-      <div class="seg htabs" role="group" aria-label="Show"><button type="button" data-htab="sheets" aria-pressed="${state.histTab !== 'jobs'}">Time sheets</button><button type="button" data-htab="jobs" aria-pressed="${state.histTab === 'jobs'}">Jobs</button></div>
+      <div class="seg htabs" role="group" aria-label="Show"><button type="button" data-htab="sheets" aria-pressed="${!['jobs', 'sign'].includes(state.histTab)}">Time sheets</button><button type="button" data-htab="jobs" aria-pressed="${state.histTab === 'jobs'}">Jobs</button><button type="button" data-htab="sign" aria-pressed="${state.histTab === 'sign'}" style="${ws.length && state.histTab !== 'sign' ? 'color:#8A5A00;font-weight:800' : ''}">✍ To sign${ws.length ? ' (' + ws.length + ')' : ''}</button></div>
       </div>
-      <div class="span">${state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : keys.length ? keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
+      <div class="span">${state.histTab === 'sign' ? `<section class="card" style="border-left:5px solid var(--yellow)"><h2 style="margin:0">Waiting for the client's signature</h2>
+          <span class="hint">Finished jobs the client hasn't signed yet (last 60 days, every month). Tap one: the sign-off opens with the job's details filled in – the client signs, you check the email and send it.</span></section>
+          ${ws.length ? ws.map(w => `<button class="job" data-wsign="${esc(w.k)}|${w.i}" style="flex-direction:column;align-items:stretch;gap:6px">
+            <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">${esc([w.j.card, w.j.customer || w.j.desc].filter(Boolean).join(' · '))}</span><span class="pill warn">Sign now ›</span></span>
+            <span class="hint" style="color:var(--label)">${esc(niceDate(w.k))}${w.j.site ? ' · ' + esc(w.j.site) : ''}</span></button>`).join('') : '<div class="empty">Every finished job is signed. 👍</div>'}`
+        : state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : keys.length ? keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
         const km = (s.lastOdo? Number(s.lastOdo):lastOdo(s)) - Number(s.firstOdo);
         let pill = s.status!=='submitted' ? '<span class="pill prog">In progress</span>' : f.x.length ? `<span class="pill bad">X · ${esc(f.x.join(', '))}</span>` : f.w.length ? `<span class="pill warn">W · ${esc(f.w.join(', '))}</span>` : '<span class="pill ok">All A</span>';
         return `<button class="job" data-detail="${k}" style="flex-direction:column;align-items:stretch;gap:8px">
@@ -1777,6 +1789,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     app.querySelectorAll('[data-finishk]').forEach(b => b.onclick = () => { const k = b.dataset.finishk; state.activeDate = k === todayKey() ? null : k; go('job', { jobIdx:Number(b.dataset.finishi), _finishing:true, schedId:null }); });
     app.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => go('detail', { detailKey:b.dataset.detail }));
     app.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { state.histTab = b.dataset.htab; render(); });
+    app.querySelectorAll('[data-wsign]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.wsign.split('|'); openReport(k, Number(i), 'SIGNOFF', true); });
     app.querySelectorAll('[data-pym]').forEach(b => b.onclick = () => { state.payYm = b.dataset.pym; render(); });
     app.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { state.histMonth = b.dataset.hm; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-pjk]').forEach(b => b.onclick = () => go('pastjob', { pjKey:b.dataset.pjk, pjIdx:Number(b.dataset.pji) }));
