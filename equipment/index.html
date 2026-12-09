@@ -575,8 +575,8 @@
   const supNextNo = l => (window.BC && BC.supNext) ? BC.supNext((l.supNos || []).concat((l.rows || []).map(r => r.serial))) : '';
   const supClash = (l, r) => { const k = supK(r.serial); return k && l.supKnown ? l.supKnown[k] : null; };
   // the job's task (rule: README "Job task"): Service, Repairs, Breakdown and Delivery / supply make no certificates
-  const NO_CERT_TASKS = ['Service', 'Repairs', 'Breakdown', 'Delivery / supply'];
-  const taskOf = l => (l && (l.task || ((!l.paper && schedOf(l)) || {}).task)) || '';
+  const NO_CERT_TASKS = ['Service', 'Repairs', 'Installation / repairs', 'Breakdown', 'Delivery / supply'];
+  const taskOf = l => { const t = (l && (l.task || ((!l.paper && schedOf(l)) || {}).task)) || ''; return t === 'Repairs' ? 'Installation / repairs' : t; };   // Repairs = before 9 Dec
   // an inspection that signs the client's existing certificates (rule: README "Inspection – sign existing certificates"): no new certificates
   const isSignOnly = l => !!(l && !l.paper && taskOf(l) === 'Inspection' && (l.sign || ((schedOf(l) || {}).sign)));
   const noCerts = l => !!(l && !l.paper && (NO_CERT_TASKS.includes(taskOf(l)) || isSignOnly(l)));
@@ -1052,7 +1052,7 @@
       rq.onsuccess = () => { try { const g = rq.result.transaction('reports', 'readonly').objectStore('reports').getAll(); g.onsuccess = () => res(g.result || []); g.onerror = () => res([]); } catch(e){ res([]); } }; rq.onerror = () => res([]); } catch(e){ res([]); } });
   const okEmail = v => { const l = BC.mailList(v); return l.length > 0 && l.every(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)); };
   // ---------- client sign-off: the Technician's Report and Time Card (same as the paper card) ----------
-  const CARD_TYPES = ['Inspection', 'Service', 'Load test', 'Repairs', 'Breakdown', 'Delivery / supply', 'N/A'];  // the job's task from Admin is filled in; N/A: other work
+  const CARD_TYPES = ['Inspection', 'Service', 'Load test', 'Installation / repairs', 'Breakdown', 'Delivery / supply', 'N/A'];  // the job's task from Admin is filled in; N/A: other work
   const hm = h => { const t = Math.round((Number(h) || 0) * 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const hmIn = v => { const m = /^\s*(\d{1,2})(?:[:h.,](\d{1,2}))?\s*$/.exec(String(v || '')); if (!m) return null; const mm = Number(m[2] || 0); return Number(m[1]) + (m[2] && m[2].length === 1 && /[.,]/.test(v) ? mm / 10 : mm / 60); };
   function schedOf(l){ try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); const sid = l.sched || (S.active && S.active.sched); return (sid && ts && ts.schedule && ts.schedule[sid]) || null; } catch(e){ return null; } }
@@ -1095,7 +1095,7 @@
     // inspection, load test, service (rule: README "Job card – task and work done"): the task's heading first, then the equipment done
     const hd = TASK_HEAD[type], eq = rows.length ? cardEquip(l) : '';
     if (!rows.length) return hd || '';
-    const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[type] || 'Inspected';
+    const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', 'Installation / repairs':'Installed / repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[type] || 'Inspected';
     const n = st => done.filter(r => r.status === st).length, safe = n('SAFE'), uns = n('UNSAFE'), rf = n('REFURB');
     const byType = rs => { const m = new Map(); rs.forEach(r => { const g = gname(l, groupOf(r)); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, k]) => g + ': ' + k).join(', '); };
     const out = [verb + ' ' + done.length + (done.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf + nf.length ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : '', nf.length ? nf.length + ' not found' : ''].filter(Boolean).join(', ') + '.' : '.')];
@@ -1113,7 +1113,7 @@
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
     if (!S.soDraft){ try { const k = localStorage.getItem('bco-so-draft:' + l.id) || sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
     const d = S.soDraft = S.soDraft || { name:so.name || '', email:so.email || schedEmail(l), sig:so.sig || '',
-      type:c0.type || (CARD_TYPES.includes(taskOf(l)) ? taskOf(l) : 'Inspection'), reportTo:c0.reportTo != null ? c0.reportTo : (sx.contact || (S.active && S.active.contact) || ''), order:c0.order || sx.order || (S.active && S.active.order) || '',
+      type:(c0.type === 'Repairs' ? 'Installation / repairs' : c0.type) || (CARD_TYPES.includes(taskOf(l)) ? taskOf(l) : 'Inspection'), reportTo:c0.reportTo != null ? c0.reportTo : (sx.contact || (S.active && S.active.contact) || ''), order:c0.order || sx.order || (S.active && S.active.order) || '',
       equip:c0.equipment || cardEquip(l), work:c0.work || '', workAuto:!c0.work, mat:(c0.materials || []).slice(), fileUpd:c0.fileUpd || '', newFile:c0.newFile || '',
       timeOn:c0.timeOn, timeAuto:c0.timeOn == null,   // worked out from the type, the order no and the job no until the technician flips the switch
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
@@ -1240,9 +1240,9 @@
   }
   function mailText(l, files){
     const so = l.signoff || {}, c = so.card || {}, first = String(so.name || '').trim().split(/\s+/)[0] || '', tech = c.tech || l.tech || (S.profile && S.profile.name) || '';
-    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work';
-    const sub = `Blue Cranes – ${c.type === DELIV ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (['Repairs', 'Breakdown'].includes(c.type) ? 'job card' : 'reports')} – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
-    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${c.type === DELIV ? 'signed delivery note' : ['Repairs', 'Breakdown'].includes(c.type) ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
+    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Installation / repairs':'installation / repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work';
+    const sub = `Blue Cranes – ${c.type === DELIV ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (['Repairs', 'Installation / repairs', 'Breakdown'].includes(c.type) ? 'job card' : 'reports')} – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
+    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${c.type === DELIV ? 'signed delivery note' : ['Repairs', 'Installation / repairs', 'Breakdown'].includes(c.type) ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
       'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', tech, 'Blue Cranes – Material Handling & Lifting Equipment'].filter(x => x !== undefined);
     const html = lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('');
     return { subject:sub, text:lines.join('\n'), html:`<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">${html}</div>` };

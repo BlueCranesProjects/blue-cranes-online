@@ -17,7 +17,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     const S = (d, jobs) => ({ date:d, clockIn:'07:30', clockOut:'16:00', firstOdo:1000, lastOdo:1100, status:'submitted', jobs });
     const ts = JSON.parse(localStorage.getItem('dts-v1') || '{}'); ts.sheets = {
       '2026-12-08':S('2026-12-08', [J('7700', 'NOT HERE CO', '2026-12-08'), J('', 'Workshop', '2026-12-08', { internal:true })]),
-      '2026-12-07':S('2026-12-07', [J('7702', 'SIGNED CO', '2026-12-07'), J('7703', 'NO LIST CO', '2026-12-07'), J('7704', 'MULTI DAY CO', '2026-12-07', { cont:true })]),
+      '2026-12-07':S('2026-12-07', [J('7702', 'SIGNED CO', '2026-12-07'), J('7703', 'NO LIST CO', '2026-12-07'), J('7704', 'MULTI DAY CO', '2026-12-07', { cont:true }), J('', 'Safety meeting', '2026-12-07'), J('', 'Office / admin', '2026-12-07'), J('', 'WORKSHOP', '2026-12-07')]),
       '2026-11-27':S('2026-11-27', [J('7701', 'INSPECT CO', '2026-11-27')]) };
     localStorage.setItem('dts-v1', JSON.stringify(ts)); });
   await p.goto(B + 'timesheet/'); await p.waitForTimeout(2000);
@@ -25,7 +25,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   const tab = await p.innerText('[data-htab="sign"]'); check('History has a "✍ To sign (3)" button', /To sign \(3\)/.test(tab), tab);
   await p.click('[data-htab="sign"]'); await p.waitForTimeout(600); const t = await p.innerText('main');
   check('lists the unsigned breakdown, the job without an inventory list and last month\'s inspection', /7700 · NOT HERE CO/.test(t) && /7703 · NO LIST CO/.test(t) && /7701 · INSPECT CO/.test(t));
-  check('leaves out the signed job, the workshop job and an earlier day of a multi-day job', !/SIGNED CO|Workshop|MULTI DAY/.test(t));
+  check('leaves out the signed job, internal jobs (also typed in as normal jobs: safety meeting, office / admin, workshop) and an earlier day of a multi-day job', !/SIGNED CO|Workshop|MULTI DAY|Safety meeting|Office \/ admin/i.test(t), t.slice(t.indexOf('SIGNATURE')).replace(/\n/g, ' | ').slice(0, 300));
   await p.click('[data-wsign="2026-12-08|0"]'); await p.waitForTimeout(2500);
   { const bt = await p.innerText('body') + ' ' + (await p.$$eval('input,textarea', a => a.map(x => x.value).join(' '))); check('tap → the sign-off opens with the job filled in', /signoff=1/.test(p.url()) && /NOT HERE CO/i.test(bt) && /7700/.test(bt), bt.slice(0, 300).replace(/\n/g, ' | ')); }
   await p.fill('#soName', 'Jan Botha'); await p.fill('#soEmail', 'jan@client.co.za');
