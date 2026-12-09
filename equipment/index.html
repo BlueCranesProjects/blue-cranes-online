@@ -1105,7 +1105,10 @@
       if (sg) out.push(sg + (sg === 1 ? ' existing certificate' : ' existing certificates') + ' signed in the client\'s file.');
       out.push(nw.length ? 'New items: ' + nw.length + (nw.length === 1 ? ' new inspection certificate.' : ' new inspection certificates.') : 'No new certificates.');
       if (lt.length) out.push('To be load tested – ' + byType(lt) + ' (' + lt.map(r => r.serial || r.desc).join(', ') + ').'); }
-    return (hd ? [hd, 'Equipment: ' + eq] : []).concat(out).join('\n'); }
+    // inspection: tackle, harnesses, spreaders etc. are always 3 monthly; lifting machinery follows the office's choice (job 6 or 3 monthly)
+    const mach = type === 'Inspection' ? done.filter(r => !isInspCert(r) && !isForklift(r) && !/spreader/i.test(r.desc || '')) : [];
+    const mline = mach.length ? 'Lifting machinery: ' + (Number(l.freq) === 3 ? '3' : '6') + ' monthly inspection – ' + byType(mach) : '';
+    return (hd ? [hd, mline, 'Equipment: ' + eq].filter(Boolean) : []).concat(out).join('\n'); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
     if (!S.soDraft){ try { const k = sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
