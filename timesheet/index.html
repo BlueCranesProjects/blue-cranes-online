@@ -820,6 +820,9 @@
   const NO_INV = ['Service', 'Repairs', 'Breakdown', 'Delivery / supply'];
   const INTERNAL = ['Safety meeting', 'Office / admin', 'Workshop', 'Training', 'Vehicle', 'Parts run'];
   const QUICK_INT = ['Safety meeting', 'Office / admin', 'Workshop'];
+  // our own work typed in as a normal job (no Internal button) still counts as internal: no client signature needed
+  const INT_NAME = /^\s*(safety\s*(meeting|talk)?|toolbox\s*talk|office|admin|office\s*\/?\s*admin|workshop|training|vehicle(\s*service)?|parts\s*run|blue\s*cranes(\s*(workshop|office))?|meeting|internal)\s*$/i;
+  const isInternal = j => !!(j && (j.internal || INT_NAME.test(String(j.customer || j.desc || '')) || INT_NAME.test(String(j.card || ''))));
   // start an internal job straight away (no odometer question: it carries on from the last reading)
   function startInternal(k, what){ const sh = state.sheets[k]; if (!sh) return; sh.jobs = sh.jobs || [];
     const odo = lastOdo(sh); sh.jobs.push({ card:'', customer:what, internal:true, contact:'', order:'', site:'', odo, arrOdo:odo, hrs:0, notes:'', done:false, startedAt:new Date().toISOString() });
@@ -1303,7 +1306,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
   // internal jobs and the earlier days of a multi-day job (the client signs on the last day) are left out
   function waitingSign(){ const from = keyOf(new Date(Date.now() - 60 * 864e5)), out = [];
     Object.keys(state.sheets).filter(k => k >= from).sort().reverse().forEach(k => ((state.sheets[k] || {}).jobs || []).forEach((j, i) => {
-      if (!j || !j.done || j.cont || j.internal || !(j.card || j.customer)) return; if (!invLeft(k, i).so) out.push({ k, i, j }); }));
+      if (!j || !j.done || j.cont || isInternal(j) || !(j.card || j.customer)) return; if (!invLeft(k, i).so) out.push({ k, i, j }); }));
     return out; }
   function viewHistory(){
     const ws = waitingSign();

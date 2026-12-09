@@ -1722,6 +1722,7 @@
   // unplanned jobs (rule: README "Admin – unplanned jobs"): jobs a technician started on the phone (+ Unplanned job) are on their time sheets,
   // not in the office's jobs. They are added to the Jobs list read-only (id U_…), marked Unplanned: the job PDF, files and Send now work,
   // but the office can't edit, remove or import into them, and they are not in the print run. Internal jobs (office, workshop …) are left out.
+  const INT_NAME = /^\s*(safety\s*(meeting|talk)?|toolbox\s*talk|office|admin|office\s*\/?\s*admin|workshop|training|vehicle(\s*service)?|parts\s*run|blue\s*cranes(\s*(workshop|office))?|meeting|internal)\s*$/i;   // our own work typed in as a normal job
   async function addUnplanned(){
     const C = window.Cloud; if (!C || !C.listKindOf) return;
     if (!C._uGuard){ C._uGuard = true; const skip = id => /^U_/.test(String(id || ''));   // never write an unplanned job into the office's jobs
@@ -1731,7 +1732,7 @@
     const from = keyOf(new Date(Date.now() - 60 * 864e5)), out = [];
     await Promise.all((S.users || []).map(async u => { let sheets = []; try { sheets = (await C.listKindOf(u.uid, 'sheet')).map(d => d.data || {}); } catch(e){ return; }
       sheets.filter(sh => sh && sh.date && sh.date >= from).forEach(sh => (sh.jobs || []).forEach((x, i) => {
-        if (!x || x.internal || /^A_/.test(String(x.sched || '')) || !(x.card || x.customer)) return;
+        if (!x || x.internal || INT_NAME.test(String(x.customer || x.desc || '')) || INT_NAME.test(String(x.card || '')) || /^A_/.test(String(x.sched || '')) || !(x.card || x.customer)) return;
         out.push({ id:'U_' + u.uid + '_' + sh.date + '_' + i, unplanned:true, tech:u.email, date:sh.date, sheetDate:sh.date, time:x.startedAt ? new Date(x.startedAt).toTimeString().slice(0, 5) : '',
           card:x.card || '', customer:x.customer || '', site:x.site || '', contact:x.contact || '', order:x.order || '', notes:x.notes || '', task:x.task || '', status:x.done && !x.cont ? 'done' : 'busy', cont:!!x.cont,
           doneAt:x.doneAt || '', startedAt:x.startedAt || '' }); })); }));
