@@ -8,7 +8,7 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
   const DB = { 'users/u-tiaanbccoza': { email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, 'users/u-tiaanbccoza/items/profile': { kind:'profile', name:'Tiaan van Tonder', signature:'' },
     'settings/email': { url:'https://script.example/exec', v:3, fromName:'Blue Cranes', replyTo:'' } };
   // [task, inventory in the email, word in the email, job no, order no, time record on the card]
-  const ALL = [['Breakdown', false, 'breakdown', '7301', 'PO-55', true], ['Delivery / supply', false, 'delivery', '7302', '', false], ['Inspection', true, 'inspection', '7303', '', true],
+  const ALL = [['Breakdown', true, 'breakdown', '7301', 'PO-55', true], ['Delivery / supply', false, 'delivery', '7302', '', false], ['Inspection', true, 'inspection', '7303', '', true],
     ['Inspection', true, 'inspection', '7304Q', '', false], ['Service', false, 'service', '7305', 'PO-9', false], ['Load test', true, 'load test', '7306', '', true]];
   for (const [task, wantInv, wantWord, job, order, wantTime] of ALL){
     const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:900 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
@@ -18,7 +18,7 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
     const id = today + '_' + job;
     await p.evaluate(([id, today, task, job, order]) => { const [y, mo, d] = today.split('-').map(Number); const at = m => new Date(y, mo - 1, d, 7, 30 + m).toISOString();
       localStorage.setItem('bco-active-job', JSON.stringify({ date:today, idx:0, card:job, customer:'Spier Wines', order, edit:true }));
-      const rows = task === 'Inspection' ? [{ desc:'SHACKLE', serial:'SH-01', swl:'2T', status:'SAFE' }] : [];
+      const rows = task !== 'Delivery / supply' && task !== 'Service' ? [{ desc:'SHACKLE', serial:'SH-01', swl:'2T', status:'SAFE' }] : [];
       localStorage.setItem('bco-equipment', JSON.stringify({ [id]:{ id, date:today, job, customer:'Spier Wines', location:'Stellenbosch', tech:'Tiaan van Tonder', task, rows, savedAt:1 } }));
       const ts = JSON.parse(localStorage.getItem('dts-v1') || '{}'); ts.sheets = ts.sheets || {};
       ts.sheets[today] = { date:today, clockIn:'07:30', firstOdo:1000, status:'open', jobs:[{ card:job, customer:'Spier Wines', startedAt:at(20), doneAt:at(80), done:true, hrs:1, odo:1010 }] };
@@ -30,7 +30,16 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
     await p.fill('#soName', 'Jan Botha'); await p.fill('#soEmail', 'jan@client.co.za');
     await p.locator('#soPad').scrollIntoViewIfNeeded(); const pad = await p.locator('#soPad').boundingBox();
     await p.mouse.move(pad.x + 20, pad.y + 30); await p.mouse.down(); await p.mouse.move(pad.x + 120, pad.y + 60, { steps:8 }); await p.mouse.move(pad.x + 200, pad.y + 25, { steps:8 }); await p.mouse.up();
-    await Promise.all([p.waitForNavigation({ timeout:15000 }).catch(() => {}), p.click('#soSign')]);
+    if (job === '7301'){   // the sign-off survives the app being closed while minimised (page reloaded)
+      await p.reload(); await p.waitForTimeout(2500);
+      check('after the app was closed: client name, email and signature still there', await p.inputValue('#soName') === 'Jan Botha' && await p.inputValue('#soEmail') === 'jan@client.co.za' && !(await p.$('#soPh')), await p.inputValue('#soName')); }
+    await p.click('#soSign'); await p.waitForSelector('#ckSend', { timeout:30000 });
+    const ck = await p.innerText('.modal');
+    check(`${task}: check screen before sending shows the address, subject and attachments`, /jan@client\.co\.za/.test(ck) && /Subject:/.test(ck) && /Attachments \(\d\)/.test(ck) && !sent.length, ck.split('\n').slice(0, 3).join(' / '));
+    if (job === '7301'){ await p.click('#ckBack'); await p.waitForTimeout(800);
+      check('Back: nothing sent, nothing signed, still on the sign-off with everything filled in', !sent.length && await p.inputValue('#soName') === 'Jan Botha' && !(await p.$('#ckSend')));
+      await p.click('#soSign'); await p.waitForSelector('#ckSend', { timeout:30000 }); }
+    await Promise.all([p.waitForNavigation({ timeout:15000 }).catch(() => {}), p.click('#ckSend')]);
     for (let k = 0; k < 30 && !sent.length; k++) await p.waitForTimeout(500);
     const m = sent[0] || {}, names = (m.files || []).map(f => f.name);
     check(`${task}: one email sent to the client`, sent.length === 1 && m.to === 'jan@client.co.za', sent.length + ' ' + m.to);
