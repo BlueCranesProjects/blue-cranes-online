@@ -1111,7 +1111,7 @@
     return (hd ? [hd, mline, 'Equipment: ' + eq].filter(Boolean) : []).concat(out).join('\n'); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
-    if (!S.soDraft){ try { const k = sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
+    if (!S.soDraft){ try { const k = localStorage.getItem('bco-so-draft:' + l.id) || sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
     const d = S.soDraft = S.soDraft || { name:so.name || '', email:so.email || schedEmail(l), sig:so.sig || '',
       type:c0.type || (CARD_TYPES.includes(taskOf(l)) ? taskOf(l) : 'Inspection'), reportTo:c0.reportTo != null ? c0.reportTo : (sx.contact || (S.active && S.active.contact) || ''), order:c0.order || sx.order || (S.active && S.active.order) || '',
       equip:c0.equipment || cardEquip(l), work:c0.work || '', workAuto:!c0.work, mat:(c0.materials || []).slice(), fileUpd:c0.fileUpd || '', newFile:c0.newFile || '',
@@ -1163,7 +1163,8 @@
   }
   function wireSignoff(l){
     const $ = id => document.getElementById(id), d = S.soDraft;
-    const keep = () => { try { sessionStorage.setItem('bco-so-draft:' + l.id, JSON.stringify(d)); } catch(e){} };
+    // kept on the phone itself, so Android closing the minimised app doesn't lose what was typed or signed
+    const keep = () => { try { localStorage.setItem('bco-so-draft:' + l.id, JSON.stringify(Object.assign({}, d, { keptAt:Date.now() }))); } catch(e){} };
     $('soName').oninput = e => { d.name = e.target.value; keep(); }; $('soEmail').oninput = e => { d.email = e.target.value.trim(); keep(); };
     $('soOrder').oninput = e => { d.order = e.target.value; keep(); };
     $('soOrder').onchange = () => { if (d.timeAuto && autoTime(l, d.type, d.order) !== !!d.timeOn) render(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; if ($('soEq')) $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
@@ -1189,7 +1190,7 @@
     c.onpointermove = e => { if (!on) return; const [a, b] = pt(e); x.lineTo(a, b); x.stroke(); };
     c.onpointerup = c.onpointercancel = () => { if (!on) return; on = false; d.sig = c.toDataURL('image/png'); keep(); };
     $('soClr').onclick = () => { d.sig = ''; keep(); render(); };
-    const leave = () => { try { sessionStorage.removeItem('bco-so-draft:' + l.id); } catch(e){}
+    const leave = () => { try { localStorage.removeItem('bco-so-draft:' + l.id); sessionStorage.removeItem('bco-so-draft:' + l.id); } catch(e){}
       if (SIGN_FIN && S.active){ try { localStorage.setItem('bco-finish-now', JSON.stringify({ date:S.active.date, idx:S.active.idx, at:Date.now() })); } catch(e){} location.replace('../timesheet/'); } else history.length > 1 ? history.back() : location.replace('../timesheet/'); };
     $('soSign').onclick = () => {
       if (!String(d.name || '').trim()){ toast("Fill in the client's name"); $('soName').focus(); return; }
@@ -1198,12 +1199,18 @@
       const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
         materials:NO_MATS.includes(d.type) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV ? '' : d.fileUpd, newFile:d.type === DELIV ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
         site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
-      l.signoff = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
-      saveList(l, true); S.soDraft = null; toast('Signed by ' + l.signoff.name);
-      if (!l.signoff.email){ setTimeout(leave, 400); return; }
-      // email the client straight away; no signal → it goes the next time the inventory is opened
-      (async () => { const say = t => { const b = busy(t); const h = b.querySelector('.modal > div'); if (h) h.textContent = 'Emailing the client'; };
-        let r = 'failed'; try { say('Making the PDFs…'); r = await mailJob(l, say); } catch(e){ console.error(e); try { l.signoff.mailErr = 'stopped: ' + String(e && e.message || e).slice(0, 80); saveList(l, true); } catch(_){} }
+      const so = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
+      const done = () => { l.signoff = so; saveList(l, true); S.soDraft = null; try { localStorage.removeItem('bco-so-draft:' + l.id); } catch(e){} toast('Signed by ' + so.name); };
+      if (!so.email){ done(); setTimeout(leave, 400); return; }
+      // check before sending (rule: README "Client email – check before sending"): the email and every attachment are shown first;
+      // nothing is saved or sent until "Send email". "Back – change something" returns to the sign-off with everything still filled in.
+      (async () => { const prev = l.signoff, say = t => { const b = busy(t); const h = b.querySelector('.modal > div'); if (h) h.textContent = 'Getting the email ready'; };
+        let pre = null; l.signoff = so;
+        try { say('Making the PDFs…'); const files = await clientFiles(l, say); pre = { files, m:mailText(l, files) }; } catch(e){ console.error(e); }
+        { const bb = document.getElementById('busyBox'); if (bb) bb.remove(); }
+        if (pre){ l.signoff = prev; const ok = await checkMail(so.email, pre); if (!ok){ toast('Not sent – change what you need, then Sign & finish again'); return; } l.signoff = so; }
+        done();
+        let r = 'failed'; try { say('Sending…'); r = await mailJob(l, say, pre); } catch(e){ console.error(e); try { l.signoff.mailErr = 'stopped: ' + String(e && e.message || e).slice(0, 80); saveList(l, true); } catch(_){} }
         const bb = document.getElementById('busyBox'); if (bb) bb.remove();
         toast(r === 'sent' ? '✓ Reports emailed to ' + l.signoff.email : r === 'nocfg' ? 'Signed – email not sent: ' + (l.signoff.mailErr || 'email is not set up') + '. The office can send it.' : r === 'offline' ? 'Signed – no signal, the email goes when you have signal' : 'Signed – the email could not be sent yet, it will be tried again');
         setTimeout(leave, r === 'sent' ? 900 : 1800); })(); };
@@ -1213,8 +1220,11 @@
   // ---------- the client's email after sign-off: inventory list, client's reports and the signed report & time card ----------
   // Sent straight after the client signs (Admin → Email sets up the office's Google script). No signal: it goes the next time this page is opened.
   async function clientFiles(l, say){
-    // Service, Repairs, Breakdown and Delivery / supply have no client's inventory (rule: README "Job task"): no inventory list in the email
-    const files = !l.paper && NO_CERT_TASKS.includes(taskOf(l)) ? [] : [await listDoc(l)];
+    // a breakdown sends only the signed time card, a delivery / supply only the delivery note – no inventory list – going by the type of work
+    // picked on the sign-off or the office's task; other jobs send the inventory list when the job has items
+    const ty = (l.signoff && l.signoff.card && l.signoff.card.type) || '', tk = taskOf(l);
+    const noInv = !l.paper && (['Breakdown', DELIV].includes(ty) || ['Breakdown', DELIV].includes(tk) || (NO_CERT_TASKS.includes(tk) && !(l.rows || []).length));
+    const files = noInv ? [] : [await listDoc(l)];
     if (l.signoff && l.signoff.card){ try { say && say('Report & time card…'); files.push(await timeCardDoc(l)); } catch(e){ console.error(e); } }
     const core = j => norm(j).replace(/\s+/g, '').replace(/^C(?=\d)/, '');
     const mine = (reps, key) => { const linked = new Set((l.rows || []).map(x => x[key]).filter(Boolean));
@@ -1240,14 +1250,25 @@
   // the email settings; a failed or empty read is not remembered, so the next try asks again
   let mailCfgP = null; const mailCfg = () => mailCfgP || (mailCfgP = (cloudOK() && Cloud.getSetting ? Cloud.getSetting('email') : Promise.resolve(null)).catch(() => null)
     .then(c => { if (!c || !c.url) mailCfgP = null; return c; }));
-  async function mailJob(l, say){
+  // the check screen before a client email goes: to, subject, the message and every attachment (tap one to open it)
+  function checkMail(to, pre){ return new Promise(res => {
+    const m = modal(`<div style="font-size:17px;font-weight:800;color:var(--navyDeep)">Check the email before it goes</div>
+      <div class="hint" style="font-size:14px"><b>To:</b> ${esc(to)}<br><b>Subject:</b> ${esc(pre.m.subject)}</div>
+      <div style="font-size:13px;white-space:pre-wrap;background:#F3F5F9;border-radius:10px;padding:10px;max-height:28vh;overflow:auto">${esc(pre.m.text)}</div>
+      <div style="font-size:14px;font-weight:700">Attachments (${pre.files.length}) – tap to open</div>
+      <div style="display:flex;flex-direction:column;gap:6px">${pre.files.map((f, i) => `<button class="btn secondary" data-ckf="${i}" style="text-align:left;font-size:13px;padding:8px 10px">📄 ${esc(f.name)}</button>`).join('') || '<span class="hint">No attachments</span>'}</div>
+      <button class="btn primary" id="ckSend">✉ Send email</button><button class="btn secondary" id="ckBack">← Back – change something</button>`);
+    { const box = m.querySelector('.modal'); if (box){ box.style.maxHeight = '92vh'; box.style.overflow = 'auto'; } }
+    m.querySelectorAll('[data-ckf]').forEach(b => b.onclick = () => { const f = pre.files[Number(b.dataset.ckf)]; if (f) BC.saveFile(f.blob, f.name, 'application/pdf', f.name); });
+    m.querySelector('#ckSend').onclick = () => { m.remove(); res(true); }; m.querySelector('#ckBack').onclick = () => { m.remove(); res(false); }; }); }
+  async function mailJob(l, say, pre){
     const so = l && l.signoff; if (!so || !so.email || so.mail === 'sent') return 'skip';
     const why = t => { so.mailErr = t; so.mailTry = new Date().toISOString(); saveList(l, true); };
     if (!cloudOK()){ why('not signed in on this phone'); return 'failed'; }
     const cfg = await mailCfg();
     if (!cfg || !cfg.url){ const st = (Cloud.settingStatus || {}).email || {};
       why(st.code === 'permission-denied' ? 'this technician is not on Admin → Technicians (with the app email)' : st.ok === false ? 'no connection to read the email settings' : 'email is not set up in Admin → Email'); return 'nocfg'; }
-    let files; try { files = await clientFiles(l, say); } catch(e){ console.error(e); why('the reports could not be made on this phone (' + String(e && e.message || e).slice(0, 80) + ')'); return 'failed'; }
+    let files; try { files = pre ? pre.files : await clientFiles(l, say); } catch(e){ console.error(e); why('the reports could not be made on this phone (' + String(e && e.message || e).slice(0, 80) + ')'); return 'failed'; }
     const m = mailText(l, files); say && say('Sending to ' + so.email + '…');
     const r = await BC.sendMail(cfg, Object.assign({ to:so.email, files, ref:'so:' + (so.at || l.id), job:l.job || '', jobId:/^A_/.test(l.sched || '') ? l.sched.slice(2) : '' }, m));
     if (r.ok){ so.mail = 'sent'; so.mailAt = new Date().toISOString(); delete so.mailErr; saveList(l, true); return 'sent'; }

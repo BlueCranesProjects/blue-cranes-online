@@ -1077,7 +1077,7 @@
   }
   // ---------- everything for a period: per job the inventory (PDF + Excel), one certificates PDF and the forklift reports ----------
   function exportBox(html){ let m = document.querySelector('.xbox'); if (!m){ m = document.createElement('div'); m.className = 'xbox'; m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(m); }
-    m.innerHTML = `<div class="card" style="max-width:480px;width:100%;gap:12px">${html}</div>`; return m; }
+    m.innerHTML = `<div class="card" style="max-width:480px;width:100%;gap:12px;max-height:92vh;overflow:auto">${html}</div>`; return m; }
   // every job in a period, from all technicians' synced inventories and forklift reports
   async function collectGroups(from, to){
     await refreshUsers();
@@ -1907,8 +1907,17 @@
       toast(r.ok ? '✓ Test email sent to ' + window.Cloud.email() : 'Not sent: ' + r.error); ts.disabled = false; ts.textContent = 'Send a test email to me'; };
     app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow), so = j && S.signs[j.id]; if (!so || !so.email) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Making the PDFs…';
-      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ if (w === 'inv' && ['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task)) continue; try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
-        b.textContent = 'Sending…'; const mail = Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files));
+      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ if (w === 'inv' && (['Breakdown', 'Delivery / supply'].includes(j.task) || ['Breakdown', 'Delivery / supply'].includes(so.card && so.card.type))) continue; try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
+        const mail = Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files));
+        // check before sending: the email and every attachment are shown first; nothing goes until "Send email"
+        const go = await new Promise(res => { const m = exportBox(`<h2>Check the email before it goes</h2><span class="hint" style="font-size:14px"><b>To:</b> ${esc(so.email)}<br><b>Subject:</b> ${esc(mail.subject)}</span>
+            <div style="font-size:13px;white-space:pre-wrap;background:#F3F5F9;border-radius:10px;padding:10px;max-height:30vh;overflow:auto">${esc(mail.text || '')}</div>
+            <b style="font-size:14px">Attachments (${files.length}) – click to open</b>${files.map((f, i) => `<button class="btn secondary" data-ckf="${i}" style="text-align:left;font-size:13px">📄 ${esc(f.name)}</button>`).join('') || '<span class="hint">No attachments</span>'}
+            <button class="btn primary" id="ckSend">✉ Send email</button><button class="btn secondary" id="ckNo">Don't send</button>`);
+          m.querySelectorAll('[data-ckf]').forEach(x => x.onclick = () => { const f = files[Number(x.dataset.ckf)]; if (f) BC.saveFile(f.blob, f.name, 'application/pdf', f.name); });
+          m.querySelector('#ckSend').onclick = () => { m.remove(); res(true); }; m.querySelector('#ckNo').onclick = () => { m.remove(); res(false); }; });
+        if (!go){ b.disabled = false; b.textContent = old; toast('Not sent'); return; }
+        b.textContent = 'Sending…';
         let r = await BC.sendMail(S.mailCfg, mail);
         // the script is not sure an earlier try reached the client: the office checks the log and decides (addresses already sent are still skipped)
         if (!r.ok && r.unsure && confirm('Not sure if an earlier try of this email reached ' + so.email + '.\n\nOpen the Google Sheet "Blue Cranes – email log" in the reports Gmail\'s Drive and look for it.\n\nSend it now anyway?'))
