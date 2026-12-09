@@ -159,6 +159,7 @@ Everything for a person is under `users/{uid}/items/`:
 - Site lines: a town line in front of the site line becomes "Hermanus – Workshop" (left out when the site line already names the town); text in brackets on a site line (e.g. "(Gate Pin: 1289#)") goes to the job's Notes, not on the certificates. A date typed in Excel (2026-05-01) is read as its month (MAY 2026).
 - **⬇ Download this file in our census layout** on a file with several sheets gives the census template (CUSTOMER / CENSUS OF LIFTING EQUIPMENT / MONTH, ITEM NO · DESCRIPTION · MANUFACTURER · TONNAGE · ITEM LOCATION) with one sheet per site, the tab named after the site and the month from the client's sheet (`censusSites`). Read back in, a sheet without a site line takes its tab name as the site.
 - Red / blue font colours in old .xls files can't be read, so Safe / Unsafe / Not found is not imported – it is marked on the job as usual.
+- **All sites on <sheet>** (chip in front of a sheet's site chips): every site on that sheet in one job; each item's site goes in front of its Item location ("HERMANUS WW PLANT – RASS PUMP HOUSE"). The job's site is the sheet's name, or for "Sheet1" the town all its sites share – else empty for the office to type.
 
 ## Job card – billed hours (rule)
 
