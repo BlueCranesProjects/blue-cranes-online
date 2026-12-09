@@ -412,8 +412,9 @@
     const x = m(a), y = m(b); if (isNaN(x)||isNaN(y)) return NaN; let d = y - x; if (d < 0) d += 1440; return d/60;
   }
   // ---------- pay hours: normal / overtime 1.5× / double 2× (from the clock times) ----------
-  // Weekdays 07:30–15:30 normal, after 15:30 overtime 1.5×; Saturday all 1.5×; Sunday and public holidays all 2×. No lunch taken off.
-  const NORMAL_FROM = 7 * 60 + 30, NORMAL_TO = 15 * 60 + 30;
+  // Weekdays 07:30–15:30 normal; OT 1.5× from 15:30 until midnight (and Saturdays); double 2× from midnight until 07:00 (any day) and all of Sundays and public holidays.
+  // A shift past midnight counts the next day's rules. No lunch taken off.
+  const NORMAL_FROM = 7 * 60 + 30, NORMAL_TO = 15 * 60 + 30, DOUBLE_TO = 7 * 60;   // 00:00–07:00 is double time
   const EARLY_IS_OT = false;   // time before 07:30 on a weekday: counted as normal for now (to be confirmed by the office)
   // South African public holidays (a holiday on a Sunday moves to the Monday)
   const holCache = {};
@@ -429,12 +430,18 @@
   const holidayName = k => holidays(Number(k.slice(0, 4)))[k] || '';
   // one day's clock time split into { normal, ot, dbl } in hours
   function payHours(sh, k){ const z = { normal:0, ot:0, dbl:0 }; if (!sh) return z;
-    const a = minsOf(sh.clockIn), b0 = minsOf(sh.clockOut); if (a == null || b0 == null) return z; const b = b0 < a ? b0 + 1440 : b0; const tot = (b - a) / 60;
-    const wd = new Date(k + 'T12:00:00').getDay();
-    if (wd === 0 || holidayName(k)){ z.dbl = tot; return z; }
-    if (wd === 6){ z.ot = tot; return z; }
-    const norm = Math.max(0, Math.min(b, NORMAL_TO) - Math.max(a, NORMAL_FROM)) / 60, early = Math.max(0, Math.min(b, NORMAL_FROM) - a) / 60;
-    z.normal = norm + (EARLY_IS_OT ? 0 : early); z.ot = tot - z.normal; return z; }
+    const a = minsOf(sh.clockIn), b0 = minsOf(sh.clockOut); if (a == null || b0 == null) return z; const b = b0 < a ? b0 + 1440 : b0;
+    const kind = {}; const kindOf = dk => kind[dk] || (kind[dk] = (() => { const wd = new Date(dk + 'T12:00:00').getDay(); return wd === 0 || holidayName(dk) ? 'sun' : wd === 6 ? 'sat' : 'wk'; })());
+    // split at every rule boundary: midnight, 07:00, 07:30, 15:30
+    const cuts = [a, b]; for (let d = 0; d <= 1440 * Math.ceil(b / 1440); d += 1440) [0, DOUBLE_TO, NORMAL_FROM, NORMAL_TO].forEach(m => { const c = d + m; if (c > a && c < b) cuts.push(c); });
+    cuts.sort((x, y) => x - y);
+    for (let i = 0; i + 1 < cuts.length; i++){ const s0 = cuts[i], len = (cuts[i + 1] - s0) / 60; if (len <= 0) continue;
+      const dk = s0 >= 1440 ? addDays(k, Math.floor(s0 / 1440)) : k, m = s0 % 1440, t = kindOf(dk);
+      if (t === 'sun' || m < DOUBLE_TO) z.dbl += len;
+      else if (t === 'sat' || m >= NORMAL_TO) z.ot += len;
+      else if (m < NORMAL_FROM) { if (EARLY_IS_OT) z.ot += len; else z.normal += len; }
+      else z.normal += len; }
+    return z; }
   // Blue Cranes pay dates (from finance's PAY DATES lists): per month the pay day, the closing date (last day of the hours) and the day the hours are needed
   const PAY_DATES = {
     '2025-01':[24,20,21], '2025-02':[25,20,21], '2025-03':[25,20,21], '2025-04':[25,22,23], '2025-05':[23,21,22], '2025-06':[25,19,20],
@@ -1335,6 +1342,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       ${pp ? `<section class="card paybox" style="border-left:5px solid var(--yellow)">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><div class="k">Pay period</div><div style="font-size:15px;font-weight:700">${esc(dShort(pp.from))} – ${esc(dShort(pp.to))}</div></div>
           <span style="display:flex;gap:6px"><button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" ${payPeriod(ymAdd(pym, -1)) ? '' : 'disabled'} aria-label="Previous pay period">‹</button><button type="button" class="pastbtn" data-pym="${ymAdd(pym, 1)}" ${payPeriod(ymAdd(pym, 1)) ? '' : 'disabled'} aria-label="Next pay period">›</button></span></div>
+        <button type="button" class="btn secondary" id="hrsPdf" style="height:42px;font-size:14px">⬇ Hours report (PDF) – pick the days</button>
         <div class="paynums"><div><b>${fmtHMs(ppay.normal)}</b><span>Normal</span></div><div><b>${fmtHMs(ppay.ot)}</b><span>OT 1.5×</span></div><div><b>${fmtHMs(ppay.dbl)}</b><span>Double 2×</span></div></div>
         <div class="hint" style="color:var(--navyDeep);font-weight:600">${needTxt !== 'done' ? 'Hours due ' + esc(dShort(pp.need)) + ' (' + esc(needTxt) + ')' : 'Paid ' + esc(dShort(pp.pay))}</div>
       </section>` : `<section class="card paybox"><div class="k">Pay period</div><span class="hint">Pay dates for ${esc(new Date(pym + '-15T12:00:00').toLocaleDateString('en-ZA', { month:'long', year:'numeric' }))} are not in the app yet.</span>${PAY_DATES[ymAdd(pym, -1)] ? `<button type="button" class="pastbtn" data-pym="${ymAdd(pym, -1)}" style="align-self:flex-start">‹ Previous pay period</button>` : ''}</section>`}
@@ -1643,6 +1651,52 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       try { return await makePdf(k, null, true); }
       finally { if (keep.s) state.sheets[k] = keep.s; else delete state.sheets[k]; state.profile = keep.p; state.settings = keep.st; } } };
 
+  // Hours report (rule: README "Hours report"): pick From / To, the PDF lists every day – clock in / out, Normal, OT 1.5, OT 2 – with totals,
+  // laid out like HR's clock report so the two can be compared side by side. Starts on the pay period's first day, up to today.
+  function hoursDialog(){ const tk = todayKey(), pp = payPeriod(state.payYm || payMonthOf(tk));
+    const from0 = pp ? pp.from : tk.slice(0, 8) + '01', to0 = pp && pp.to < tk ? pp.to : tk;
+    const m = modal(`<h2 style="margin:0">Hours report</h2><span class="hint">Every day from – to, with your clock in / out and Normal, OT 1.5 and OT 2 hours. Print it and compare it with HR's report.</span>
+      <div class="grid2"><div class="field"><label for="hrFrom">From</label><input type="date" id="hrFrom" value="${from0}"></div><div class="field"><label for="hrTo">To</label><input type="date" id="hrTo" value="${to0}" max="${tk}"></div></div>
+      <button class="btn primary" id="hrGo">⬇ Make the PDF</button><button class="btn secondary" id="hrNo">Cancel</button>`);
+    m.querySelector('#hrNo').onclick = () => m.remove();
+    m.querySelector('#hrGo').onclick = async e => { let f = m.querySelector('#hrFrom').value, t = m.querySelector('#hrTo').value; if (!f || !t) return; if (f > t) [f, t] = [t, f];
+      if (addDays(f, 400) < t){ toast('Pick up to a year at a time'); return; }
+      await hoursPdf(f, t, e.currentTarget); m.remove(); }; }
+  async function hoursPdf(from, to, btn, asBlob){
+    const old = btn ? btn.innerHTML : ''; if (btn){ btn.disabled = true; btn.textContent = 'Making PDF…'; }
+    try { await loadJsPdf();
+      const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }), L = 15, R = 195, name = techName(null) || '';
+      const hm = h => { const t = Math.round((Number(h) || 0) * 60); return t ? Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') : '.'; };
+      const X = { date:L, clk:L + 32, nor:L + 118, ot:L + 140, dbl:L + 162 };   // right edges for the hour columns: +18
+      const head = (y) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('Date', X.date, y); doc.text('Clockings', X.clk, y);
+        doc.text('Normal', X.nor + 18, y, { align:'right' }); doc.text('OT 1.5', X.ot + 18, y, { align:'right' }); doc.text('OT 2', X.dbl + 18, y, { align:'right' });
+        doc.setLineWidth(0.3); doc.setLineDashPattern([1, 1], 0); doc.line(L, y + 2, R, y + 2); doc.setLineDashPattern([], 0); return y + 7; };
+      const top = () => { try { doc.addImage(LOGO_PDF, 'JPEG', 13, 6, 18, 18); } catch(_) {}
+        doc.setTextColor(11, 53, 117); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('HOURS REPORT', 105, 15, { align:'center' });
+        doc.setFontSize(9); doc.setFont('helvetica', 'normal'); doc.text('Blue Cranes – Material Handling & Lifting Equipment', 105, 21, { align:'center' }); doc.setTextColor(0, 0, 0);
+        doc.setFontSize(10); doc.setFont('helvetica', 'bold'); doc.text('Name : ' + name.toUpperCase(), L, 32);
+        doc.text('From ' + niceDate(from) + '  to  ' + niceDate(to), R, 32, { align:'right' }); return head(42); };
+      let y = top(); const tot = { normal:0, ot:0, dbl:0 }; doc.setFont('courier', 'normal'); doc.setFontSize(9.5);
+      for (let k = from; k <= to; k = addDays(k, 1)){
+        if (y > 275){ doc.addPage(); y = top(); doc.setFont('courier', 'normal'); doc.setFontSize(9.5); }
+        const sh = state.sheets[k], z = payHours(sh, k), hol = holidayName(k), d = new Date(k + 'T12:00:00');
+        const ds = d.toLocaleDateString('en-ZA', { weekday:'short' }) + ' ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
+        const clk = sh && sh.clockIn ? 'IN-' + sh.clockIn + '  OUT-' + (sh.clockOut || '–') : '';
+        doc.setFont('courier', 'normal'); doc.text(ds, X.date, y); doc.text(clk + (hol ? (clk ? '   ' : '') + hol : ''), X.clk, y);
+        doc.text(hm(z.normal), X.nor + 18, y, { align:'right' }); doc.text(hm(z.ot), X.ot + 18, y, { align:'right' }); doc.text(hm(z.dbl), X.dbl + 18, y, { align:'right' });
+        tot.normal += z.normal; tot.ot += z.ot; tot.dbl += z.dbl; y += 6.2; }
+      doc.setLineWidth(0.3); doc.setLineDashPattern([1, 1], 0); doc.line(X.nor - 4, y - 3, R, y - 3); doc.setLineDashPattern([], 0);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Total hours :', X.nor - 8, y + 2, { align:'right' });
+      doc.setFont('courier', 'bold'); doc.text(hm(tot.normal), X.nor + 18, y + 2, { align:'right' }); doc.text(hm(tot.ot), X.ot + 18, y + 2, { align:'right' }); doc.text(hm(tot.dbl), X.dbl + 18, y + 2, { align:'right' });
+      doc.setLineDashPattern([1, 1], 0); doc.line(X.nor - 4, y + 5, R, y + 5); doc.setLineDashPattern([], 0);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90, 90, 90);
+      doc.text(doc.splitTextToSize('From the Blue Cranes Online time sheet. Normal 07:30–15:30 weekdays; OT 1.5 from 15:30 until midnight and on Saturdays; OT 2 from midnight until 07:00 and on Sundays and public holidays. Days without a time sheet are left blank.', R - L), L, y + 13);
+      const fn = 'Hours_' + (name || 'technician').replace(/[^\w]+/g, '_') + '_' + from + '_to_' + to + '.pdf'; const blob = doc.output('blob');
+      if (asBlob) return { blob, name:fn, tot };
+      await saveFile(blob, fn, 'application/pdf', 'Hours report');
+    } catch(e){ console.error(e); toast('Could not make the PDF'); }
+    finally { if (btn){ btn.disabled = false; btn.innerHTML = old; } } }
+  window.BCH = { hoursPdf, payHours };   // for tests
   function modal(html){
     const bg = document.createElement('div'); bg.className='modal-bg';
     bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
@@ -1798,6 +1852,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     app.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { state.histTab = b.dataset.htab; render(); });
     app.querySelectorAll('[data-wsign]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.wsign.split('|'); openReport(k, Number(i), 'SIGNOFF', true); });
     app.querySelectorAll('[data-pym]').forEach(b => b.onclick = () => { state.payYm = b.dataset.pym; render(); });
+    { const hb = app.querySelector('#hrsPdf'); if (hb) hb.onclick = () => hoursDialog(); }
     app.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { state.histMonth = b.dataset.hm; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-pjk]').forEach(b => b.onclick = () => go('pastjob', { pjKey:b.dataset.pjk, pjIdx:Number(b.dataset.pji) }));
     app.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => openReport(state.pjKey, Number(b.dataset.pj), b.dataset.type, true));
