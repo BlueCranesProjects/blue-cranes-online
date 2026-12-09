@@ -314,24 +314,32 @@
       if (!r.secs || !r.secs.length) return all.push({ i, name, r });
       // a sheet with site headings inside it: each part is its own site (chip)
       for (let k = 0; k <= r.secs.length; k++){ const rows = r.rows.filter(o => o.sec === k); if (!rows.length) continue;
-        all.push({ i, name, part:k, r:Object.assign({}, r, { rows, site:k ? r.secs[k - 1] : r.site }) }); } });
+        all.push({ i, name, part:k, title:r.site, r:Object.assign({}, r, { rows, site:k ? r.secs[k - 1] : r.site }) }); } });
     const withItems = all.filter(x => x.r.rows.length);
     if (!withItems.length) return Object.assign({}, (all[0] || {}).r || { rows:[], site:'', customer:'', skipped:[], noHead:true }, { sheets:[] });
     return Object.assign({}, withItems[0].r, { sheets:withItems.length > 1 ? withItems : [], sheet:withItems.length > 1 ? 0 : null }); }
   // one sheet, or all of them together
-  function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r; const x = r.sheets[Number(k)] || r.sheets[0]; return Object.assign({}, x.r, { sheets:r.sheets, sheet:Number(k) }); }
+  function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r;
+    // "All sites on <sheet>" (k = a<sheet>): every site on that sheet in one job, each item's site going to ITEM LOCATION
+    if (/^a\d+$/.test(String(k))){ const i = Number(String(k).slice(1)), parts = r.sheets.filter(x => x.i === i); if (!parts.length) return invSheet(r, 0);
+      const rows = parts.flatMap(x => x.r.rows.map(o => Object.assign({}, o, { loc:[x.r.site, o.loc].filter(Boolean).join(' – ') })));
+      const p0 = parts[0], towns = [...new Set(parts.map(x => (/^(.+?) – /.exec(x.r.site || '') || [])[1] || ''))];
+      // the job's site: the sheet's name (e.g. STANFORD), or for "Sheet1" the town all its sites share – else empty for the office to type
+      const site = !/^sheet\s*\d*$/i.test(p0.name) ? p0.name : towns.length === 1 ? towns[0] : '';
+      return Object.assign({}, p0.r, { rows, site, skipped:parts.flatMap(x => x.r.skipped || []), sheets:r.sheets, sheet:String(k) }); }
+    const x = r.sheets[Number(k)] || r.sheets[0]; return Object.assign({}, x.r, { sheets:r.sheets, sheet:Number(k) }); }
   // the sheet chooser shown under the file name (ctx: which import it belongs to)
   // the sheet chooser shown under the file name (ctx: which import it belongs to). A sheet with site headings inside it (e.g. VEOLIA's
   // "Kleinmond:" … "Kleinmond Waste Water Treatment Works:") gets a second row of chips, one per site on that sheet
   function sheetChips(ctx, r){ if (!r || !r.sheets || r.sheets.length < 2) return '';
-    const cur = r.sheets[r.sheet] || r.sheets[0], sheets = []; r.sheets.forEach((x, k) => { let g = sheets.find(s => s.i === x.i); if (!g) sheets.push(g = { i:x.i, name:x.name, first:k, n:0, parts:[] }); g.n += x.r.rows.length; g.parts.push(k); });
+    const allI = /^a\d+$/.test(String(r.sheet)) ? Number(String(r.sheet).slice(1)) : null, cur = allI != null ? (r.sheets.find(x => x.i === allI) || r.sheets[0]) : (r.sheets[r.sheet] || r.sheets[0]), sheets = []; r.sheets.forEach((x, k) => { let g = sheets.find(s => s.i === x.i); if (!g) sheets.push(g = { i:x.i, name:x.name, first:k, n:0, parts:[] }); g.n += x.r.rows.length; g.parts.push(k); });
     const one = sheets.length === r.sheets.length, lab = x => x.r.site || x.name, chip = (k, txt, on) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${on}">${esc(txt)}</button>`;
     if (one) return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${r.sheets.length} sheets with items</b> – each sheet is a site: pick the one for this job (the next site is its own job, same file):</span>
       <div class="chips">${r.sheets.map((x, k) => chip(k, lab(x) + ' · ' + x.r.rows.length, r.sheet === k)).join('')}</div></div>`;
     const g = sheets.find(s => s.i === cur.i);
     return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${sheets.length} sheets, ${r.sheets.length} sites</b> – pick the sheet, then the site for this job (the next site is its own job, same file):</span>
       <div class="chips">${sheets.map(s => chip(s.first, s.name + ' · ' + s.n, s.i === cur.i)).join('')}</div>
-      ${g.parts.length > 1 ? `<span class="hint">Sites on ${esc(g.name)}:</span><div class="chips">${g.parts.map(k => chip(k, lab(r.sheets[k]) + ' · ' + r.sheets[k].r.rows.length, r.sheet === k)).join('')}</div>` : ''}</div>`; }
+      ${g.parts.length > 1 ? `<span class="hint">Sites on ${esc(g.name)} – one site, or <b>All sites</b> in one job (each site goes to Item location):</span><div class="chips">${chip('a' + g.i, 'All sites on ' + g.name + ' · ' + g.n, allI === g.i)}${g.parts.map(k => chip(k, lab(r.sheets[k]) + ' · ' + r.sheets[k].r.rows.length, r.sheet === k)).join('')}</div>` : ''}</div>`; }
   // the area on the site written into the description – "CRAWL BEAM (BOILER HOUSE)", "WEB SLING - 2m @WINELANDS PORK-GIANT" –
   // goes to ITEM LOCATION (rule: README "Inventory import – several sheets"); brackets with a make, e.g. (GUNNEBO), stay
   const AREA_W = /\b(HOUSE|ROOM|BAY|WORKSHOP|STORES?|PLANT|BUILDING|FACTORY|WAREHOUSE|AREA|YARD|SECTION|DOCK|OFFICE|KITCHEN|HALL|ROOF|LEVEL|FLOOR|CELLAR|BOILER|WORKS|MILL|SHED|TOWER|PUMP|SILO|BAKERY|DEPOT|GATE|PIT|LAB|STATION|WING|BASEMENT|MEZZANINE)\b/i;
@@ -2003,10 +2011,11 @@
             <span style="flex:1;min-width:220px"><b>${esc(l.customer || 'Client')}</b> <span class="hint">· Job ${esc(l.job || '–')} · ${esc(niceDate(l.date))} · ${esc(l.tech || '')} · ${l.paperType === 'INSPECTION' ? 'Inspection' : 'Load test'}${l.paperType !== 'INSPECTION' && Number(l.freq) === 3 ? ' · 3 monthly' : ''}</span><div class="hint">${stat(l)}</div>${pjUpd(l)}</span>
             <button class="x" data-pjmore="${esc(l.id)}" aria-expanded="${S.pjMore === l.id}" style="border-color:var(--navy);color:var(--navyDeep);padding:8px 12px">⬇ Files ${S.pjMore === l.id ? '▴' : '▾'}</button>
             <a class="btn primary" href="../equipment/?paper=${encodeURIComponent(l.id)}" style="padding:6px 18px;width:auto;flex:0 0 auto;text-decoration:none">Open</a>
+            <button class="x" data-pjdel="${esc(l.id)}" aria-label="Delete this paper job" style="border-color:var(--bad);color:var(--bad);padding:8px 12px">🗑 Delete</button>
             ${S.pjMore === l.id ? `<span style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#F3F5F9;border-radius:10px;padding:8px">${[['inv', '⬇ Inventory'], ['xls', '⬇ Excel'], ['certs', '⬇ Certificates'], ['quote', '⬇ Equipment for quote'], ['all', '⬇ All files (zip)']].map(([w, t]) => `<button class="x" data-pjdl="${esc(l.id)}" data-w="${w}" style="border-color:var(--navy);color:var(--navyDeep)">${t}</button>`).join('')}
 <span style="flex:1"></span>
             <button class="x" data-pjimp="${esc(l.id)}" style="border-color:var(--navy);color:var(--navyDeep)">⬆ Import inventory</button>
-            <button class="x" data-pjdel="${esc(l.id)}" style="border-color:var(--bad);color:var(--bad)">🗑 Delete</button></span>` : ''}</div>`).join('')}</div>`
+</span>` : ''}</div>`).join('')}</div>`
           : '<span class="hint" style="font-size:14px">No paper jobs yet.</span>'}
       </section></div></main>`;
   }
