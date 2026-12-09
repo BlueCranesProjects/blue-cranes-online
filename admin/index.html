@@ -1327,7 +1327,7 @@
   const printable = j => j.status === 'done' && !!S.invProg[j.id] && !!(S.invProg[j.id].list || (S.invProg[j.id].fl || []).length || (S.invProg[j.id].cr || []).length || (S.invProg[j.id].mc || []).length || (S.invProg[j.id].pt || []).length || (S.invProg[j.id].tp || []).length);
   // only jobs of the last 7 days: older finished jobs (from before the print run existed) are never printed by themselves
   const recentJob = j => { const k = j.sheetDate || j.date || ''; return k >= keyOf(new Date(Date.now() - 7 * 864e5)); };
-  const waitingPrint = () => (S.jobs || []).filter(j => printable(j) && !j.printedAt && recentJob(j)).sort((a, b) => String(a.sheetDate || a.date).localeCompare(String(b.sheetDate || b.date)) || String(a.card || '').localeCompare(String(b.card || '')));
+  const waitingPrint = () => (S.jobs || []).filter(j => !j.unplanned && printable(j) && !j.printedAt && recentJob(j)).sort((a, b) => String(a.sheetDate || a.date).localeCompare(String(b.sheetDate || b.date)) || String(a.card || '').localeCompare(String(b.card || '')));
   const printedRecently = () => (S.jobs || []).filter(j => j.printedAt && Date.now() - Date.parse(j.printedAt) < 7 * 864e5).sort((a, b) => String(b.printedAt).localeCompare(String(a.printedAt)));
   async function prepPrint(){ S.prReady = false; if (!S.users.length) await refreshUsers(); progAt = 0; await loadProgress(); S.prReady = true; if (S.tab === 'print') render(); }
   function vPrint(){
@@ -1423,8 +1423,8 @@
           lastDate = d;
           if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div>${progBar(j)}${d === finishDay(j) ? signLine(j) : ''}${progLine(j, d)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button>` : ''}</td></tr>`;
-          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td><input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(j.task)}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}${j.sign && j.task === 'Inspection' ? ' · ✍ sign existing' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${finishDay(j) === j.date ? signLine(j) : ''}${progLine(j, j.date)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
-            <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ` : ''}<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button></td></tr>`; }).join('')}
+          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td>${j.unplanned ? '' : `<input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}>`}</td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.unplanned ? ' <span class="pill busy" style="margin-left:4px;background:#FFF4D6;color:#7A5A00" title="Started by the technician on the phone">Unplanned</span>' : ''}${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(j.task)}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}${j.sign && j.task === 'Inspection' ? ' · ✍ sign existing' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${finishDay(j) === j.date ? signLine(j) : ''}${progLine(j, j.date)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
+            <td style="white-space:nowrap">${j.unplanned ? '<span class="hint">Started on the phone</span>' : j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ` : ''}${j.unplanned ? '' : `<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button>`}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="empty">No jobs loaded for this period.</div>'}
     </section></main>`;
   }
@@ -1718,7 +1718,25 @@
     app.querySelectorAll('[data-xone]').forEach(b => b.onclick = () => { const g = (S.xfound || [])[Number(b.dataset.xone)]; if (g) exportEverything(b, [g], `Blue Cranes ${g.l.date} - Job ${String(g.l.job || 'no nr').replace(/[\\/:*?"<>|]+/g, '-')} - ${String(g.l.customer || 'Customer').replace(/[\\/:*?"<>|]+/g, '-')}`); });
     const ic = $('icen'); if (ic) ic.onclick = () => censusFromUpload(ic);
   }
-  async function refreshJobs(){ try { S.jobs = await window.Cloud.allJobs(); } catch(e){ toast('Could not read jobs – check the Firebase rules'); } }
+  async function refreshJobs(){ try { S.jobs = await window.Cloud.allJobs(); } catch(e){ toast('Could not read jobs – check the Firebase rules'); return; } await addUnplanned(); }
+  // unplanned jobs (rule: README "Admin – unplanned jobs"): jobs a technician started on the phone (+ Unplanned job) are on their time sheets,
+  // not in the office's jobs. They are added to the Jobs list read-only (id U_…), marked Unplanned: the job PDF, files and Send now work,
+  // but the office can't edit, remove or import into them, and they are not in the print run. Internal jobs (office, workshop …) are left out.
+  async function addUnplanned(){
+    const C = window.Cloud; if (!C || !C.listKindOf) return;
+    if (!C._uGuard){ C._uGuard = true; const skip = id => /^U_/.test(String(id || ''));   // never write an unplanned job into the office's jobs
+      const pj = C.putJobs && C.putJobs.bind(C), uj = C.updateJob && C.updateJob.bind(C), dj = C.deleteJob && C.deleteJob.bind(C);
+      if (pj) C.putJobs = list => pj((list || []).filter(j => !skip(j && j.id))); if (uj) C.updateJob = (id, f) => skip(id) ? Promise.resolve() : uj(id, f); if (dj) C.deleteJob = id => skip(id) ? Promise.resolve() : dj(id); }
+    try { if (!S.users.length) await refreshUsers(); } catch(e){}
+    const from = keyOf(new Date(Date.now() - 60 * 864e5)), out = [];
+    await Promise.all((S.users || []).map(async u => { let sheets = []; try { sheets = (await C.listKindOf(u.uid, 'sheet')).map(d => d.data || {}); } catch(e){ return; }
+      sheets.filter(sh => sh && sh.date && sh.date >= from).forEach(sh => (sh.jobs || []).forEach((x, i) => {
+        if (!x || x.internal || /^A_/.test(String(x.sched || '')) || !(x.card || x.customer)) return;
+        out.push({ id:'U_' + u.uid + '_' + sh.date + '_' + i, unplanned:true, tech:u.email, date:sh.date, sheetDate:sh.date, time:x.startedAt ? new Date(x.startedAt).toTimeString().slice(0, 5) : '',
+          card:x.card || '', customer:x.customer || '', site:x.site || '', contact:x.contact || '', order:x.order || '', notes:x.notes || '', task:x.task || '', status:x.done && !x.cont ? 'done' : 'busy', cont:!!x.cont,
+          doneAt:x.doneAt || '', startedAt:x.startedAt || '' }); })); }));
+    S.jobs = (S.jobs || []).filter(j => !j.unplanned).concat(out);
+  }
 
   // ---------- exports ----------
   async function eachUser(kind, fn){ for (const u of S.users){ let list = []; try { list = await window.Cloud.listKindOf(u.uid, kind); } catch(e){ console.warn('skip', u.email, e); } list.forEach(d => fn(u, d.data)); } }
