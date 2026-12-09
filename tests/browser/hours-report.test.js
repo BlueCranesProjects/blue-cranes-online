@@ -25,6 +25,12 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const fs = requir
   check('Mon 23/11: IN-07:30 OUT-17:45, 8:00 normal, 2:15 OT 1.5', /Mon 23\/11\/2026\s+IN-07:30\s+OUT-17:45\s+8:00\s+2:15/.test(txt), (txt.match(/Mon 23\/11.*$/m) || [''])[0]);
   check('Sat 28/11: 5:15 OT 1.5; Sun 29/11: 2:00 OT 2', /Sat 28\/11\/2026\s+IN-07:30\s+OUT-12:45\s+\.\s+5:15/.test(txt) && /Sun 29\/11\/2026\s+IN-08:00\s+OUT-10:00\s+\.\s+\.\s+2:00/.test(txt));
   check('totals: 24:00 normal, 8:00 OT 1.5, 2:00 OT 2', /Total hours :\s+24:00\s+8:00\s+2:00/.test(txt), (txt.match(/Total hours.*$/m) || [''])[0]);
+  // pay rules: normal 07:30–15:30 weekdays; OT 1.5 15:30–midnight and Saturdays; double midnight–07:00, Sundays and public holidays
+  const ph = await p.evaluate(() => { const H = (k, i, o) => { const z = window.BCH.payHours({ clockIn:i, clockOut:o }, k); return [z.normal, z.ot, z.dbl].map(x => Math.round(x * 60)).join('/'); };
+    return { early:H('2026-12-08', '05:00', '17:00'), late:H('2026-12-08', '07:30', '23:00'), night:H('2026-12-08', '07:30', '02:00'), friSat:H('2026-12-11', '20:00', '02:00'),
+      sat:H('2026-12-12', '06:00', '12:00'), satSun:H('2026-12-12', '20:00', '01:00'), sun:H('2026-12-13', '08:00', '10:00'), hol:H('2026-12-16', '07:30', '15:30') }; });
+  const want = { early:'510/90/120', late:'480/450/0', night:'480/510/120', friSat:'0/240/120', sat:'0/300/60', satSun:'0/240/60', sun:'0/0/120', hol:'0/0/480' };
+  for (const [k, v] of Object.entries(want)) check('pay rule ' + k + ' (normal/OT1.5/double minutes) = ' + v, ph[k] === v, ph[k]);
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

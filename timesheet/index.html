@@ -412,8 +412,9 @@
     const x = m(a), y = m(b); if (isNaN(x)||isNaN(y)) return NaN; let d = y - x; if (d < 0) d += 1440; return d/60;
   }
   // ---------- pay hours: normal / overtime 1.5× / double 2× (from the clock times) ----------
-  // Weekdays 07:30–15:30 normal, after 15:30 overtime 1.5×; Saturday all 1.5×; Sunday and public holidays all 2×. No lunch taken off.
-  const NORMAL_FROM = 7 * 60 + 30, NORMAL_TO = 15 * 60 + 30;
+  // Weekdays 07:30–15:30 normal; OT 1.5× from 15:30 until midnight (and Saturdays); double 2× from midnight until 07:00 (any day) and all of Sundays and public holidays.
+  // A shift past midnight counts the next day's rules. No lunch taken off.
+  const NORMAL_FROM = 7 * 60 + 30, NORMAL_TO = 15 * 60 + 30, DOUBLE_TO = 7 * 60;   // 00:00–07:00 is double time
   const EARLY_IS_OT = false;   // time before 07:30 on a weekday: counted as normal for now (to be confirmed by the office)
   // South African public holidays (a holiday on a Sunday moves to the Monday)
   const holCache = {};
@@ -429,12 +430,18 @@
   const holidayName = k => holidays(Number(k.slice(0, 4)))[k] || '';
   // one day's clock time split into { normal, ot, dbl } in hours
   function payHours(sh, k){ const z = { normal:0, ot:0, dbl:0 }; if (!sh) return z;
-    const a = minsOf(sh.clockIn), b0 = minsOf(sh.clockOut); if (a == null || b0 == null) return z; const b = b0 < a ? b0 + 1440 : b0; const tot = (b - a) / 60;
-    const wd = new Date(k + 'T12:00:00').getDay();
-    if (wd === 0 || holidayName(k)){ z.dbl = tot; return z; }
-    if (wd === 6){ z.ot = tot; return z; }
-    const norm = Math.max(0, Math.min(b, NORMAL_TO) - Math.max(a, NORMAL_FROM)) / 60, early = Math.max(0, Math.min(b, NORMAL_FROM) - a) / 60;
-    z.normal = norm + (EARLY_IS_OT ? 0 : early); z.ot = tot - z.normal; return z; }
+    const a = minsOf(sh.clockIn), b0 = minsOf(sh.clockOut); if (a == null || b0 == null) return z; const b = b0 < a ? b0 + 1440 : b0;
+    const kind = {}; const kindOf = dk => kind[dk] || (kind[dk] = (() => { const wd = new Date(dk + 'T12:00:00').getDay(); return wd === 0 || holidayName(dk) ? 'sun' : wd === 6 ? 'sat' : 'wk'; })());
+    // split at every rule boundary: midnight, 07:00, 07:30, 15:30
+    const cuts = [a, b]; for (let d = 0; d <= 1440 * Math.ceil(b / 1440); d += 1440) [0, DOUBLE_TO, NORMAL_FROM, NORMAL_TO].forEach(m => { const c = d + m; if (c > a && c < b) cuts.push(c); });
+    cuts.sort((x, y) => x - y);
+    for (let i = 0; i + 1 < cuts.length; i++){ const s0 = cuts[i], len = (cuts[i + 1] - s0) / 60; if (len <= 0) continue;
+      const dk = s0 >= 1440 ? addDays(k, Math.floor(s0 / 1440)) : k, m = s0 % 1440, t = kindOf(dk);
+      if (t === 'sun' || m < DOUBLE_TO) z.dbl += len;
+      else if (t === 'sat' || m >= NORMAL_TO) z.ot += len;
+      else if (m < NORMAL_FROM) { if (EARLY_IS_OT) z.ot += len; else z.normal += len; }
+      else z.normal += len; }
+    return z; }
   // Blue Cranes pay dates (from finance's PAY DATES lists): per month the pay day, the closing date (last day of the hours) and the day the hours are needed
   const PAY_DATES = {
     '2025-01':[24,20,21], '2025-02':[25,20,21], '2025-03':[25,20,21], '2025-04':[25,22,23], '2025-05':[23,21,22], '2025-06':[25,19,20],
@@ -1683,13 +1690,13 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       doc.setFont('courier', 'bold'); doc.text(hm(tot.normal), X.nor + 18, y + 2, { align:'right' }); doc.text(hm(tot.ot), X.ot + 18, y + 2, { align:'right' }); doc.text(hm(tot.dbl), X.dbl + 18, y + 2, { align:'right' });
       doc.setLineDashPattern([1, 1], 0); doc.line(X.nor - 4, y + 5, R, y + 5); doc.setLineDashPattern([], 0);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90, 90, 90);
-      doc.text(doc.splitTextToSize('From the Blue Cranes Online time sheet. Normal 07:30–15:30 weekdays; OT 1.5 after 15:30 and on Saturdays; OT 2 on Sundays and public holidays. Days without a time sheet are left blank.', R - L), L, y + 13);
+      doc.text(doc.splitTextToSize('From the Blue Cranes Online time sheet. Normal 07:30–15:30 weekdays; OT 1.5 from 15:30 until midnight and on Saturdays; OT 2 from midnight until 07:00 and on Sundays and public holidays. Days without a time sheet are left blank.', R - L), L, y + 13);
       const fn = 'Hours_' + (name || 'technician').replace(/[^\w]+/g, '_') + '_' + from + '_to_' + to + '.pdf'; const blob = doc.output('blob');
       if (asBlob) return { blob, name:fn, tot };
       await saveFile(blob, fn, 'application/pdf', 'Hours report');
     } catch(e){ console.error(e); toast('Could not make the PDF'); }
     finally { if (btn){ btn.disabled = false; btn.innerHTML = old; } } }
-  window.BCH = { hoursPdf };   // for tests
+  window.BCH = { hoursPdf, payHours };   // for tests
   function modal(html){
     const bg = document.createElement('div'); bg.className='modal-bg';
     bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
