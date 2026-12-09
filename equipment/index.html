@@ -1083,13 +1083,18 @@
     return rows.length + (rows.length === 1 ? ' item' : ' items') + (g.length ? ': ' + g.slice(0, 6).map(([n, rs]) => n.toLowerCase() + ' (' + rs.length + ')').join(', ') + (g.length > 6 ? ', …' : '') : ''); }
   // the work done on the card (rule: README "Time card work text"): how many items, and per item type how many were unsafe and not found – no report numbers
   const NO_MATS = ['Inspection', 'Load test'];   // inspections and load tests have no Materials used
+  // inspection, load test and service: the card shows TASK instead of EQUIPMENT, and the work done starts with the task's heading
+  const TASK_HEAD = { 'Load test':'Annual load testing', 'Inspection':'3 monthly inspection of all lifting equipment', 'Service':'6 monthly thorough inspection of lifting equipment' };
   // time record on the card (rule: README "Job card – billed hours"): a breakdown always gets the hours; a delivery / supply is a delivery note (no hours);
   // any other job is quoted – no hours – when it has an order number or its job number ends in Q
   const DELIV = 'Delivery / supply';
   const quotedWhy = (l, order) => String(order || '').trim() ? 'order no ' + String(order).trim() : /q\s*$/i.test(String((l && l.job) || '')) ? 'job no ' + String(l.job).trim() + ' ends in Q' : '';
   const autoTime = (l, type, order) => type === DELIV ? false : type === 'Breakdown' ? true : !quotedWhy(l, order);
   function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
-    if (type === 'N/A' || !rows.length) return '';
+    if (type === 'N/A') return '';
+    // inspection, load test, service (rule: README "Job card – task and work done"): the task's heading first, then the equipment done
+    const hd = TASK_HEAD[type], eq = rows.length ? cardEquip(l) : '';
+    if (!rows.length) return hd || '';
     const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[type] || 'Inspected';
     const n = st => done.filter(r => r.status === st).length, safe = n('SAFE'), uns = n('UNSAFE'), rf = n('REFURB');
     const byType = rs => { const m = new Map(); rs.forEach(r => { const g = gname(l, groupOf(r)); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, k]) => g + ': ' + k).join(', '); };
@@ -1100,7 +1105,7 @@
       if (sg) out.push(sg + (sg === 1 ? ' existing certificate' : ' existing certificates') + ' signed in the client\'s file.');
       out.push(nw.length ? 'New items: ' + nw.length + (nw.length === 1 ? ' new inspection certificate.' : ' new inspection certificates.') : 'No new certificates.');
       if (lt.length) out.push('To be load tested – ' + byType(lt) + ' (' + lt.map(r => r.serial || r.desc).join(', ') + ').'); }
-    return out.join('\n'); }
+    return (hd ? [hd, 'Equipment: ' + eq] : []).concat(out).join('\n'); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
     if (!S.soDraft){ try { const k = sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
@@ -1127,7 +1132,7 @@
         <div class="field"><label for="soTo">Report to</label><input id="soTo" value="${esc(d.reportTo)}" autocomplete="off"></div>
         ${ro('Date', niceDate(l.date))}
         <div class="field"><label for="soType">Type of work</label><select id="soType">${CARD_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-        <div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div></section>
+        ${TASK_HEAD[d.type] ? '' : `<div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div>`}</section>
       <section class="card"><h2>${DN ? 'Items delivered / supplied' : 'Work done'}</h2><textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">${DN ? 'List what was delivered, e.g. 2 × 5T shackles.' : 'Filled in for you – change or add anything.'}</span></section>
       ${NO_MATS.includes(d.type) || DN ? '' : `<section class="card"><h2>Materials used</h2>
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
@@ -1158,9 +1163,9 @@
     const keep = () => { try { sessionStorage.setItem('bco-so-draft:' + l.id, JSON.stringify(d)); } catch(e){} };
     $('soName').oninput = e => { d.name = e.target.value; keep(); }; $('soEmail').oninput = e => { d.email = e.target.value.trim(); keep(); };
     $('soOrder').oninput = e => { d.order = e.target.value; keep(); };
-    $('soOrder').onchange = () => { if (d.timeAuto && autoTime(l, d.type, d.order) !== !!d.timeOn) render(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
+    $('soOrder').onchange = () => { if (d.timeAuto && autoTime(l, d.type, d.order) !== !!d.timeOn) render(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; if ($('soEq')) $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
     $('soWork').oninput = e => { d.work = e.target.value; d.workAuto = false; keep(); };
-    $('soType').onchange = e => { const was = NO_MATS.includes(d.type); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); if (was !== NO_MATS.includes(d.type) || d.type === DELIV || d.timeAuto) render(); };
+    $('soType').onchange = e => { const was = NO_MATS.includes(d.type); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); render(); };   // the boxes shown depend on the type (materials, equipment, delivery note, time record)
     app.querySelectorAll('[data-mat]').forEach(x => x.oninput = () => { d.mat[Number(x.dataset.mat)] = x.value; keep(); });
     app.querySelectorAll('[data-matx]').forEach(x => x.onclick = () => { d.mat.splice(Number(x.dataset.matx), 1); keep(); render(); });
     if ($('soMatAdd')) $('soMatAdd').onclick = () => { d.mat.push(''); keep(); render(); const ins = app.querySelectorAll('[data-mat]'); if (ins.length) ins[ins.length - 1].focus(); };
@@ -1276,7 +1281,7 @@
       if (t.length > 1){ doc.setFontSize(7.5); t = doc.splitTextToSize(U(val), w - 3).slice(0, 2); if (doc.splitTextToSize(U(val), w - 3).length > 2) t[1] = t[1].replace(/.{0,2}$/, '…'); doc.text(t, x + 1.5, yy + 6.6); } else doc.text(t[0] || '', x + 1.5, yy + 8.6); };
     const dd = String(l.date || '').split('-'); const dmy = dd.length === 3 ? dd[2] + '/' + dd[1] + '/' + dd[0] : '';
     [[['CUSTOMER:', l.customer], ['JOB NO:', l.job]], [['SITE:', c.site || l.location], ['ORDER NO:', c.order]], [['TECHNICIAN:', c.tech || l.tech], ['REPORT TO:', c.reportTo]],
-     [['EQUIPMENT:', (c.type && c.type !== 'N/A' ? c.type + ' – ' : '') + (c.equipment || '')], ['DATE:', dmy]]].forEach((row, k) => { cell(L, y + k * rh, cw[0], ...row[0]); cell(L + cw[0], y + k * rh, cw[1], ...row[1]); });
+     [TASK_HEAD[c.type] ? ['TASK:', c.type] : ['EQUIPMENT:', (c.type && c.type !== 'N/A' ? c.type + ' – ' : '') + (c.equipment || '')], ['DATE:', dmy]]].forEach((row, k) => { cell(L, y + k * rh, cw[0], ...row[0]); cell(L + cw[0], y + k * rh, cw[1], ...row[1]); });
     { const x = L + 140; doc.rect(x, y, cw[2], rh * 4); doc.setTextColor(...INK); doc.setFontSize(7.5); let yy = y + 5;
       [['CAPE TOWN', '021 556 0498'], ['SALDANHA', '022 714 2207'], ['VREDENDAL', '027 217 2217'], ['NAMIBIA', '00264 812 50 6220']].forEach(([t, n]) => { doc.setFont('helvetica', 'bold'); doc.text(t, x + 2, yy); doc.text('TEL: ' + n, x + 2, yy + 3.8); yy += 10; }); }
     y += rh * 4;
