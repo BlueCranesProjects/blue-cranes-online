@@ -1876,9 +1876,9 @@
   }
   function mailBodyFor(j, so, files){
     const first = String((so && so.name) || '').trim().split(/\s+/)[0] || '', c = (so && so.card) || {};
-    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test' }[c.type] || 'work';
-    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the reports for the ${what} Blue Cranes did on ${niceDate(j.date)}${j.site ? ' at ' + j.site : ''} (job ${j.card || ''}).`, '', 'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', c.tech || nameOf(j.tech) || '', 'Blue Cranes – Material Handling & Lifting Equipment'];
-    return { subject:`Blue Cranes – ${c.type && c.type !== 'N/A' ? c.type : 'Job'} reports – Job ${j.card || ''} – ${j.customer || ''}`, text:lines.join('\n'), html:'<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('') + '</div>' };
+    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work', jc = ['Repairs', 'Breakdown'].includes(c.type), dn = c.type === 'Delivery / supply';
+    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${dn ? 'signed delivery note' : jc ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(j.date)}${j.site ? ' at ' + j.site : ''} (job ${j.card || ''}).`, '', 'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', c.tech || nameOf(j.tech) || '', 'Blue Cranes – Material Handling & Lifting Equipment'];
+    return { subject:`Blue Cranes – ${dn ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (jc ? 'job card' : 'reports')} – Job ${j.card || ''} – ${j.customer || ''}`, text:lines.join('\n'), html:'<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('') + '</div>' };
   }
   function wireMail($){
     if (S.tab !== 'mail') return;
@@ -1899,7 +1899,7 @@
       toast(r.ok ? '✓ Test email sent to ' + window.Cloud.email() : 'Not sent: ' + r.error); ts.disabled = false; ts.textContent = 'Send a test email to me'; };
     app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow), so = j && S.signs[j.id]; if (!so || !so.email) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Making the PDFs…';
-      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
+      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ if (w === 'inv' && ['Service', 'Repairs', 'Breakdown', 'Delivery / supply'].includes(j.task)) continue; try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
         b.textContent = 'Sending…'; const mail = Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files));
         let r = await BC.sendMail(S.mailCfg, mail);
         // the script is not sure an earlier try reached the client: the office checks the log and decides (addresses already sent are still skipped)

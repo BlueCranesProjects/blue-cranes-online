@@ -25,7 +25,8 @@ const rows = [
   await p.goto(B + 'equipment/?signoff=1'); await p.waitForTimeout(2500);
   const work = await p.inputValue('#soWork').catch(() => '');
   console.log(work);
-  check('work done: inspected 8, 5 safe, 3 unsafe, 3 not found', /^Inspected 8 items of lifting equipment: 5 safe, 3 unsafe, 3 not found\./.test(work));
+  check('work done starts with the task heading, then the equipment done', /^3 monthly inspection of all lifting equipment\n(Lifting machinery: [36] monthly inspection – .*\n)?Equipment: \d+ items?: /.test(work));
+  check('work done: inspected 8, 5 safe, 3 unsafe, 3 not found', /^Inspected 8 items of lifting equipment: 5 safe, 3 unsafe, 3 not found\./m.test(work));
   check('work done: unsafe by item type and quantity', /Unsafe – Shackles: 2, Chain blocks: 1\./.test(work));
   check('work done: not found by item type and quantity', /Not found – Web slings: 2, Eye bolts: 1\./.test(work));
   check('work done: no report numbers', !/CR7100|Reports?:|see the inventory/i.test(work));
@@ -33,7 +34,7 @@ const rows = [
   check('Inspection: no Materials used on the card', !(await mats()));
   await p.screenshot({ path:SHOTS + '/card-inspection.png', fullPage:true });
   await p.selectOption('#soType', 'Load test'); await p.waitForTimeout(300);
-  check('Load test: no Materials used either; text says Load tested', !(await mats()) && /^Load tested 8 items/.test(await p.inputValue('#soWork')));
+  check('Load test: no Materials used either; text says Load tested', !(await mats()) && /^Annual load testing\nEquipment: .*\nLoad tested 8 items/.test(await p.inputValue('#soWork')));
   await p.selectOption('#soType', 'Repairs'); await p.waitForTimeout(300);
   check('Repairs: Materials used is there', await mats() && /^Repaired 8 items/.test(await p.inputValue('#soWork')));
   await p.fill('[data-mat="0"]', '1 × hook latch kit');
