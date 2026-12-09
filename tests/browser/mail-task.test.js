@@ -8,9 +8,9 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
   const DB = { 'users/u-tiaanbccoza': { email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, 'users/u-tiaanbccoza/items/profile': { kind:'profile', name:'Tiaan van Tonder', signature:'' },
     'settings/email': { url:'https://script.example/exec', v:3, fromName:'Blue Cranes', replyTo:'' } };
   // [task, inventory in the email, word in the email, job no, order no, time record on the card]
-  const ALL = [['Breakdown', true, 'breakdown', '7301', 'PO-55', true], ['Delivery / supply', false, 'delivery', '7302', '', false], ['Inspection', true, 'inspection', '7303', '', true],
-    ['Inspection', true, 'inspection', '7304Q', '', false], ['Service', false, 'service', '7305', 'PO-9', false], ['Load test', true, 'load test', '7306', '', true]];
-  for (const [task, wantInv, wantWord, job, order, wantTime] of ALL){
+  const ALL = [['Breakdown', false, 'breakdown', '7301', 'PO-55', true], ['Delivery / supply', false, 'delivery', '7302', '', false], ['Inspection', true, 'inspection', '7303', '', true],
+    ['Inspection', true, 'inspection', '7304Q', '', false], ['Service', false, 'service', '7305', 'PO-9', false], ['Load test', true, 'load test', '7306', '', true], ['Inspection', false, 'breakdown', '7307', '', true, 'Breakdown']];
+  for (const [task, wantInv, wantWord, job, order, wantTime, pick] of ALL){
     const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:900 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
     const sent = []; await ctx.route('https://script.example/**', r => { try { sent.push(JSON.parse(r.request().postData() || '{}')); } catch(e){} r.fulfill({ contentType:'application/json', body:JSON.stringify({ ok:true, version:3 }) }); });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
@@ -24,6 +24,7 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
       ts.sheets[today] = { date:today, clockIn:'07:30', firstOdo:1000, status:'open', jobs:[{ card:job, customer:'Spier Wines', startedAt:at(20), doneAt:at(80), done:true, hrs:1, odo:1010 }] };
       localStorage.setItem('dts-v1', JSON.stringify(ts)); }, [id, today, task, job, order]);
     await p.goto(B + 'equipment/?signoff=1'); await p.waitForTimeout(2500);
+    if (pick){ await p.selectOption('#soType', pick); await p.waitForTimeout(500); }   // the technician picks Breakdown on the sign-off
     const dn = task === 'Delivery / supply', on = !!(await p.$('#soTimeOn:checked'));
     check(`${task} job ${job}${order ? ' order ' + order : ''}: time record ${wantTime ? 'on' : 'off'}${dn ? ' (delivery note: no time switch)' : ''}`, on === wantTime && (!dn || !(await p.$('#soTimeOn'))), 'on=' + on + ' · ' + ((await p.innerText('main')).match(/(No time record[^\n]*|Breakdown: the hours[^\n]*)/) || [''])[0]);
     if (dn) check('delivery: the screen says Delivery note and Items delivered', /Delivery note/i.test(await p.innerText('header')) && /Items delivered \/ supplied/i.test(await p.innerText('main')));
@@ -47,7 +48,7 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
     if (dn){ const f = (m.files || []).find(x => /^Delivery_note_/.test(x.name)); const fs = require('fs'), cp = require('child_process'), out = require('os').tmpdir() + '/dn-' + job + '.pdf';
       if (f){ fs.writeFileSync(out, Buffer.from(f.data, 'base64')); const t = cp.execSync('pdftotext -layout ' + out + ' -').toString(); if (process.env.SHOT_DIR) fs.copyFileSync(out, process.env.SHOT_DIR + '/delivery-note.pdf');
         check('delivery note PDF: titled DELIVERY NOTE, received in good order, no time record', /DELIVERY NOTE/.test(t) && /RECEIVED IN GOOD ORDER/.test(t) && !/TIME RECORD|QUOTED JOB|TECHNICIANS REPORT/.test(t)); } else check('delivery note PDF attached', false); }
-    check(`${task}: the email names the work (${wantWord})`, new RegExp((dn ? 'signed delivery note' : task === 'Breakdown' ? 'signed job card' : 'reports') + ' for the ' + wantWord + ' Blue Cranes did').test(m.text || ''), (m.subject || '') + ' / ' + String(m.text || '').split('\n')[2]);
+    check(`${task}: the email names the work (${wantWord})`, new RegExp((dn ? 'signed delivery note' : (pick || task) === 'Breakdown' ? 'signed job card' : 'reports') + ' for the ' + wantWord + ' Blue Cranes did').test(m.text || ''), (m.subject || '') + ' / ' + String(m.text || '').split('\n')[2]);
     if (errs.length) check('no page errors', false, errs.join(' | '));
     await ctx.close(); }
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);

@@ -1907,7 +1907,7 @@
       toast(r.ok ? '✓ Test email sent to ' + window.Cloud.email() : 'Not sent: ' + r.error); ts.disabled = false; ts.textContent = 'Send a test email to me'; };
     app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow), so = j && S.signs[j.id]; if (!so || !so.email) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Making the PDFs…';
-      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ if (w === 'inv' && j.task === 'Delivery / supply') continue; try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
+      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ if (w === 'inv' && (['Breakdown', 'Delivery / supply'].includes(j.task) || ['Breakdown', 'Delivery / supply'].includes(so.card && so.card.type))) continue; try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
         const mail = Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files));
         // check before sending: the email and every attachment are shown first; nothing goes until "Send email"
         const go = await new Promise(res => { const m = exportBox(`<h2>Check the email before it goes</h2><span class="hint" style="font-size:14px"><b>To:</b> ${esc(so.email)}<br><b>Subject:</b> ${esc(mail.subject)}</span>

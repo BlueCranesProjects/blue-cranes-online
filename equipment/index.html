@@ -1220,8 +1220,11 @@
   // ---------- the client's email after sign-off: inventory list, client's reports and the signed report & time card ----------
   // Sent straight after the client signs (Admin → Email sets up the office's Google script). No signal: it goes the next time this page is opened.
   async function clientFiles(l, say){
-    // the inventory list goes with every client email (breakdowns too); only a job with no inventory items at all (e.g. a delivery) leaves it out
-    const files = !l.paper && NO_CERT_TASKS.includes(taskOf(l)) && !(l.rows || []).length ? [] : [await listDoc(l)];
+    // a breakdown sends only the signed time card, a delivery / supply only the delivery note – no inventory list – going by the type of work
+    // picked on the sign-off or the office's task; other jobs send the inventory list when the job has items
+    const ty = (l.signoff && l.signoff.card && l.signoff.card.type) || '', tk = taskOf(l);
+    const noInv = !l.paper && (['Breakdown', DELIV].includes(ty) || ['Breakdown', DELIV].includes(tk) || (NO_CERT_TASKS.includes(tk) && !(l.rows || []).length));
+    const files = noInv ? [] : [await listDoc(l)];
     if (l.signoff && l.signoff.card){ try { say && say('Report & time card…'); files.push(await timeCardDoc(l)); } catch(e){ console.error(e); } }
     const core = j => norm(j).replace(/\s+/g, '').replace(/^C(?=\d)/, '');
     const mine = (reps, key) => { const linked = new Set((l.rows || []).map(x => x[key]).filter(Boolean));
