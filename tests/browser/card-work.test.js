@@ -35,13 +35,13 @@ const rows = [
   await p.screenshot({ path:SHOTS + '/card-inspection.png', fullPage:true });
   await p.selectOption('#soType', 'Load test'); await p.waitForTimeout(300);
   check('Load test: no Materials used either; text says Load tested', !(await mats()) && /^Annual load testing\nEquipment: .*\nLoad tested 8 items/.test(await p.inputValue('#soWork')));
-  await p.selectOption('#soType', 'Repairs'); await p.waitForTimeout(300);
-  check('Repairs: Materials used is there', await mats() && /^Repaired 8 items/.test(await p.inputValue('#soWork')));
+  await p.selectOption('#soType', 'Installation / repairs'); await p.waitForTimeout(300);
+  check('Installation / repairs: Materials used is there', await mats() && /^Installed \/ repaired 8 items/.test(await p.inputValue('#soWork')));
   await p.fill('[data-mat="0"]', '1 × hook latch kit');
   check('page fits the phone; no page errors', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && !errs.length, errs.join(' | '));
   // the PDF (as Admin makes it)
   await p.goto(B + 'equipment/?embed=1'); await p.waitForFunction(() => window.BCE && window.BCE.timeCard);
-  for (const [type, mat, want] of [['Inspection', [], false], ['Load test', [], false], ['Repairs', ['1 x hook latch kit'], true]]) {
+  for (const [type, mat, want] of [['Inspection', [], false], ['Load test', [], false], ['Installation / repairs', ['1 x hook latch kit'], true]]) {
     for (const timeOn of [true, false]) {
       const b64 = await p.evaluate(async ([id, today, rows, type, mat, timeOn]) => { const l = { id, date:today, job:'7100', customer:'Spier Wines', location:'Stellenbosch', tech:'Tiaan van Tonder', rows,
           signoff:{ at:new Date().toISOString(), name:'Jan', sig:'', card:{ type, work:window.BCE.cardWork({ rows }, type), materials:mat, timeOn, time:timeOn ? [{ date:today, travel:1, site:3, work:3 }] : [] } } };
@@ -49,8 +49,8 @@ const rows = [
       const fp = path.join(OUT, `card-${type.replace(/\W/g, '')}-${timeOn}.pdf`); fs.writeFileSync(fp, Buffer.from(b64, 'base64'));
       const t = execFileSync('pdftotext', ['-layout', fp, '-']).toString();
       check(`PDF ${type}${timeOn ? ' with time record' : ' (quoted job)'}: Materials used ${want ? 'shown' : 'left off'}`, /MATERIALS USED/.test(t) === want && /QUOTED JOB/.test(t) === !timeOn && /Shackles: 2/i.test(t), '');
-      if (type !== 'Repairs' && timeOn) execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'card-pdf-' + type.replace(/\W/g, ''))]);
-      if (type === 'Repairs' && timeOn) execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'card-pdf-Repairs')]);
+      if (type !== 'Installation / repairs' && timeOn) execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'card-pdf-' + type.replace(/\W/g, ''))]);
+      if (type === 'Installation / repairs' && timeOn) execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'card-pdf-Repairs')]);
     } }
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

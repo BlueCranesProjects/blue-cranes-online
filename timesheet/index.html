@@ -248,7 +248,7 @@
     if (!list) return;
     const seen = {};
     list.forEach(j => { const id = 'A_' + j.id; seen[id] = 1; const old = state.schedule[id] || {};
-      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, sign:!!(j.sign && j.task === 'Inspection'), days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
+      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, sign:!!(j.sign && j.task === 'Inspection'), days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
       if (old._sent == null) x._sent = j.status || 'planned';
       // a job continued on another phone / tablet: the days worked and the pause come from the office copy
       if (Array.isArray(j.parts) && j.parts.length){ x.parts = [...new Set([...(old.parts || []), ...j.parts])].sort(); }
@@ -817,7 +817,10 @@
   // odometer when arriving at a job's site, so the km between sites add up
   // internal jobs (no client): safety meeting, office work … – no job card, sign-off, inventory or reports
   // tasks that have nothing to do with an inventory (rule: README "Job task"): no Client's inventory, no certificates
-  const NO_INV = ['Service', 'Repairs', 'Breakdown', 'Delivery / supply'];
+  const NO_INV = ['Service', 'Repairs', 'Installation / repairs', 'Breakdown', 'Delivery / supply'];
+  // "What to do" from the office (Admin's job form): the technician sees it on the job – read-only
+  const todoOf = j => String((j && j.sched && (state.schedule[j.sched] || {}).todo) || (j && j.todo) || '');
+  const todoBox = t => t ? `<div style="background:#FFF7DA;border-left:4px solid var(--yellow);border-radius:10px;padding:10px 12px;margin-top:8px"><div style="font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--navyDeep)">WHAT TO DO</div><div style="font-size:15px;white-space:pre-wrap;margin-top:4px">${esc(t)}</div></div>` : '';
   const INTERNAL = ['Safety meeting', 'Office / admin', 'Workshop', 'Training', 'Vehicle', 'Parts run'];
   const QUICK_INT = ['Safety meeting', 'Office / admin', 'Workshop'];
   // our own work typed in as a normal job (no Internal button) still counts as internal: no client signature needed
@@ -850,7 +853,7 @@
     askOdo(k, 'Start ' + ([x.card, x.customer].filter(Boolean).join(' · ') || 'job') + (daysText(x) ? ' – ' + daysText(x).toLowerCase() : ''), odo => {
       sh.jobs = sh.jobs || [];
       const day = dayNo(x);
-      sh.jobs.push(Object.assign({ sched:id, card:x.card || '', customer:x.customer || '', contact:x.contact || '', order:x.order || '', site:x.site || '', task:x.task || '', odo, arrOdo:odo, hrs:0, notes:x.notes || '', done:false, startedAt:new Date().toISOString() }, day > 1 ? { day } : {}));
+      sh.jobs.push(Object.assign({ sched:id, card:x.card || '', customer:x.customer || '', contact:x.contact || '', order:x.order || '', site:x.site || '', task:x.task || '', todo:x.todo || '', odo, arrOdo:odo, hrs:0, notes:x.notes || '', done:false, startedAt:new Date().toISOString() }, day > 1 ? { day } : {}));
       x.addedTo = k; delete x.cont; saveSched(id); saveSheet(k);
       state.activeDate = null; toast(day > 1 ? 'Job continued – day ' + day : 'Job started'); go('jobpage', { jobIdx:sh.jobs.length - 1, schedId:null, prefill:null }); });
   }
@@ -865,7 +868,7 @@
         <div style="font-size:19px;font-weight:700">${esc([j.card, j.customer || j.desc].filter(Boolean).join(' · '))}</div>
         ${j.contact ? `<div class="hint" style="font-size:14px;color:var(--label)">Contact: <b>${esc(j.contact)}</b></div>` : ''}
         ${(() => { const so = invLeft(curKey(), state.jobIdx), site = so.loc || j.site || ''; return j.order || site ? `<div class="hint" style="font-size:14px;color:var(--label)">${[j.order ? 'Order nr: <b>' + esc(j.order) + '</b>' : '', site ? 'Site: <b>' + esc(site) + '</b>' : ''].filter(Boolean).join(' · ')}</div>` : ''; })()}
-        ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}
+        ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}${todoBox(todoOf(j))}
       </section>
       ${j.internal ? `<div class="card" style="padding:12px 14px;font-size:14px"><span class="chip int">Internal</span> No client – no sign-off, inventory or reports. Tap <b>Finish job</b> when you're done.</div>` : `${repFold(reportGroups('data-fl', state.jobIdx))}
 ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jobIdx}" data-type="EQUIPMENT"><span class="ic">${ICON.list}</span><span><span class="tt" style="display:block">Client's inventory</span><span class="ss" style="display:block">Equipment per location, SWL, safe / unsafe</span></span><span class="cnt" id="cntE"></span></button>`}`}
@@ -1064,7 +1067,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
               <span class="num-badge" style="width:auto;min-width:52px;padding:0 6px;font-size:13px;${x.addedTo ? 'background:#15703D' : ''}">${x.time ? esc(x.time) : '–'}</span>
               <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">${esc(schedLabel(x))}</span>
               ${x.contact ? `<span class="hint" style="color:var(--label)">Contact: ${esc(x.contact)}</span>` : ''}
-              ${x.notes ? `<span class="hint">${esc(x.notes)}</span>` : ''}
+              ${x.notes ? `<span class="hint">${esc(x.notes)}</span>` : ''}${x.todo ? `<span class="hint" style="color:var(--navyDeep)"><b>What to do:</b> ${esc(String(x.todo).split('\n')[0])}${String(x.todo).includes('\n') ? ' …' : ''}</span>` : ''}
               ${daysText(x) ? `<span class="hint" style="color:var(--navy);font-weight:700">${esc(daysText(x))}</span>` : ''}</span>
               ${x.done ? '<span class="pill ok">✓ Completed</span>' : x.addedTo ? '<span class="pill warn">On sheet</span>' : x.cont ? '<span class="pill warn">Continue</span>' : x.assigned ? '<span class="pill" style="background:#E3EAF5;color:#0B3575">From office</span>' : ''}</button>`).join('')
             : '<span class="hint" style="padding:0 0 6px 18px">Nothing planned</span>'}
@@ -1191,7 +1194,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     return `<button type="button" data-todayjob="${esc(x.id)}" style="display:flex;align-items:center;gap:10px;text-align:left;width:100%;border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:10px;font-family:inherit;cursor:pointer;color:var(--ink)">
       <span style="background:var(--navyDeep);color:#fff;border-radius:8px;padding:6px 8px;font-weight:800;font-size:13px;min-width:58px;text-align:center;line-height:1.2">${withDate ? esc(niceDate(x.date).replace(/,? \d{4}$/, '')) + '<br>' : ''}${esc(x.time || '–')}</span>
       <span style="flex:1;min-width:0"><b style="font-size:15px">${esc([x.card, x.customer].filter(Boolean).join(' · ') || 'Job')}</b>
-        <span class="hint" style="display:block">${esc([daysText(x), x.contact ? 'Contact: ' + x.contact : '', x.invCount ? x.invCount + ' inventory items' : ''].filter(Boolean).join(' · '))}</span></span>
+        <span class="hint" style="display:block">${esc([daysText(x), x.contact ? 'Contact: ' + x.contact : '', x.invCount ? x.invCount + ' inventory items' : ''].filter(Boolean).join(' · '))}</span>${x.todo ? `<span class="hint" style="display:block;color:var(--navyDeep)"><b>What to do:</b> ${esc(String(x.todo).split('\n')[0])}${String(x.todo).includes('\n') ? ' …' : ''}</span>` : ''}</span>
       ${done ? '<span class="pill ok">✓ Done</span>' : sj ? '<span class="pill prog">Busy</span>' : x.cont ? '<span class="pill warn">Continue</span>' : '<span style="font-size:22px;color:var(--navy)">›</span>'}</button>`; }
   function comingUp(after){ const list = upcoming(after); if (!list.length) return '';
     return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><h2>COMING UP</h2>${list.map(x => jobRow(x, true)).join('')}
@@ -1203,7 +1206,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       ${list.map(x => jobRow(x, false)).join('')}
       <span class="hint">Tap a job to see it and open its client's inventory.</span></section>` + comingUp(tk);
   }
-  function invButton(x){
+  function invButton(x){ if (NO_INV.includes(x.task)) return '';   // service, installation / repairs, breakdown, delivery: no client's inventory
     return `<button class="btn" type="button" data-schedinv="${esc(x.id)}" style="height:52px;font-size:15px;background:#fff;color:var(--navyDeep);border:2px solid var(--navy)">📋 Client's inventory${x.invCount ? ' · ' + x.invCount + ' items from the office' : ''}</button>`;
   }
   function openSchedInv(id){
@@ -1237,6 +1240,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
         <div class="field"><label for="sCard">Job card no.</label><input ${ro} id="sCard" value="${esc(x.card)}"></div>
         <div class="field"><label for="sCust">Customer</label><input ${ro} id="sCust" autocomplete="organization" value="${esc(x.customer)}"></div>
         <div class="field"><label for="sContact">Contact person</label><input ${ro} id="sContact" autocomplete="name" value="${esc(x.contact||'')}" placeholder="e.g. Johan van Wyk"></div>
+        ${x.todo ? todoBox(x.todo) : ''}
         <div class="field"><label for="sNotes">Notes (optional)</label><textarea ${ro} id="sNotes" rows="3" placeholder="e.g. Load test on 5 t hoist, ask for Johan">${esc(x.notes)}</textarea></div>
         ${editing && x.addedTo ? `<div class="card" style="font-size:14px;display:flex;flex-direction:column;gap:8px"><span>Added to the time sheet for <b>${esc(niceDate(x.addedTo))}</b>.</span>
           <button type="button" class="btn secondary" style="height:44px;font-size:14px;border-width:1.5px" id="sUndone">Mark as not done</button></div>` : ''}
@@ -1290,7 +1294,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
         ${j.contact ? `<div class="hint" style="font-size:14px;color:var(--label)">Contact: <b>${esc(j.contact)}</b></div>` : ''}
         ${(() => { const so = invLeft(k, i), site = so.loc || j.site || ''; return j.order || site ? `<div class="hint" style="font-size:14px;color:var(--label)">${[j.order ? 'Order nr: <b>' + esc(j.order) + '</b>' : '', site ? 'Site: <b>' + esc(site) + '</b>' : ''].filter(Boolean).join(' · ')}</div>` : ''; })()}
         <div class="hint" style="font-size:14px">${esc(fmtHM(jobTotal(sh, i)))} on the job${jobSplit(sh, i) ? ' (' + esc(jobSplit(sh, i)) + ')' : ''}${j.odo !== '' && j.odo != null ? ' · odometer ' + esc(fmtKm(j.odo)) + ' km' : ''}</div>
-        ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}
+        ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}${todoBox(todoOf(j))}
         <button class="btn secondary" type="button" data-pjedit="${i}" style="height:46px;font-size:14px;border-width:1.5px;margin-top:4px">✎ Edit job details (hours, notes, status)</button>
       </section>
       <h2 style="padding:4px 2px 0">CLIENT'S INVENTORY</h2>
