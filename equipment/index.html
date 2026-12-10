@@ -1751,7 +1751,7 @@
       t.sites.forEach(st => { if (y + 24 > PH - 12) page();
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); if (st.name){ doc.text(st.name, 105, y + 4, { align:'center' }); y += 6.5; }
         colHead(); st.items.forEach(row); y += 7; }); });
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...RED); if (y > PH - 12) page(); doc.text('RED = FINDING / UNSAFE FOR USE', L, y);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...RED); if (y > PH - 12) page(); doc.text('RED = UNSAFE FOR USE', L, y);
     const so = l.signoff; if (so && so.sig){ const BH = 20; y += 8; if (y + BH > PH - 8) page();
       doc.setDrawColor(0); doc.setLineWidth(0.2); const c1 = 70, c2 = 35, c3 = 180 - c1 - c2; doc.rect(L, y, c1, BH); doc.rect(L + c1, y, c2, BH); doc.rect(L + c1 + c2, y, c3, BH);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...INK); doc.text('CLIENT NAME:', L + 1.5, y + 4.5); doc.text('DATE:', L + c1 + 1.5, y + 4.5); doc.text('CLIENT SIGNATURE:', L + c1 + c2 + 1.5, y + 4.5);

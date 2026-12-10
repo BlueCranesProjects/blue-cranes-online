@@ -198,6 +198,7 @@ Everything for a person is under `users/{uid}/items/`:
 - By site: each town under its own heading ("Gansbaai:"), each site centred under it, then the items. The town and site come from the Item location ("Town – Site – area" or "Site – area"); the ITEM LOCATION column shows only the area.
 - Inside a site: by type, then lowest to highest SWL (same as the standard list). Certificate numbers keep the standard order.
 - Columns as the standard list, with the REPORT column. A finding (unsafe reason, SEE REPORT …, TO BE REFURBISHED) is in red bold under the description; the row itself stays black.
+- The key line under the list reads "RED = UNSAFE FOR USE" (no "FINDING").
 - Excel: one tab per town. The unsafe and not-found pages stay the same.
 
 ## Inventory (rule)
