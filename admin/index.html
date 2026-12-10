@@ -323,7 +323,18 @@
     if (!withItems.length) return Object.assign({}, (all[0] || {}).r || { rows:[], site:'', customer:'', skipped:[], noHead:true }, { sheets:[] });
     return Object.assign({}, withItems[0].r, { sheets:withItems.length > 1 ? withItems : [], sheet:withItems.length > 1 ? 0 : null }); }
   // one sheet, or all of them together
+  // the sites ticked on a paper job (k = m0,3,5): several sites in one job, each item's site going in front of its ITEM LOCATION
+  const pickedOf = r => { const k = String(r && r.sheet != null ? r.sheet : ''); if (/^m/.test(k)) return k.slice(1).split(',').filter(Boolean).map(Number);
+    if (/^a\d+$/.test(k)){ const i = Number(k.slice(1)); return r.sheets.map((x, j) => x.i === i ? j : -1).filter(j => j >= 0); } return k === '' ? [0] : [Number(k)]; };
   function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r;
+    if (/^m/.test(String(k))){ const ks = String(k).slice(1).split(',').filter(Boolean).map(Number).filter(j => r.sheets[j]).sort((a, b) => a - b);
+      if (!ks.length) return Object.assign({}, r.sheets[0].r, { rows:[], site:'', sheets:r.sheets, sheet:'m' });
+      if (ks.length === 1) return Object.assign({}, invSheet(r, ks[0]), { sheet:'m' + ks[0] });
+      const parts = ks.map(j => r.sheets[j]), lab = x => x.r.site || x.name;
+      const rows = parts.flatMap(x => x.r.rows.map(o => Object.assign({}, o, { loc:[lab(x), o.loc].filter(Boolean).join(' – ') })));
+      const shs = [...new Set(parts.map(x => x.i))], p0 = parts[0], towns = [...new Set(parts.map(x => (/^(.+?) – /.exec(x.r.site || '') || [])[1] || ''))];
+      const site = shs.length === 1 && !/^sheet\s*\d*$/i.test(p0.name) ? p0.name : towns.length === 1 && towns[0] ? towns[0] : '';
+      return Object.assign({}, p0.r, { rows, site, skipped:parts.flatMap(x => x.r.skipped || []), sheets:r.sheets, sheet:'m' + ks.join(',') }); }
     // "All sites on <sheet>" (k = a<sheet>): every site on that sheet in one job, each item's site going to ITEM LOCATION
     if (/^a\d+$/.test(String(k))){ const i = Number(String(k).slice(1)), parts = r.sheets.filter(x => x.i === i); if (!parts.length) return invSheet(r, 0);
       const rows = parts.flatMap(x => x.r.rows.map(o => Object.assign({}, o, { loc:[x.r.site, o.loc].filter(Boolean).join(' – ') })));
@@ -336,6 +347,15 @@
   // the sheet chooser shown under the file name (ctx: which import it belongs to). A sheet with site headings inside it (e.g. VEOLIA's
   // "Kleinmond:" … "Kleinmond Waste Water Treatment Works:") gets a second row of chips, one per site on that sheet
   function sheetChips(ctx, r){ if (!r || !r.sheets || r.sheets.length < 2) return '';
+    if (ctx === 'pj' || ctx === 'pi'){   // paper jobs: tick several sites, or all of them
+      const on = new Set(pickedOf(r)), lab = x => x.r.site || x.name, tot = r.sheets.reduce((t, x) => t + x.r.rows.length, 0), groups = [];
+      r.sheets.forEach((x, k) => { let g = groups.find(s => s.i === x.i); if (!g) groups.push(g = { i:x.i, name:x.name, n:0, parts:[] }); g.n += x.r.rows.length; g.parts.push(k); });
+      const tick = (k, txt, yes, strong) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${yes}" ${strong ? 'style="font-weight:800"' : ''}>${yes ? '☑ ' : '☐ '}${esc(txt)}</button>`;
+      const all = on.size === r.sheets.length;
+      return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${groups.length} ${groups.length === 1 ? 'sheet' : 'sheets'}, ${r.sheets.length} sites</b> – tick the sites for this paper job, several at once. Each item keeps its site in front of its Item location.</span>
+        <div class="chips">${tick('tall', 'All sites in the file · ' + tot, all, true)}${all || on.size ? `<button class="chip" data-invsheet="${ctx}:tnone" aria-pressed="false">Clear</button>` : ''}</div>
+        ${groups.map(g => `<div class="chips" style="align-items:center">${g.parts.length > 1 ? tick('ts' + g.i, g.name + ' – all · ' + g.n, g.parts.every(k => on.has(k)), true) : ''}${g.parts.map(k => tick('t' + k, lab(r.sheets[k]) + ' · ' + r.sheets[k].r.rows.length, on.has(k))).join('')}</div>`).join('')}
+        <span class="hint" style="font-size:14px"><b>${on.size} ${on.size === 1 ? 'site' : 'sites'} ticked</b></span></div>`; }
     const allI = /^a\d+$/.test(String(r.sheet)) ? Number(String(r.sheet).slice(1)) : null, cur = allI != null ? (r.sheets.find(x => x.i === allI) || r.sheets[0]) : (r.sheets[r.sheet] || r.sheets[0]), sheets = []; r.sheets.forEach((x, k) => { let g = sheets.find(s => s.i === x.i); if (!g) sheets.push(g = { i:x.i, name:x.name, first:k, n:0, parts:[] }); g.n += x.r.rows.length; g.parts.push(k); });
     const one = sheets.length === r.sheets.length, lab = x => x.r.site || x.name, chip = (k, txt, on) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${on}">${esc(txt)}</button>`;
     if (one) return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${r.sheets.length} sheets with items</b> – each sheet is a site: pick the one for this job (the next site is its own job, same file):</span>
@@ -1595,7 +1615,13 @@
   function wire(){
     const $ = id => document.getElementById(id);
     // pick a sheet of a workbook with several sheets (rule: README "Inventory import – several sheets")
-    app.querySelectorAll('[data-invsheet]').forEach(b => b.onclick = () => { const [ctx, k] = b.dataset.invsheet.split(':'); const book = S.book && S.book[ctx]; if (!book) return;
+    app.querySelectorAll('[data-invsheet]').forEach(b => b.onclick = () => { const [ctx, k0] = b.dataset.invsheet.split(':'); const book = S.book && S.book[ctx]; if (!book) return;
+      let k = k0;   // paper jobs: t<site> ticks one site, ts<sheet> a whole sheet, tall / tnone all or none
+      if (/^t/.test(k0)){ const on = new Set(pickedOf(book)), n = book.sheets.length;
+        if (k0 === 'tall') for (let j = 0; j < n; j++) on.add(j); else if (k0 === 'tnone') on.clear();
+        else if (/^ts\d+$/.test(k0)){ const i = Number(k0.slice(2)), ps = book.sheets.map((x, j) => x.i === i ? j : -1).filter(j => j >= 0), every = ps.every(j => on.has(j)); ps.forEach(j => every ? on.delete(j) : on.add(j)); }
+        else { const j = Number(k0.slice(1)); on.has(j) ? on.delete(j) : on.add(j); }
+        k = 'm' + [...on].join(','); }
       const r = invSheet(book, k); S.book[ctx] = r; const swap = (cur, old, nu) => (!cur || cur === old) ? (nu || '') : cur;
       if (ctx === 'ia' && S.ia){ S.ia = Object.assign({}, S.ia, { rows:r.rows, site:r.site || '', cust:r.customer || S.ia.cust || '' }); }
       else if (ctx === 'inv'){ const oldSite = S.invSite; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || S.invCust || ''; S.invSkip = r.skipped || []; if (S.nj){ S.nj.site = swap(S.nj.site, oldSite, r.site); const oldN = S.invNotes || ''; S.invNotes = r.notes || ''; S.nj.todo = swap(S.nj.todo, oldN, S.invNotes); } }
