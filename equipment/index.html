@@ -1060,8 +1060,8 @@
   // total of a time record line; older cards (no ws) had WORK = a copy of the site hours, so it was not added
   const tmTotal = t => (Number(t.travel) || 0) + (Number(t.site) || 0) + (t.ws ? Number(t.work) || 0 : 0);
   const billHrs = h => { const m = Math.round((Number(h) || 0) * 60); return m > 0 ? Math.ceil(m / 60) : 0; };
-  function cardTimes(l){
-    let ts = null; try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
+  function cardTimes(l, sheets){   // sheets: the technician's day sheets by date (Admin reads them from the cloud); on the phone, this phone's time sheet
+    let ts = null; if (sheets) ts = { sheets }; else try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
     const jc = jobCore(l.job), mins = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
     const at = (iso, k) => { const t = Date.parse(iso || ''); if (isNaN(t)) return null; const d = new Date(t); const kk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return kk === k ? d.getHours() * 60 + d.getMinutes() : null; };
     const out = [];
@@ -2189,7 +2189,11 @@
   // opened hidden by the Admin page: only offer the certificate maker
   if (new URLSearchParams(location.search).get('embed') === '1'){
     window.BCE = { certIdx: l => (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; }),
-      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), setSigns: m => { S.signExt = m || null; },
+      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null,
+      // a job the client has not signed (rule: README "Job card – Admin download"): the card as the sign-off screen would fill it in, without the client's name and signature
+      draftCard: (l, sheets, tech) => { const t = taskOf(l), type = CARD_TYPES.includes(t) ? t : 'Inspection', order = String(l.order || '').trim(), on = type !== DELIV && autoTime(l, type, order);
+        return { type, order, reportTo:String(l.contact || '').trim(), equipment:cardEquip(l), work:cardWork(l, type), materials:[], fileUpd:'', newFile:'', timeOn:on, time:on ? cardTimes(l, sheets) : [],
+          site:l.location || '', tech:(tech && tech.name) || l.tech || '', techSig:(tech && tech.signature) || '' }; }, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), setSigns: m => { S.signExt = m || null; },
       flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut, only) => itemCertParts(l, { tech, noSave:true, only:only ? new Set(only) : null, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){

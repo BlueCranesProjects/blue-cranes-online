@@ -36,7 +36,10 @@ const list = (id, sched, date, job, customer) => ({ kind:'equipment', id, sched,
   const row = (who, d) => rows.find(r => r.who === who && r.d === d) || { btn:[], ts:[] };
   const full = r => r.btn.some(t => /All files/.test(t)) && r.btn.some(t => /Inventory PDF/.test(t)) && r.btn.some(t => /Certificates/.test(t));
   const none = r => !r.btn.some(t => /All files|Inventory PDF|Certificates|Job PDF|Excel/.test(t));
-  const tsOn = (r, d) => r.ts.length === 1 && r.ts[0] === d;
+  // one time sheet per technician per day: the day's button is on one row of that day only (the technician's first job)
+  const tsOn = (r, d) => rows.filter(x => x.ts.includes(d)).length === 1 && r.ts.every(x => x === d);
+  const days = [...new Set(rows.flatMap(r => r.ts))];
+  check('each day has one time sheet button (one technician)', days.length && days.every(d => rows.filter(x => x.ts.includes(d)).length === 1), JSON.stringify(rows.map(r => r.d + ':' + r.who + ':' + r.ts.join())));
   // 4-day job
   for (const d of ['2026-12-01', '2026-12-02', '2026-12-03']) check('4-day job, ' + d + ': only its own time sheet', none(row('FOUR DAY CO', d)) && tsOn(row('FOUR DAY CO', d), d), JSON.stringify(row('FOUR DAY CO', d)));
   check('4-day job, finish day Fri 4 Dec: all downloads + its time sheet', full(row('FOUR DAY CO', '2026-12-04')) && tsOn(row('FOUR DAY CO', '2026-12-04'), '2026-12-04'), JSON.stringify(row('FOUR DAY CO', '2026-12-04')));
@@ -50,11 +53,11 @@ const list = (id, sched, date, job, customer) => ({ kind:'equipment', id, sched,
   check('busy job: the day worked now (Fri 4 Dec) has the progress downloads', row('BUSY CO', '2026-12-04').btn.some(t => /Progress list \(PDF\)/.test(t)) && tsOn(row('BUSY CO', '2026-12-04'), '2026-12-04'), JSON.stringify(row('BUSY CO', '2026-12-04')));
   check('busy job: Mon 7 Dec (still to come) – no buttons', !row('BUSY CO', '2026-12-07').ts.length && none(row('BUSY CO', '2026-12-07')), JSON.stringify(row('BUSY CO', '2026-12-07')));
   // a job without an inventory
-  check('Service job: its time sheet', tsOn(row('SERVICE CO', '2026-12-02'), '2026-12-02'), JSON.stringify(row('SERVICE CO', '2026-12-02')));
+  check('Service job: the day\'s time sheet, and its Report & time card without a sign-off', tsOn(row('SERVICE CO', '2026-12-02'), '2026-12-02') && row('SERVICE CO', '2026-12-02').btn.some(t => /Report & time card/.test(t)), JSON.stringify(row('SERVICE CO', '2026-12-02')));
   const sg = await a.evaluate(() => [...document.querySelectorAll('tr[data-dayrow]')].filter(tr => (tr.querySelector('b') || {}).textContent === 'FOUR DAY CO').map(tr => tr.dataset.dayrow + ':' + /Not signed by the client/.test(tr.textContent)));
   check('"Not signed by the client" only on the finish day', JSON.stringify(sg) === JSON.stringify(['2026-12-01:false', '2026-12-02:false', '2026-12-03:false', '2026-12-04:true']), JSON.stringify(sg));
   // the button really downloads that day's time sheet
-  const [dl] = await Promise.all([a.waitForEvent('download', { timeout:20000 }).catch(() => null), a.click('tr[data-dayrow="2026-12-02"] [data-tsday="J-A"]')]);
+  const [dl] = await Promise.all([a.waitForEvent('download', { timeout:20000 }).catch(() => null), a.click('tr[data-dayrow="2026-12-02"] [data-tsday]')]);
   check('time sheet button of day 2 downloads a PDF', !!dl && /\.pdf$/i.test(dl.suggestedFilename()), dl && dl.suggestedFilename());
   await a.screenshot({ path:'/tmp/admin-downloads.png', fullPage:true });
   check('no page errors', !errs.length, errs.join(' | '));
