@@ -323,7 +323,18 @@
     if (!withItems.length) return Object.assign({}, (all[0] || {}).r || { rows:[], site:'', customer:'', skipped:[], noHead:true }, { sheets:[] });
     return Object.assign({}, withItems[0].r, { sheets:withItems.length > 1 ? withItems : [], sheet:withItems.length > 1 ? 0 : null }); }
   // one sheet, or all of them together
+  // the sites ticked on a paper job (k = m0,3,5): several sites in one job, each item's site going in front of its ITEM LOCATION
+  const pickedOf = r => { const k = String(r && r.sheet != null ? r.sheet : ''); if (/^m/.test(k)) return k.slice(1).split(',').filter(Boolean).map(Number);
+    if (/^a\d+$/.test(k)){ const i = Number(k.slice(1)); return r.sheets.map((x, j) => x.i === i ? j : -1).filter(j => j >= 0); } return k === '' ? [0] : [Number(k)]; };
   function invSheet(r, k){ if (!r || !r.sheets || !r.sheets.length) return r;
+    if (/^m/.test(String(k))){ const ks = String(k).slice(1).split(',').filter(Boolean).map(Number).filter(j => r.sheets[j]).sort((a, b) => a - b);
+      if (!ks.length) return Object.assign({}, r.sheets[0].r, { rows:[], site:'', sheets:r.sheets, sheet:'m' });
+      if (ks.length === 1) return Object.assign({}, invSheet(r, ks[0]), { sheet:'m' + ks[0] });
+      const parts = ks.map(j => r.sheets[j]), lab = x => x.r.site || x.name;
+      const rows = parts.flatMap(x => x.r.rows.map(o => Object.assign({}, o, { loc:[lab(x), o.loc].filter(Boolean).join(' – ') })));
+      const shs = [...new Set(parts.map(x => x.i))], p0 = parts[0], towns = [...new Set(parts.map(x => (/^(.+?) – /.exec(x.r.site || '') || [])[1] || ''))];
+      const site = shs.length === 1 && !/^sheet\s*\d*$/i.test(p0.name) ? p0.name : towns.length === 1 && towns[0] ? towns[0] : '';
+      return Object.assign({}, p0.r, { rows, site, skipped:parts.flatMap(x => x.r.skipped || []), sheets:r.sheets, sheet:'m' + ks.join(',') }); }
     // "All sites on <sheet>" (k = a<sheet>): every site on that sheet in one job, each item's site going to ITEM LOCATION
     if (/^a\d+$/.test(String(k))){ const i = Number(String(k).slice(1)), parts = r.sheets.filter(x => x.i === i); if (!parts.length) return invSheet(r, 0);
       const rows = parts.flatMap(x => x.r.rows.map(o => Object.assign({}, o, { loc:[x.r.site, o.loc].filter(Boolean).join(' – ') })));
@@ -336,6 +347,15 @@
   // the sheet chooser shown under the file name (ctx: which import it belongs to). A sheet with site headings inside it (e.g. VEOLIA's
   // "Kleinmond:" … "Kleinmond Waste Water Treatment Works:") gets a second row of chips, one per site on that sheet
   function sheetChips(ctx, r){ if (!r || !r.sheets || r.sheets.length < 2) return '';
+    if (ctx === 'pj' || ctx === 'pi'){   // paper jobs: tick several sites, or all of them
+      const on = new Set(pickedOf(r)), lab = x => x.r.site || x.name, tot = r.sheets.reduce((t, x) => t + x.r.rows.length, 0), groups = [];
+      r.sheets.forEach((x, k) => { let g = groups.find(s => s.i === x.i); if (!g) groups.push(g = { i:x.i, name:x.name, n:0, parts:[] }); g.n += x.r.rows.length; g.parts.push(k); });
+      const tick = (k, txt, yes, strong) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${yes}" ${strong ? 'style="font-weight:800"' : ''}>${yes ? '☑ ' : '☐ '}${esc(txt)}</button>`;
+      const all = on.size === r.sheets.length;
+      return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${groups.length} ${groups.length === 1 ? 'sheet' : 'sheets'}, ${r.sheets.length} sites</b> – tick the sites for this paper job, several at once. Each item keeps its site in front of its Item location.</span>
+        <div class="chips">${tick('tall', 'All sites in the file · ' + tot, all, true)}${all || on.size ? `<button class="chip" data-invsheet="${ctx}:tnone" aria-pressed="false">Clear</button>` : ''}</div>
+        ${groups.map(g => `<div class="chips" style="align-items:center">${g.parts.length > 1 ? tick('ts' + g.i, g.name + ' – all · ' + g.n, g.parts.every(k => on.has(k)), true) : ''}${g.parts.map(k => tick('t' + k, lab(r.sheets[k]) + ' · ' + r.sheets[k].r.rows.length, on.has(k))).join('')}</div>`).join('')}
+        <span class="hint" style="font-size:14px"><b>${on.size} ${on.size === 1 ? 'site' : 'sites'} ticked</b></span></div>`; }
     const allI = /^a\d+$/.test(String(r.sheet)) ? Number(String(r.sheet).slice(1)) : null, cur = allI != null ? (r.sheets.find(x => x.i === allI) || r.sheets[0]) : (r.sheets[r.sheet] || r.sheets[0]), sheets = []; r.sheets.forEach((x, k) => { let g = sheets.find(s => s.i === x.i); if (!g) sheets.push(g = { i:x.i, name:x.name, first:k, n:0, parts:[] }); g.n += x.r.rows.length; g.parts.push(k); });
     const one = sheets.length === r.sheets.length, lab = x => x.r.site || x.name, chip = (k, txt, on) => `<button class="chip" data-invsheet="${ctx}:${k}" aria-pressed="${on}">${esc(txt)}</button>`;
     if (one) return `<div style="display:flex;flex-direction:column;gap:6px"><span class="hint"><b>${r.sheets.length} sheets with items</b> – each sheet is a site: pick the one for this job (the next site is its own job, same file):</span>
@@ -1595,7 +1615,13 @@
   function wire(){
     const $ = id => document.getElementById(id);
     // pick a sheet of a workbook with several sheets (rule: README "Inventory import – several sheets")
-    app.querySelectorAll('[data-invsheet]').forEach(b => b.onclick = () => { const [ctx, k] = b.dataset.invsheet.split(':'); const book = S.book && S.book[ctx]; if (!book) return;
+    app.querySelectorAll('[data-invsheet]').forEach(b => b.onclick = () => { const [ctx, k0] = b.dataset.invsheet.split(':'); const book = S.book && S.book[ctx]; if (!book) return;
+      let k = k0;   // paper jobs: t<site> ticks one site, ts<sheet> a whole sheet, tall / tnone all or none
+      if (/^t/.test(k0)){ const on = new Set(pickedOf(book)), n = book.sheets.length;
+        if (k0 === 'tall') for (let j = 0; j < n; j++) on.add(j); else if (k0 === 'tnone') on.clear();
+        else if (/^ts\d+$/.test(k0)){ const i = Number(k0.slice(2)), ps = book.sheets.map((x, j) => x.i === i ? j : -1).filter(j => j >= 0), every = ps.every(j => on.has(j)); ps.forEach(j => every ? on.delete(j) : on.add(j)); }
+        else { const j = Number(k0.slice(1)); on.has(j) ? on.delete(j) : on.add(j); }
+        k = 'm' + [...on].join(','); }
       const r = invSheet(book, k); S.book[ctx] = r; const swap = (cur, old, nu) => (!cur || cur === old) ? (nu || '') : cur;
       if (ctx === 'ia' && S.ia){ S.ia = Object.assign({}, S.ia, { rows:r.rows, site:r.site || '', cust:r.customer || S.ia.cust || '' }); }
       else if (ctx === 'inv'){ const oldSite = S.invSite; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || S.invCust || ''; S.invSkip = r.skipped || []; if (S.nj){ S.nj.site = swap(S.nj.site, oldSite, r.site); const oldN = S.invNotes || ''; S.invNotes = r.notes || ''; S.nj.todo = swap(S.nj.todo, oldN, S.invNotes); } }
@@ -2011,7 +2037,7 @@
     // search: client, job no, technician, site, date or an item no – every word must match
     const pq = String(S.pjQ || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     const shown = !pq.length ? list : list.filter(l => { const t = [l.customer, l.job, l.tech, l.location, l.site, l.date, niceDate(l.date)].concat((l.rows || []).map(r => r.serial)).join(' ').toLowerCase(); return pq.every(w => t.includes(w)); });
-    const ready = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type;
+    const ready = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date);   // Inspection / Load test is chosen on the paper job page
     const stat = l => { const rs = (l.rows || []).filter(r => r.serial || r.desc), un = rs.filter(r => r.status === 'UNSAFE').length, dn = rs.filter(r => r.status).length;
       return rs.length + (rs.length === 1 ? ' item' : ' items') + ' · ' + dn + ' marked' + (un ? ` · <span style="color:var(--bad);font-weight:700">${un} unsafe</span>` : '') + (dn && dn < rs.length ? ` · <span style="color:#0B3575;font-weight:700">${rs.length - dn} not found</span>` : ''); };
     const formOpen = S.pjNew || !!(n.tech || n.job || n.customer || n.date || n.type || S.pjInv);
@@ -2024,16 +2050,12 @@
           <span class="hint">Not in the list, or the LMI number is missing? Add or change it under <b>Technicians</b>.</span></div>
         <div class="row"><div class="field"><label for="pjJob">Job number</label><input id="pjJob" data-pj="job" value="${esc(n.job)}" placeholder="e.g. 7101" autocomplete="off"></div>
           <div class="field"><label for="pjDate">Date of the job (from the paper)</label><input id="pjDate" type="date" data-pj="date" value="${esc(n.date)}" max="${keyOf(new Date())}"></div></div>
-        <div class="field"><label>Lifting machinery on this job</label><div class="row" style="gap:8px">${[['INSPECTION', 'Inspection', 'inspection certificates'], ['LOAD TEST', 'Load test', 'load test certificates']].map(([k, t, h]) => `<button type="button" class="btn ${n.type === k ? 'primary' : 'secondary'}" data-pjtype="${k}" style="flex:1;flex-direction:column;height:auto;padding:10px 12px;gap:2px"><b>${t}</b><span style="font-size:12px;font-weight:500">Cranes, hoists, forklifts… get ${h}</span></button>`).join('')}</div>
-          <span class="hint">Lifting tackle, harnesses and safety gear always get their inspection certificate.</span></div>
-        ${n.type === 'LOAD TEST' ? `<div class="field"><label>Inspections</label><div class="row" style="gap:8px">${[[6, '6 monthly'], [3, '3 monthly']].map(([v, t]) => `<button type="button" class="btn ${(Number(n.freq) === 3 ? 3 : 6) === v ? 'primary' : 'secondary'}" data-pjfreq="${v}" style="flex:1;height:44px">${t}</button>`).join('')}</div>
-          <span class="hint">3 monthly: the load test certificates get INSPECTION, THOROUGH INSPECTION and INSPECTION signing lines.</span></div>` : ''}
         <div class="row"><div class="field"><label for="pjCust">Client</label><input id="pjCust" data-pj="customer" value="${esc(n.customer)}" autocomplete="off"></div>
           <div class="field"><label for="pjSite">Site</label><input id="pjSite" data-pj="site" value="${esc(n.site)}" placeholder="e.g. Paarl" autocomplete="off"></div></div>
         ${(() => { const pi = S.pjInv, ok = pi ? pi.rows.filter(r => !r.errs.length) : []; return `<div class="field"><label>Client's inventory <span style="font-weight:400">(optional – their digital census or list)</span></label>
           <label class="drop" for="pjFile" style="padding:12px"><b>${pi ? 'Choose another file' : 'Choose file'}</b><br><span class="hint">Excel, CSV, Word or PDF${pi ? ' · ' + esc(pi.file) : ''}</span></label>${S.book && S.book.pj && pi ? sheetChips('pj', S.book.pj) : ''}<input type="file" id="pjFile" accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/pdf" style="display:none">
           ${pi ? `<span class="hint" style="font-size:14px"><b style="color:var(--ok)">${ok.length} ${ok.length === 1 ? 'item' : 'items'}</b> will be on the inventory${pi.rows.length - ok.length ? ` · <span style="color:var(--bad)">${pi.rows.length - ok.length} with problems left out</span>` : ''} – then mark each one Safe or Unsafe as on the paper. <button type="button" class="x" id="pjFileX">Remove file</button></span>` : ''}</div>`; })()}
-        <button class="btn primary" id="pjGo" ${ready && !S.pjMaking ? '' : 'disabled'}>${S.pjMaking ? 'Starting…' : ready ? 'Start paper job → fill in the inventory' : n.tech && n.job.trim() && n.customer.trim() && n.date && !n.type ? 'Choose Inspection or Load test' : 'Fill in the technician, job number, date and client'}</button>
+        <button class="btn primary" id="pjGo" ${ready && !S.pjMaking ? '' : 'disabled'}>${S.pjMaking ? 'Starting…' : ready ? 'Start paper job → fill in the inventory' : false ? '' : 'Fill in the technician, job number, date and client'}</button>
       </section>` : ''}
       ${(() => { const id = S.pjImp, l = id && list.find(x => x.id === id); if (!l) return ''; const ia = S.pjIa || {}, p = ia.rows;
         const have = new Set((l.rows || []).filter(r => r.serial || r.desc).map(invKey)), ok = p ? p.filter(r => !r.errs.length) : [], fresh = ok.filter(r => !have.has(invKey(r)));
@@ -2108,7 +2130,7 @@
       catch(e){ console.error(e); toast('Could not save'); ps.disabled = false; } };
     app.querySelectorAll('[data-pjtype]').forEach(b => b.onclick = () => { S.pj.type = b.dataset.pjtype; render(); });
     app.querySelectorAll('[data-pjfreq]').forEach(b => b.onclick = () => { S.pj.freq = Number(b.dataset.pjfreq); render(); });
-    app.querySelectorAll('[data-pj]').forEach(el => { const upd = () => { S.pj[el.dataset.pj] = el.value; const b = $('pjGo'), n = S.pj; if (b){ const ok = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type; b.disabled = !ok; b.textContent = ok ? 'Start paper job → fill in the inventory' : n.tech && n.job.trim() && n.customer.trim() && n.date && !n.type ? 'Choose Inspection or Load test' : 'Fill in the technician, job number, date and client'; } };
+    app.querySelectorAll('[data-pj]').forEach(el => { const upd = () => { S.pj[el.dataset.pj] = el.value; const b = $('pjGo'), n = S.pj; if (b){ const ok = n.tech && n.job.trim() && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date); b.disabled = !ok; b.textContent = ok ? 'Start paper job → fill in the inventory' : false ? '' : 'Fill in the technician, job number, date and client'; } };
       el.oninput = upd; el.onchange = upd; });
     const go = $('pjGo'); if (go) go.onclick = async () => {
       const n = S.pj, rec = /^rec:/.test(n.tech) ? (S.techs || []).find(t => 'rec:' + t.id === n.tech) : null;
@@ -2117,7 +2139,8 @@
       try {
         const prof = u ? await profOf(u.uid) : {}; const job = n.job.trim().toUpperCase().replace(/\s+/g, '');
         const id = 'paper-' + job.replace(/[^\w-]+/g, '') + '-' + Date.now().toString(36);
-        const l = { id, paper:true, paperType:n.type || 'LOAD TEST', freq:n.type === 'LOAD TEST' && Number(n.freq) === 3 ? 3 : 6, date:n.date, job, customer:n.customer.trim().toUpperCase(), location:n.site.trim(), rows:[], tech:(rec && rec.name) || prof.name || (u && (u.name || u.email)) || '',
+        const l = { id, paper:true, paperType:'', freq:6,   // Inspection / Load test and 6 / 3 monthly: chosen on the paper job page
+           date:n.date, job, customer:n.customer.trim().toUpperCase(), location:n.site.trim(), rows:[], tech:(rec && rec.name) || prof.name || (u && (u.name || u.email)) || '',
           techUid:(u && u.uid) || '', techEmail:(rec && rec.email) || (u && u.email) || '', techRec:(rec && rec.id) || '', techLmi:(rec && rec.lmi) || '',
           techSig:(rec && rec.sig) || prof.signature || '', ut:{ name:'', lmi:'', sig:'' }, by:window.Cloud.email(), createdAt:new Date().toISOString(), savedAt:Date.now(), upd:{ at:Date.now(), by:window.Cloud.email(), name:meName() } };
         if (S.pjInv){ l.rows = invRows(S.pjInv.rows); l.locs = locsOfRows(l.rows); }
@@ -2200,7 +2223,7 @@
           <span class="hint">Lifting tackle (shackles, slings, eye bolts…), harnesses and safety gear always get their inspection certificate.</span></div>
         ${n.type === 'LOAD TEST' ? `<div class="field"><label>Inspections</label><div class="row" style="gap:8px">${[[6, '6 monthly'], [3, '3 monthly']].map(([v, t]) => `<button type="button" class="btn ${(Number(n.freq) === 3 ? 3 : 6) === v ? 'primary' : 'secondary'}" data-sufreq="${v}" style="flex:1;height:44px">${t}</button>`).join('')}</div>
           <span class="hint">3 monthly: the load test certificates get INSPECTION, THOROUGH INSPECTION and INSPECTION signing lines.</span></div>` : ''}
-        <button class="btn primary" id="suGo" ${ready && !S.suMaking ? '' : 'disabled'}>${S.suMaking ? 'Starting…' : ready ? 'Start supply → add the items' : used ? 'Use a new job number' : n.tech && n.job.trim() && n.customer.trim() && n.date && !n.type ? 'Choose Inspection or Load test' : 'Fill in the client, job number, date and who signs'}</button>
+        <button class="btn primary" id="suGo" ${ready && !S.suMaking ? '' : 'disabled'}>${S.suMaking ? 'Starting…' : ready ? 'Start supply → add the items' : used ? 'Use a new job number' : false ? '' : 'Fill in the client, job number, date and who signs'}</button>
       </section>` : ''}
       <section class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Supplies${list.length ? ` <span class="hint" style="font-weight:600">(${list.length})</span>` : ''}</h2>
           <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="hint" id="suRegAt">${S.regBusy ? '⏳ Updating client inventories…' : S.reg && S.reg.at ? 'Client inventories updated ' + esc(supWhen(S.reg.at)) + (S.reg.share === 'ok' ? ' · shared with the technicians' : /^failed/.test(S.reg.share || '') ? ' · <span style="color:var(--bad)">not shared with the technicians</span>' : '') : ''}</span>
@@ -2224,7 +2247,7 @@
     app.querySelectorAll('[data-su]').forEach(el => { const upd = ev => { S.su[el.dataset.su] = el.value;
         if (el.tagName === 'SELECT' || ev.type === 'change'){ const f = document.activeElement && document.activeElement.id; render(); const e2 = f && document.getElementById(f); if (e2 && el.tagName !== 'SELECT') e2.focus(); return; }
         const n = S.su, used = supJobUse(n.job), w = $('suJobWarn'); if (w){ w.style.display = used ? '' : 'none'; w.textContent = used ? 'Job ' + n.job.trim().toUpperCase() + ' is already used by ' + used + ' – use a new job number.' : ''; }
-        const b = $('suGo'); if (b){ const ok = n.tech && n.job.trim() && !used && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type; b.disabled = !ok; b.textContent = ok ? 'Start supply → add the items' : used ? 'Use a new job number' : n.tech && n.job.trim() && n.customer.trim() && n.date && !n.type ? 'Choose Inspection or Load test' : 'Fill in the client, job number, date and who signs'; } };
+        const b = $('suGo'); if (b){ const ok = n.tech && n.job.trim() && !used && n.customer.trim() && /^\d{4}-\d{2}-\d{2}$/.test(n.date) && n.type; b.disabled = !ok; b.textContent = ok ? 'Start supply → add the items' : used ? 'Use a new job number' : false ? '' : 'Fill in the client, job number, date and who signs'; } };
       el.oninput = upd; el.onchange = upd; });
     // client and site: search, or tap ▾ for the whole list
     supComboWire('suCust', () => ((S.reg && S.reg.clients) || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => ({ v:c.name, t:c.name, s:c.items.length + ' items' + (c.sites.length ? ' · ' + c.sites.join(', ') : '') })),
