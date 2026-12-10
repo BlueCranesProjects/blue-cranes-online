@@ -482,7 +482,7 @@
   BC.saveIcon = () => {
     if (/[?&]embed=1/.test(location.search) || document.getElementById('bcSave')) return;
     const el = document.createElement('button'); el.type = 'button'; el.id = 'bcSave';
-    el.style.cssText = 'position:fixed;left:8px;z-index:40;display:none;align-items:center;gap:5px;border:1px solid #D9E0EA;border-radius:999px;padding:4px 9px 4px 7px;font:700 11.5px Inter,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;background:#fff';
+    el.style.cssText = 'position:fixed;right:8px;z-index:40;display:none;align-items:center;gap:5px;border:1px solid #D9E0EA;border-radius:999px;padding:4px 9px 4px 7px;font:700 11.5px Inter,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;background:#fff';
     document.body.appendChild(el);
     let st = { pending:0, error:null, online:navigator.onLine, last:0 }, shown = '';
     const cloud = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 0 0 0-9h-1.3A7 7 0 1 0 4 15.3"/>${d}</svg>`;
@@ -491,15 +491,16 @@
       const t = { ok:['#15703D', cloud('<path d="M8 17l2.5 2.5L16 14"/>'), 'Saved'], busy:['#7a5600', cloud('<path d="M8 18h.01M12 18h.01M16 18h.01"/>'), 'Saving…'],
         wait:['#7a5600', cloud('<path d="M9 15l6 6M15 15l-6 6"/>'), 'No signal'], err:['#A12A1F', cloud('<path d="M12 14v3M12 20h.01"/>'), 'Not saved'] }[s];
       el.style.color = t[0]; el.style.borderColor = s === 'ok' ? '#b9dcc5' : s === 'err' ? '#e3a59f' : '#f0dc8a'; el.style.background = s === 'ok' ? '#F2FAF4' : s === 'err' ? '#FDEDEC' : '#FFF8E1';
-      el.innerHTML = t[1] + '<span>' + t[2] + '</span>'; el.setAttribute('aria-label', t[2]); shown = s; el.style.display = 'inline-flex'; place(); };
+      // saved: a small round cloud ✓ only; words when something needs attention
+      el.innerHTML = t[1] + (s === 'ok' ? '' : '<span>' + t[2] + '</span>'); el.style.padding = s === 'ok' ? '5px' : '4px 9px 4px 7px'; el.title = t[2]; el.setAttribute('aria-label', t[2]); shown = s; el.style.display = 'inline-flex'; place(); };
     // sit just above the bottom bar of the page (tabs, Submit report…)
-    const place = () => { let h = 0; document.querySelectorAll('body *').forEach(n => { if (n === el) return; const cs = getComputedStyle(n); if (cs.position === 'fixed' && cs.bottom === '0px' && n.offsetHeight < 220 && n.offsetHeight > 0) h = Math.max(h, n.offsetHeight); });
+    const place = () => { let h = 0; document.querySelectorAll('body *').forEach(n => { if (n === el || n.id === 'bcSaveTip') return; const cs = getComputedStyle(n); if (cs.position !== 'fixed' && cs.position !== 'sticky') return; const r = n.getBoundingClientRect(); if (r.height > 0 && r.height < 220 && r.bottom >= innerHeight - 2 && r.top > innerHeight / 2) h = Math.max(h, innerHeight - r.top); });
       el.style.bottom = 'calc(' + (h + 8) + 'px + env(safe-area-inset-bottom, 0px))'; };
     el.onclick = () => { const m = { ok:'Everything is saved on the server' + (st.last ? ' (last save ' + new Date(st.last).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' }) + ')' : '') + '.',
         busy:'Saving to the server…', wait:'No signal: your work is kept on this phone and goes to the server by itself as soon as there is signal. Don\'t sign out until it shows Saved.',
         err:'The last change could not be saved to the server' + (st.error ? ' (' + st.error + ')' : '') + '. It is kept on this phone – keep the app open with signal, or tell the office.' }[shown];
       let tip = document.getElementById('bcSaveTip'); if (!tip){ tip = document.createElement('div'); tip.id = 'bcSaveTip'; tip.setAttribute('role', 'status');
-        tip.style.cssText = 'position:fixed;left:8px;right:8px;z-index:9001;background:#0B3575;color:#fff;border-radius:12px;padding:11px 14px;font:500 13.5px/1.45 Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)'; document.body.appendChild(tip); }
+        tip.style.cssText = 'position:fixed;left:8px;right:8px;max-width:420px;margin-left:auto;z-index:9001;background:#0B3575;color:#fff;border-radius:12px;padding:11px 14px;font:500 13.5px/1.45 Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)'; document.body.appendChild(tip); }
       const ls = BC.lastSync ? ' Last checked with the server at ' + new Date(BC.lastSync).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' }) + '.' : '';
       tip.innerHTML = ''; const tx = document.createElement('div'); tx.textContent = m + ls; tip.appendChild(tx);
       const sb = document.createElement('button'); sb.type = 'button'; sb.textContent = '↻ Sync now – get the latest from the server';

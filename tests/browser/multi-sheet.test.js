@@ -30,7 +30,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   await p.fill('#pjSite', 'My own site'); await p.locator('#pjSite').dispatchEvent('input'); await p.click('[data-invsheet="pj:0"]'); await p.waitForTimeout(300);
   check('paper job: a site typed by hand is kept when changing sheet', await p.inputValue('#pjSite') === 'My own site');
   // 2. New job from the client's file
-  await p.click('[data-tab="jobs"]'); await p.waitForTimeout(1200); await p.click('[data-tab="inv"]'); await p.waitForTimeout(800);
+  await p.click('[data-tab="jobs"]'); await p.waitForTimeout(1200); await p.click('#newJob'); await p.waitForTimeout(600); await p.click('#edToFile'); await p.waitForTimeout(800);
   if (await p.$('#ifile')){ await p.setInputFiles('#ifile', { name:'TEST_CLIENT.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer:Buffer.from(buf) }); await p.waitForTimeout(1200);
     c = await chips(); check('new job from file: chips shown, first sheet chosen', c.length === 2 && /\*$/.test(c[0]), c.join(' | '));
     check('new job from file: site filled from the sheet', await p.inputValue('#njSite') === 'NORTH PLANT', await p.inputValue('#njSite'));

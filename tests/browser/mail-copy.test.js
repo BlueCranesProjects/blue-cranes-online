@@ -10,7 +10,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     await ctx.route('https://script.example/**', r => r.fulfill({ contentType:'application/json', body:JSON.stringify({ ok:true, service:'Blue Cranes email', version:ver }) }));
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
     await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await p.waitForTimeout(800);
-    await p.goto(B + 'admin/'); await p.waitForTimeout(1500); await p.click('[data-tab="techs"]'); await p.waitForTimeout(500); await p.click('[data-tab="mail"]'); await p.waitForTimeout(2500);
+    await p.goto(B + 'admin/'); await p.waitForTimeout(1500); await p.click('nav.seg .gear'); await p.waitForTimeout(500); await p.click('[data-tab="mail"]'); await p.waitForTimeout(2500);
     const t = await p.innerText('main');
     if (ver === 2) {
       check('version 2: still secure, and asks to update the script for the office copy', /Secure script \(version 2\)/.test(t) && /Update the script .*reports\.bluecranes@gmail\.com/.test(t));
