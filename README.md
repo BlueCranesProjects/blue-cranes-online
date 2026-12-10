@@ -192,12 +192,18 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Admin – one time sheet per day, a job card for every job (rule)
+- A technician has one time sheet per day. Admin → Jobs shows "⬇ Time sheet (day)" once per technician per day, on their first job of that day.
+- Every finished job has "⬇ Report & time card" on its finish day (a Delivery / supply job: "⬇ Delivery note"), signed by the client or not, also jobs with no inventory (breakdown, delivery, service, unplanned).
+- Not signed yet: the card is filled in as the sign-off screen would fill it (task, work done, order no, report to, time record from the technician's time sheet: breakdown always, quoted jobs none), without the client's name and signature. The same card goes in All files (zip).
+
 ## Inventory list – by site (rule)
 - Some clients (e.g. Veolia) want their inventory list by site. Admin → Client inventories → the client → "Inventory list layout": Standard – by type, or Client's layout – by site. It is saved in settings/layouts and put on the client's jobs that are not done yet (job.layout), and on new jobs and paper jobs for that client.
 - The technician can switch one job on its inventory page: "Inventory list: By type / By site".
 - By site: each town under its own heading ("Gansbaai:"), each site centred under it, then the items. The town and site come from the Item location ("Town – Site – area" or "Site – area"); the ITEM LOCATION column shows only the area.
 - Inside a site: by type, then lowest to highest SWL (same as the standard list). Certificate numbers keep the standard order.
 - Columns as the standard list, with the REPORT column. A finding (unsafe reason, SEE REPORT …, TO BE REFURBISHED) is in red bold under the description; the row itself stays black.
+- The key line under the list reads "RED = UNSAFE FOR USE" (no "FINDING").
 - Excel: one tab per town. The unsafe and not-found pages stay the same.
 
 ## Inventory (rule)

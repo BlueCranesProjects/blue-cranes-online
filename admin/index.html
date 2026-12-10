@@ -823,8 +823,12 @@
   // the client's sign-off line sits with the downloads, on the finish day's row
   const signLine = j => S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
   function progLine(j, d){ d = d || j.date; const g = S.invProg[j.id], td = tsDateFor(j, d);
-    const ts = jobStarted(j) && td <= keyOf(new Date()) && (g || techUid(j)) ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-tsday="${esc(j.id)}" data-d="${esc(td)}">⬇ Time sheet</button>` : '';
-    if (!g || d !== finishDay(j)) return ts ? `<div class="row" style="gap:8px;margin-top:4px">${ts}</div>` : '';
+    // one time sheet per technician per day (rule: README "Admin – one time sheet per day"): the button sits on that technician's first job of the day
+    const tsKey = String(j.tech || '').toLowerCase() + '|' + td, tsSeen = S._tsSeen && S._tsSeen.has(tsKey);
+    const ts = !tsSeen && jobStarted(j) && td <= keyOf(new Date()) && (g || techUid(j)) && (S._tsSeen ? S._tsSeen.add(tsKey) : 1) ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-tsday="${esc(j.id)}" data-d="${esc(td)}" title="The technician's time sheet for the whole day">⬇ Time sheet (day)</button>` : '';
+    const cardLbl = (j.task === 'Delivery / supply' || (g && g.list && g.list.signoff && g.list.signoff.card && g.list.signoff.card.type === 'Delivery / supply')) ? '⬇ Delivery note' : '⬇ Report &amp; time card';
+    const cardB = (j.status === 'done' || S.signs[j.id]) && d === finishDay(j) && (g || techUid(j)) ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-cardpdf="${esc(j.id)}">${cardLbl}</button>` : '';
+    if (!g || !g.list || d !== finishDay(j)) return ts || cardB ? `<div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap">${cardB}${ts}</div>` : '';
     const B = (attr, label) => `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" ${attr}="${esc(j.id)}">${label}</button>`;
     const nfl = (g.fl || []).length, nlt = (g.fl || []).filter(r => r.state.type === 'LOAD TEST').length;
     return `<div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap">${g.total ? (j.status === 'done' && g.done && g.open ? `<span class="pill ok">Inventory ${g.done} checked</span><span class="pill" style="background:#DCE8FB;color:#0B3575">${g.open} not found</span>` : `<span class="pill ${g.open ? 'warn' : 'ok'}">Inventory ${g.done} of ${g.total} checked</span>`) + (g.unsafe ? `<span class="pill bad">${g.unsafe} unsafe</span>` : '') : ''}
@@ -835,7 +839,7 @@
       ${(g.pt || []).length ? B('data-ptpdf', `⬇ Pallet truck reports (${g.pt.length})`) : ''}
       ${(g.tp || []).length ? B('data-tppdf', `⬇ Tipper reports (${g.tp.length})`) : ''}
       ${(g.ms || []).length ? B('data-mspdf', `⬇ Manual stacker reports (${g.ms.length})`) : ''}
-      ${g.list && g.list.signoff && g.list.signoff.card ? B('data-cardpdf', '⬇ Report &amp; time card') : ''}
+      ${cardB}
       ${g.list && (g.list.rows || []).some(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB') && !r.pt && !r.tp && !/pallet\s*-?\s*(jack|truck|trolley)|hand\s*pallet|tipper/i.test(r.desc || '')) ? B('data-quotepdf', '⬇ Equipment for quote') : ''}
       ${ts}
       ${g.total || nfl || (g.cr || []).length || (g.mc || []).length || (g.pt || []).length || (g.tp || []).length || (g.ms || []).length ? B('data-jobpdf', '🖨 Job PDF (print)') + B('data-allpdf', '⬇ All files (zip)') : ''}</div>`; }
@@ -872,7 +876,8 @@
         if (ms.length){ const o = S.invProg[j.id] || {}; if ((o.ms || []).length !== ms.length) changed = true; S.invProg[j.id] = Object.assign(o, { ms, uid:u.uid }); }
         const l = cache[u.uid].find(x => x.sched === 'A_' + j.id) || (j.sheetDate ? cache[u.uid].find(x => x.id === listIdOf(j.sheetDate, j) || (x.also || []).includes(listIdOf(j.sheetDate, j))) : null); if (!l) continue;
         if (l.signoff && l.signoff.sig && (!S.signs[j.id] || S.signs[j.id].mail !== l.signoff.mail)){ S.signs[j.id] = l.signoff; noteSign(l); changed = true; }
-        const rows = (l.rows || []).filter(r => r.serial || r.desc); if (!rows.length) continue;
+        const rows = (l.rows || []).filter(r => r.serial || r.desc);
+        if (!rows.length){ const o = S.invProg[j.id] || {}; if (o.list !== l && (!o.list || o.list.savedAt !== l.savedAt)) changed = true; S.invProg[j.id] = Object.assign(o, { list:l, uid:u.uid, total:0, done:0, unsafe:0, open:0 }); continue; }
         const g = { fl:(S.invProg[j.id] || {}).fl || [], cr:(S.invProg[j.id] || {}).cr || [], mc:(S.invProg[j.id] || {}).mc || [], pt:(S.invProg[j.id] || {}).pt || [], tp:(S.invProg[j.id] || {}).tp || [], ms:(S.invProg[j.id] || {}).ms || [], total:rows.length, done:rows.filter(r => r.status).length, unsafe:rows.filter(r => r.status === 'UNSAFE').length, list:l, uid:u.uid }; g.open = g.total - g.done;
         const o = S.invProg[j.id]; if (!o || o.done !== g.done || o.total !== g.total || o.unsafe !== g.unsafe) changed = true; S.invProg[j.id] = g; }
     } finally { progBusy = false; }
@@ -999,6 +1004,16 @@
     return { blob:new Blob([await out.save()], { type:'application/pdf' }), name:packName('Job', { job:j.card, customer:j.customer, date:j.sheetDate || j.date }), type:'application/pdf' };
   }
   // the technician's time sheet of one day as a PDF ({ blob, name }), or null when there is none
+  // the job's report & time card (or delivery note): the signed one, or – not signed yet – filled in as the sign-off screen would (rule: README "Job card – Admin download")
+  async function cardFileOf(j, g, tool){
+    const t = tool || await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
+    try { const l = g.list ? JSON.parse(JSON.stringify(g.list)) : { id:(j.sheetDate || j.date) + '_' + (j.card || 'job'), date:j.sheetDate || j.date, job:j.card || '', customer:j.customer || '', location:j.site || '', tech:nameOf(j.tech) || '', rows:[] };
+      stampJob(l, j); if (!l.task && j.task) l.task = j.task; if (!l.order && j.order) l.order = j.order; if (!l.contact && j.contact) l.contact = j.contact; if (!l.location && j.site) l.location = j.site;
+      if (!(l.signoff && l.signoff.card)){ if (!t.api.draftCard) return null; let sheets = {}; try { (await window.Cloud.listKindOf(g.uid, 'sheet')).forEach(d => { const sh = d.data || {}; if (sh.date) sheets[sh.date] = sh; }); } catch(e){}
+        const prof = await profOf(g.uid); l.signoff = { name:'', sig:'', card:t.api.draftCard(l, sheets, { name:prof.name || nameOf(j.tech) || '', signature:prof.signature || '' }) }; }
+      const f = await t.api.timeCard(l); return f ? { blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), name:f.name, type:'application/pdf' } : null; }
+    catch(e){ console.error('card', e); return null; }
+    finally { if (!tool) t.done(); } }
   async function sheetFileOf(uid, day, j){
     try { const sheets = (await window.Cloud.listKindOf(uid, 'sheet')).map(d => d.data || {}); const sh = sheets.find(x => x.date === day); if (!sh) return null;
       let prof = {}, set = {}; prof = await profOf(uid);
@@ -1009,7 +1024,8 @@
       finally { t.done(); } } catch(e){ console.error('time sheet', e); return null; } }
   // which = 'inv' | 'certs' | 'fl' | 'cr' | 'mc' | 'ts' | 'all' | 'job'
   async function jobFiles(id, which, day){
-    const j = S.jobs.find(x => x.id === id), g = S.invProg[id] || (j && which === 'ts' && techUid(j) ? { uid:techUid(j) } : null); if (!g || !j) return [];
+    const j = S.jobs.find(x => x.id === id), g = S.invProg[id] || (j && (which === 'ts' || which === 'card') && techUid(j) ? { uid:techUid(j) } : null); if (!g || !j) return [];
+    if (which === 'card'){ const f = await cardFileOf(j, g); return f ? [f] : []; }
     if (which === 'job'){ const f = await jobPdf(id); return f ? [f] : []; }
     const files = [];
     // the day's time sheet: its own download, and in All files (zip)
@@ -1018,7 +1034,7 @@
       const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
       try { const l = JSON.parse(JSON.stringify(g.list));
         if (which === 'inv' || which === 'all') files.push(await t.api.listDoc(l));
-        if ((which === 'card' || which === 'all') && t.api.timeCard && l.signoff && l.signoff.card){ const f = await t.api.timeCard(l); if (f) files.push(f); if (which === 'card') return files; }
+        if (which === 'all' && t.api.timeCard){ const f = await cardFileOf(j, g, t); if (f) files.push(f); }
         if ((which === 'quote' || which === 'all') && t.api.quoteDoc){ const f = await t.api.quoteDoc(l, nameOf(j.tech) || ''); if (f) files.push(f); }
         if (which === 'all'){ try { files.push(await t.api.listXlsx(l)); } catch(e){} }
         if (which === 'certs' || which === 'all'){
@@ -1440,7 +1456,7 @@
       if (j.status === 'done') return '<span class="pill ok">✓ Done</span>';
       if (j.status === 'busy' && !j.cont && j.sheetDate === r.d) return `<span class="pill busy">Busy – day ${r.n} of ${N}</span>`;
       return `<span class="pill plan">Planned – day ${r.n} of ${N}</span>`; };
-    let lastDate = '';
+    let lastDate = ''; S._tsSeen = new Set();
     return `<main>${editCard()}${invAddCard()}<section class="card">
       <div class="row jobbar"><button class="btn primary" id="newJob" style="width:auto;align-self:flex-end;padding-left:22px;padding-right:22px">＋ New job</button><span class="jbsp" style="flex:1"></span>
         <div class="field"><label for="tf">Technician</label><select id="tf"><option value="">Everyone</option>${techs.map(t => `<option value="${esc(t)}" ${S.techFilter === t ? 'selected' : ''}>${esc(nameOf(t) || t)}</option>`).join('')}</select></div>

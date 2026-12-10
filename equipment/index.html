@@ -1060,8 +1060,8 @@
   // total of a time record line; older cards (no ws) had WORK = a copy of the site hours, so it was not added
   const tmTotal = t => (Number(t.travel) || 0) + (Number(t.site) || 0) + (t.ws ? Number(t.work) || 0 : 0);
   const billHrs = h => { const m = Math.round((Number(h) || 0) * 60); return m > 0 ? Math.ceil(m / 60) : 0; };
-  function cardTimes(l){
-    let ts = null; try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
+  function cardTimes(l, sheets){   // sheets: the technician's day sheets by date (Admin reads them from the cloud); on the phone, this phone's time sheet
+    let ts = null; if (sheets) ts = { sheets }; else try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
     const jc = jobCore(l.job), mins = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
     const at = (iso, k) => { const t = Date.parse(iso || ''); if (isNaN(t)) return null; const d = new Date(t); const kk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return kk === k ? d.getHours() * 60 + d.getMinutes() : null; };
     const out = [];
@@ -1751,7 +1751,7 @@
       t.sites.forEach(st => { if (y + 24 > PH - 12) page();
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); if (st.name){ doc.text(st.name, 105, y + 4, { align:'center' }); y += 6.5; }
         colHead(); st.items.forEach(row); y += 7; }); });
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...RED); if (y > PH - 12) page(); doc.text('RED = FINDING / UNSAFE FOR USE', L, y);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...RED); if (y > PH - 12) page(); doc.text('RED = UNSAFE FOR USE', L, y);
     const so = l.signoff; if (so && so.sig){ const BH = 20; y += 8; if (y + BH > PH - 8) page();
       doc.setDrawColor(0); doc.setLineWidth(0.2); const c1 = 70, c2 = 35, c3 = 180 - c1 - c2; doc.rect(L, y, c1, BH); doc.rect(L + c1, y, c2, BH); doc.rect(L + c1 + c2, y, c3, BH);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...INK); doc.text('CLIENT NAME:', L + 1.5, y + 4.5); doc.text('DATE:', L + c1 + 1.5, y + 4.5); doc.text('CLIENT SIGNATURE:', L + c1 + c2 + 1.5, y + 4.5);
@@ -2189,7 +2189,11 @@
   // opened hidden by the Admin page: only offer the certificate maker
   if (new URLSearchParams(location.search).get('embed') === '1'){
     window.BCE = { certIdx: l => (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; }),
-      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), setSigns: m => { S.signExt = m || null; },
+      certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null,
+      // a job the client has not signed (rule: README "Job card – Admin download"): the card as the sign-off screen would fill it in, without the client's name and signature
+      draftCard: (l, sheets, tech) => { const t = taskOf(l), type = CARD_TYPES.includes(t) ? t : 'Inspection', order = String(l.order || '').trim(), on = type !== DELIV && autoTime(l, type, order);
+        return { type, order, reportTo:String(l.contact || '').trim(), equipment:cardEquip(l), work:cardWork(l, type), materials:[], fileUpd:'', newFile:'', timeOn:on, time:on ? cardTimes(l, sheets) : [],
+          site:l.location || '', tech:(tech && tech.name) || l.tech || '', techSig:(tech && tech.signature) || '' }; }, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), setSigns: m => { S.signExt = m || null; },
       flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut, only) => itemCertParts(l, { tech, noSave:true, only:only ? new Set(only) : null, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){
