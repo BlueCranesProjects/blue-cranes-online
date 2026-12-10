@@ -1002,12 +1002,12 @@
     PAPER ? `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button class="btn navy" id="certOnly">${ICON.pdf} Certificates PDF</button>
       <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center"><button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF</button>
       <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button>
-      ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div></div>` :
+      ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div><div style="display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--label)">Inventory list: ${[['type', 'By type'], ['site', 'By site']].map(([k, t]) => `<button type="button" data-lay="${k}" aria-pressed="${layoutOf(l) === k}" style="border:1.5px solid var(--navy);border-radius:999px;background:${layoutOf(l) === k ? 'var(--navy)' : '#fff'};color:${layoutOf(l) === k ? '#fff' : 'var(--navy)'};font-weight:700;font-size:12px;font-family:inherit;padding:2px 10px;cursor:pointer">${t}</button>`).join('')}</div></div>` :
     `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button class="btn navy" id="pdf">${ICON.pdf} Save PDF – whole job</button>
       <div style="display:flex;gap:18px"><button type="button" id="pdfZip" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Download as zip folder</button>
       <button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF only</button>
       ${noCerts(l) && !(isSignOnly(l) && (l.rows || []).some(r => r.status && certItemOf(l, r))) ? '' : `<button type="button" id="certOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Certificates PDF</button>`}
-      <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button></div>
+      <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button></div><div style="display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--label)">Inventory list: ${[['type', 'By type'], ['site', 'By site']].map(([k, t]) => `<button type="button" data-lay="${k}" aria-pressed="${layoutOf(l) === k}" style="border:1.5px solid var(--navy);border-radius:999px;background:${layoutOf(l) === k ? 'var(--navy)' : '#fff'};color:${layoutOf(l) === k ? '#fff' : 'var(--navy)'};font-weight:700;font-size:12px;font-family:inherit;padding:2px 10px;cursor:pointer">${t}</button>`).join('')}</div>
       ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div>`}`;
   }
 
@@ -1537,6 +1537,8 @@
         const idx = parts; const f = await mergeCerts(l, parts); const url = URL.createObjectURL(f.blob); const a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
         toast(idx.length + (idx.length === 1 ? ' certificate' : ' certificates') + ' saved in Downloads'); }
       catch(e){ console.error(e); toast('Could not make the certificates'); } finally { b.disabled = false; b.textContent = old; } };
+    app.querySelectorAll('[data-lay]').forEach(b => b.onclick = () => { l.layout = b.dataset.lay; saveList(l); render(); toast(l.layout === 'site' ? "Inventory list by site – the client's own layout" : 'Inventory list by type – the standard layout'); });
+    if (!LAYOUTS) layoutsP().then(m => { if (m && m[ckey(l.customer)] === 'site' && !l.layout) render(); });
     $('xlsOnly').onclick = async () => { const b = $('xlsOnly'), old = b.textContent; b.disabled = true; b.textContent = 'Working…'; saveList(l, true);
       try { const f = await listXlsx(l); const how = await BC.saveFile(f.blob, f.name, f.type, 'Client\'s inventory'); if (how) toast(how === 'shared' ? 'Excel ready to send' : 'Excel downloaded'); } catch(e){ console.error(e); toast('Could not make the Excel file'); } finally { b.disabled = false; b.textContent = old; } };
     if ($('quoteOnly')) $('quoteOnly').onclick = async () => { const b = $('quoteOnly'), old = b.textContent; b.disabled = true; b.textContent = 'Working…'; saveList(l, true);
@@ -1656,7 +1658,33 @@
     // grouped by type (all eye bolts together…), each group with its heading
     let n = 0; return groupRows(rows.map((r, k) => [r, k])).map(([g, rs]) => Object.assign(rs.map(([, k]) => Object.assign(items[k], { no:++n })), { title:gname(l, g).toUpperCase() }));
   }
+  // ---------- client's own layout: by site (rule: README "Inventory list – by site") ----------
+  // set per client in Admin → Client inventories (settings/layouts, read here by admins only), stamped on each office job (job.layout),
+  // and switchable per job on the inventory page (l.layout: 'site' / 'type')
+  const ckey = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  let LAYOUTS = null; const layoutsP = () => LAYOUTS ? Promise.resolve(LAYOUTS) : (cloudOK() && Cloud.getSetting ? Cloud.getSetting('layouts').then(d => (LAYOUTS = (d && d.by) || {})).catch(() => (LAYOUTS = {})) : Promise.resolve(LAYOUTS = {}));
+  const layoutOf = l => { if (!l) return 'type'; if (l.layout === 'site' || l.layout === 'type') return l.layout; let sx = null; try { sx = !l.paper && typeof schedOf === 'function' ? schedOf(l) : null; } catch(e){}
+    if (sx && (sx.layout === 'site' || sx.layout === 'type')) return sx.layout; return (LAYOUTS && LAYOUTS[ckey(l.customer)]) === 'site' ? 'site' : 'type'; };
+  // the site in an Item location written by the import: "Site – area" or "Town – Site – area"
+  const TOWN_CUT = /\s+(water|waste|ww|wt|ws|wwtw|wtw|treatment|works|pump|pumps|station|plant|botanical|raw|upper|lower|old|new|nuwe|ou|tennis|booster|reservoir|depot|workshop|office|factory|warehouse|cellar|farm|site)\b.*$/i;
+  const townOf = site => { const t = String(site || '').split(':')[0].replace(TOWN_CUT, '').trim(); return t || String(site || '').split(':')[0].trim(); };
+  function siteOf(l, loc){ const p = String(loc || '').split(' – ').map(x => x.trim()).filter(Boolean);
+    if (p.length >= 3) return { town:p[0], site:p[1], area:p.slice(2).join(' – ') };
+    if (p.length === 2) return { town:townOf(p[0]), site:p[0], area:p[1] };
+    const site = String(l.location || '').trim(); return { town:townOf(site), site, area:p[0] || '' }; }
+  // towns in the order met, sites inside each town, items by type then lowest to highest SWL inside each site
+  function censusBySite(l){
+    const rows = clientRows(l), towns = [];
+    rows.forEach((r, k) => { const w = siteOf(l, r.loc), tk = ckey(w.town), sk = ckey(w.site); let t = towns.find(x => x.k === tk); if (!t) towns.push(t = { k:tk, name:w.town, sites:[] });
+      let st = t.sites.find(x => x.k === sk); if (!st) t.sites.push(st = { k:sk, name:w.site, pairs:[] }); st.pairs.push([r, k, w.area]); });
+    return towns.map(t => ({ name:t.name, sites:t.sites.map(st => ({ name:st.name, items:groupRows(st.pairs.map(p => [p[0], p])).flatMap(([, ps]) => ps.map(([, p]) => { const r = p[0], make = String(r.make || '').trim();
+      const why = String(r.reason || '').trim().replace(/^SEE REPORT\s+\S+\s*[–-]?\s*/i, '').toUpperCase(), rn = repNo(r);
+      return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, String(r.desc || '').trim()).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl),
+        len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(p[2] || '').toUpperCase(), report:rn || (r.status === 'REFURB' ? 'REFURBISH' : ''),
+        find:r.status === 'UNSAFE' ? [why || (rn ? '' : 'UNSAFE'), rn ? 'SEE REPORT ' + rn : ''].filter(Boolean).join(' – ') : r.status === 'REFURB' ? 'TO BE REFURBISHED' : '' }; })) })) }));
+  }
   async function listDoc(l){
+    await layoutsP(); if (layoutOf(l) === 'site') return siteDoc(l);
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const L = 15, W = [22, 40, 30, 19, 16, 30, 23], X = W.map((w, k) => L + W.slice(0, k).reduce((a, b) => a + b, 0)), R = L + 180, INK = [0, 0, 0], RED = [220, 0, 0], PH = 287;
     let y = 18;
@@ -1699,10 +1727,64 @@
     notFoundPage(doc, l, ye);
     return { blob: doc.output('blob'), name: `Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf` };
   }
+  // the client's own layout (VEOLIA style): town heading, site heading, then the items; findings in red bold in the description
+  async function siteDoc(l){
+    await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
+    const L = 15, W = [24, 52, 26, 18, 14, 26, 20], X = W.map((w, k) => L + W.slice(0, k).reduce((a, b) => a + b, 0)), R = L + 180, INK = [0, 0, 0], RED = [200, 0, 0], NV = [11, 53, 117], PH = 287;
+    let y = 18; const LOGO = await logoWide();
+    { const LW = 50, LH = LOGO ? LW * LOGO.h / LOGO.w : 0, top = 10; if (LOGO) try { doc.addImage(LOGO.data, 'JPEG', L, top, LW, LH, 'bclogo', 'FAST'); } catch(e){}
+      const cx = LOGO ? (L + LW + 4 + R) / 2 : 105; y = LOGO ? top + LH / 2 - 5 : 18; doc.setFont('helvetica', 'bold');
+      [[String(l.customer || '').toUpperCase(), 13, NV], ['CENSUS OF LIFTING EQUIPMENT', 11.5, [40, 48, 70]], [monthOf(l.date), 11.5, [40, 48, 70]]].forEach(([t, fs, c]) => { doc.setFontSize(fs); doc.setTextColor(...c); doc.text(t, cx, y, { align:'center' }); y += 6; });
+      y = Math.max(y - 2, top + LH) + 3; doc.setDrawColor(...NV); doc.setLineWidth(0.8); doc.line(L, y, R, y); doc.setDrawColor(251, 210, 32); doc.setLineWidth(0.5); doc.line(L, y + 1, R, y + 1); doc.setLineWidth(0.2); doc.setDrawColor(0); y += 8; }
+    const page = () => { doc.addPage(); y = 15; };
+    const colHead = () => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...INK); ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'LENGTH:', 'ITEM LOCATION:', 'REPORT:'].forEach((h, k) => { doc.rect(X[k], y, W[k], 6.5); doc.text(h, X[k] + 1.2, y + 4.4); }); y += 6.5; };
+    const row = it => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.6);
+      const vals = [it.serial, it.desc, it.make, it.ton, it.len, it.loc, it.report], lines = vals.map((v, k) => doc.splitTextToSize(String(v || ''), W[k] - 2.4));
+      doc.setFont('helvetica', 'bold'); const fl = it.find ? doc.splitTextToSize(it.find, W[1] - 2.4) : []; doc.setFont('helvetica', 'normal');
+      const h = Math.max(6, ...lines.map((x, k) => (x.length + (k === 1 ? fl.length : 0)) * 3.8 + 2.2));
+      if (y + h > PH - 12){ page(); colHead(); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.6); }
+      lines.forEach((ls, k) => { doc.setTextColor(...INK); doc.rect(X[k], y, W[k], h); doc.text(ls, X[k] + 1.2, y + 4); });
+      if (fl.length){ doc.setFont('helvetica', 'bold'); doc.setTextColor(...RED); doc.text(fl, X[1] + 1.2, y + 4 + lines[1].length * 3.8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...INK); }
+      y += h; };
+    censusBySite(l).forEach(t => { if (y + 30 > PH - 12) page();
+      if (t.name){ doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(t.name.replace(/:?$/, ':'), L, y + 4); y += 7; }
+      t.sites.forEach(st => { if (y + 24 > PH - 12) page();
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); if (st.name){ doc.text(st.name, 105, y + 4, { align:'center' }); y += 6.5; }
+        colHead(); st.items.forEach(row); y += 7; }); });
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...RED); if (y > PH - 12) page(); doc.text('RED = FINDING / UNSAFE FOR USE', L, y);
+    const so = l.signoff; if (so && so.sig){ const BH = 20; y += 8; if (y + BH > PH - 8) page();
+      doc.setDrawColor(0); doc.setLineWidth(0.2); const c1 = 70, c2 = 35, c3 = 180 - c1 - c2; doc.rect(L, y, c1, BH); doc.rect(L + c1, y, c2, BH); doc.rect(L + c1 + c2, y, c3, BH);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...INK); doc.text('CLIENT NAME:', L + 1.5, y + 4.5); doc.text('DATE:', L + c1 + 1.5, y + 4.5); doc.text('CLIENT SIGNATURE:', L + c1 + c2 + 1.5, y + 4.5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(String(so.name || '').toUpperCase(), L + 1.5, y + 13); doc.text(dmy(String(so.at || '').slice(0, 10)), L + c1 + 1.5, y + 13);
+      try { const dm = (await imgDims(so.sig)) || { w:3, h:1 }, k = Math.min((c3 - 6) / dm.w, (BH - 7) / dm.h); doc.addImage(so.sig, 'PNG', L + c1 + c2 + (c3 - dm.w * k) / 2, y + 5.5, dm.w * k, dm.h * k, undefined, 'FAST'); } catch(e){}
+      y += BH; }
+    const rows = (l.rows || []).filter(r => r.serial || r.desc || r.make || r.swl);
+    const ye = await unsafePages(doc, l, rows, null); notFoundPage(doc, l, ye);
+    return { blob: doc.output('blob'), name: `Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf` };
+  }
+  // by site as Excel: a tab per town, the site headings and items under it, findings in red bold in the description
+  async function siteXlsx(l){
+    const EX = await excelJS(); const wb = new EX.Workbook(); wb.creator = 'Blue Cranes Online';
+    const red = { argb:'FFC80000' }, line = { style:'thin', color:{ argb:'FF000000' } }, box = { top:line, left:line, bottom:line, right:line }, used = new Set();
+    censusBySite(l).forEach(t => { let nm = String(t.name || l.customer || 'SITE').toUpperCase().replace(/[\[\]:*?\/\\]/g, ' ').trim().slice(0, 28) || 'SITE', n = 2; const base = nm; while (used.has(nm)) nm = base.slice(0, 25) + ' ' + n++; used.add(nm);
+      const ws = wb.addWorksheet(nm, { pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0 } });
+      ws.columns = [{ width:20 }, { width:44 }, { width:18 }, { width:12 }, { width:10 }, { width:28 }, { width:16 }];
+      [String(l.customer || '').toUpperCase(), 'CENSUS OF LIFTING EQUIPMENT', monthOf(l.date)].forEach((tx, k) => { ws.mergeCells(k + 1, 1, k + 1, 7); const c = ws.getCell(k + 1, 1); c.value = tx; c.font = { name:'Arial', bold:true, size:12 }; c.alignment = { horizontal:'center' }; });
+      let r = 5; if (t.name){ const c = ws.getCell(r, 1); c.value = t.name.replace(/:?$/, ':'); c.font = { name:'Arial', bold:true, size:12 }; r++; }
+      t.sites.forEach(st => { if (st.name){ ws.mergeCells(r, 1, r, 7); const c = ws.getCell(r, 1); c.value = st.name; c.font = { name:'Arial', bold:true, size:11 }; c.alignment = { horizontal:'center' }; r++; }
+        ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'LENGTH:', 'ITEM LOCATION:', 'REPORT:'].forEach((h, k) => { const c = ws.getCell(r, k + 1); c.value = h; c.font = { name:'Arial', bold:true }; c.border = box; c.alignment = { horizontal:'center' }; }); r++;
+        st.items.forEach(it => { [it.serial, it.desc, it.make, it.ton, it.len, it.loc, it.report].forEach((v, k) => { const c = ws.getCell(r, k + 1); c.border = box; c.font = { name:'Arial' }; c.alignment = { vertical:'top', wrapText:k === 1 };
+            c.value = k === 1 && it.find ? { richText:[{ text:v, font:{ name:'Arial' } }, { text:'\n' + it.find, font:{ name:'Arial', bold:true, color:red } }] } : v; }); r++; });
+        r++; }); });
+    if (!used.size) wb.addWorksheet('INVENTORY');
+    const buf = await wb.xlsx.writeBuffer();
+    return { blob:new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name:`Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.xlsx`, type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+  }
   // the same layout as an Excel file (red text for unsafe items)
   let exReady = null;
   function excelJS(){ return exReady = exReady || new Promise((res, rej) => { if (window.ExcelJS) return res(window.ExcelJS); const sc = document.createElement('script'); sc.src = '../vendor/exceljs.min.js'; sc.onload = () => res(window.ExcelJS); sc.onerror = () => { exReady = null; rej(new Error('Excel tool not loaded')); }; document.head.appendChild(sc); }); }
   async function listXlsx(l){
+    await layoutsP(); if (layoutOf(l) === 'site') return siteXlsx(l);
     const EX = await excelJS(); const wb = new EX.Workbook(); wb.creator = 'Blue Cranes Online';
     const ws = wb.addWorksheet(String(l.customer || 'Inventory').toUpperCase().replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 28) || 'INVENTORY', { pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0 } });
     ws.columns = [{ width:20 }, { width:42 }, { width:20 }, { width:12 }, { width:10 }, { width:24 }, { width:18 }];
