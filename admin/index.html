@@ -634,6 +634,7 @@
       <button class="x" id="regBack" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)">← All clients</button>
       <h2>${esc(c.name)}</h2>
       <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>${regUpd(c)}
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;background:#F3F5F9;border-radius:10px;padding:8px 10px"><b style="font-size:14px">Inventory list layout:</b>${[['type', 'Standard – by type'], ['site', "Client's layout – by site"]].map(([k, t]) => `<button class="chip" data-laycl="${k}" aria-pressed="${layoutFor(c.name) === k}">${t}</button>`).join('')}<span class="hint" style="flex-basis:100%">By site: each town and site under its own heading, the items by type under it, findings in red bold in the description (PDF, and Excel with a tab per town). Used for this client's new jobs; a job can still be switched on its inventory page.</span></div>
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
       <span class="hint">✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span>
       <div class="row regSearch" style="gap:8px;flex-wrap:nowrap"><input type="search" id="regIQ" placeholder="Search item no, description, make, location…" value="${esc(S.regIQ || '')}" style="flex:1">
@@ -677,6 +678,11 @@
     const iq = $('regIQ'); if (iq) iq.oninput = () => { S.regIQ = iq.value; const pos = iq.selectionStart; render(); const n = $('regIQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     app.querySelectorAll('[data-regc]').forEach(b => b.onclick = () => { S.regCust = b.dataset.regc; S.regSite = ''; S.regIQ = ''; S.regCond = false; render(); window.scrollTo(0, 0); });
     const bk = $('regBack'); if (bk) bk.onclick = () => { S.regCust = null; S.regEd = null; render(); };
+    app.querySelectorAll('[data-laycl]').forEach(b => b.onclick = async () => { const name = (S.reg && S.reg.clients.find(x => x.key === S.regCust) || {}).name || ''; if (!name) return; const k = ckey(name), v = b.dataset.laycl;
+      S.layouts = Object.assign({}, S.layouts || {}); if (v === 'site') S.layouts[k] = 'site'; else delete S.layouts[k]; render();
+      try { await window.Cloud.setSetting('layouts', { by:S.layouts }); let n = 0;
+        for (const j of (S.jobs || []).filter(j => !j.unplanned && j.status !== 'done' && ckey(j.customer) === k)){ try { await window.Cloud.updateJob(j.id, { layout:v }); j.layout = v; n++; } catch(e){} }
+        toast((v === 'site' ? name + ": inventory list by site" : name + ': standard inventory list') + (n ? ' – also on ' + n + ' scheduled job' + (n === 1 ? '' : 's') : '')); } catch(e){ toast('Could not save – check the Firebase rules'); } });
     app.querySelectorAll('[data-regsite]').forEach(b => b.onclick = () => { S.regSite = b.dataset.regsite; render(); });
     const cd = $('regCond'); if (cd) cd.onchange = () => { S.regCond = cd.checked; render(); };
     const c = S.reg && S.regCust && S.reg.clients.find(x => x.key === S.regCust); if (!c) return;
@@ -1760,6 +1766,13 @@
   // not in the office's jobs. They are added to the Jobs list read-only (id U_…), marked Unplanned: the job PDF, files and Send now work,
   // but the office can't edit, remove or import into them, and they are not in the print run. Internal jobs (office, workshop …) are left out.
   const INT_NAME = /^\s*(safety\s*(meeting|talk)?|toolbox\s*talk|office|admin|office\s*\/?\s*admin|workshop|training|vehicle(\s*service)?|parts\s*run|blue\s*cranes(\s*(workshop|office))?|meeting|internal)\s*$/i;   // our own work typed in as a normal job
+  // the inventory list layout per client (rule: README "Inventory list – by site"): settings/layouts { by:{ CLIENT NAME:'site' } };
+  // every job saved for that client carries it as job.layout, so the technician's phone uses it too
+  const ckey = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  const layoutFor = name => (S.layouts && S.layouts[ckey(name)]) === 'site' ? 'site' : 'type';
+  async function loadLayouts(){ try { const d = await window.Cloud.getSetting('layouts'); S.layouts = (d && d.by) || {}; } catch(e){ S.layouts = S.layouts || {}; }
+    const C = window.Cloud; if (C && C.putJobs && !C._layGuard){ C._layGuard = true; const pj = C.putJobs.bind(C);
+      C.putJobs = list => pj((list || []).map(j => j && j.customer && !('layout' in j) ? Object.assign({}, j, { layout:layoutFor(j.customer) }) : j)); } }
   async function addUnplanned(){
     const C = window.Cloud; if (!C || !C.listKindOf) return;
     if (!C._uGuard){ C._uGuard = true; const skip = id => /^U_/.test(String(id || ''));   // never write an unplanned job into the office's jobs
@@ -2139,7 +2152,7 @@
       try {
         const prof = u ? await profOf(u.uid) : {}; const job = n.job.trim().toUpperCase().replace(/\s+/g, '');
         const id = 'paper-' + job.replace(/[^\w-]+/g, '') + '-' + Date.now().toString(36);
-        const l = { id, paper:true, paperType:'', freq:6,   // Inspection / Load test and 6 / 3 monthly: chosen on the paper job page
+        const l = { id, paper:true, paperType:'', freq:6, layout:layoutFor(n.customer),   // Inspection / Load test and 6 / 3 monthly: chosen on the paper job page
            date:n.date, job, customer:n.customer.trim().toUpperCase(), location:n.site.trim(), rows:[], tech:(rec && rec.name) || prof.name || (u && (u.name || u.email)) || '',
           techUid:(u && u.uid) || '', techEmail:(rec && rec.email) || (u && u.email) || '', techRec:(rec && rec.id) || '', techLmi:(rec && rec.lmi) || '',
           techSig:(rec && rec.sig) || prof.signature || '', ut:{ name:'', lmi:'', sig:'' }, by:window.Cloud.email(), createdAt:new Date().toISOString(), savedAt:Date.now(), upd:{ at:Date.now(), by:window.Cloud.email(), name:meName() } };
@@ -2453,7 +2466,7 @@
     try { S.full = await window.Cloud.getItem('backup-full'); } catch(e){ S.full = null; }
     try { S.bkSet = await window.Cloud.getItem('backup-settings'); } catch(e){ S.bkSet = null; }
     try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; }
-    await loadTechs();
+    await loadTechs(); await loadLayouts();
     if (S.tab === 'admins' && !S.owner) S.tab = 'techs';
     await refreshUsers(); await refreshJobs(); const y0 = window.scrollY; render();
     try { sessionStorage.setItem(cacheK, JSON.stringify({ jobs:S.jobs, users:S.users.map(u => ({ uid:u.uid, email:u.email, name:u.name || '' })) })); } catch(e){}

@@ -192,6 +192,14 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Inventory list – by site (rule)
+- Some clients (e.g. Veolia) want their inventory list by site. Admin → Client inventories → the client → "Inventory list layout": Standard – by type, or Client's layout – by site. It is saved in settings/layouts and put on the client's jobs that are not done yet (job.layout), and on new jobs and paper jobs for that client.
+- The technician can switch one job on its inventory page: "Inventory list: By type / By site".
+- By site: each town under its own heading ("Gansbaai:"), each site centred under it, then the items. The town and site come from the Item location ("Town – Site – area" or "Site – area"); the ITEM LOCATION column shows only the area.
+- Inside a site: by type, then lowest to highest SWL (same as the standard list). Certificate numbers keep the standard order.
+- Columns as the standard list, with the REPORT column. A finding (unsafe reason, SEE REPORT …, TO BE REFURBISHED) is in red bold under the description; the row itself stays black.
+- Excel: one tab per town. The unsafe and not-found pages stay the same.
+
 ## Inventory (rule)
 
 - Search box above the items (item number, description, make, location, report number).
