@@ -24,7 +24,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   // A makes a new paper job
   await A.p.click('#pjNewOpen').catch(() => {}); await A.p.waitForTimeout(300); await A.p.fill('#pjJob', 'P200'); await A.p.fill('#pjCust', 'Shared Farm'); await A.p.locator('#pjJob').dispatchEvent('input');
   await A.p.locator('#pjTech').selectOption({ index:1 }); await A.p.locator('#pjTech').dispatchEvent('change');
-  await A.p.locator('[data-pjtype]').first().click(); await A.p.waitForTimeout(300);
+  // Inspection / Load test is chosen on the paper job page now
   await A.p.fill('#pjDate', '2026-11-30').catch(()=>{}); for (const id of ['#pjJob','#pjCust','#pjDate']) await A.p.locator(id).dispatchEvent('input'); await A.p.locator('#pjTech').dispatchEvent('change'); await A.p.waitForTimeout(300); console.log('form:', await A.p.evaluate(()=>JSON.stringify([...document.querySelectorAll('[data-pj]')].map(e=>[e.id,e.value])))); await A.p.click('#pjGo'); await A.p.waitForTimeout(3000);
   const newId = Object.keys(DB).find(k => /^office\/eq-paper-P200-/.test(k));
   check('A\'s new paper job is saved in the office copy', !!newId, newId);
