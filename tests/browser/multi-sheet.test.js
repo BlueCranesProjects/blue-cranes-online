@@ -30,7 +30,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   await p.fill('#pjSite', 'My own site'); await p.locator('#pjSite').dispatchEvent('input'); await p.click('[data-invsheet="pj:0"]'); await p.waitForTimeout(300);
   check('paper job: a site typed by hand is kept when changing sheet', await p.inputValue('#pjSite') === 'My own site');
   // 2. New job from the client's file
-  await p.click('[data-tab="jobs"]'); await p.waitForTimeout(1200); await p.click('[data-tab="inv"]'); await p.waitForTimeout(800);
+  await p.click('[data-tab="jobs"]'); await p.waitForTimeout(1200); await p.click('#newJob'); await p.waitForTimeout(600); await p.click('#edToFile'); await p.waitForTimeout(800);
   if (await p.$('#ifile')){ await p.setInputFiles('#ifile', { name:'TEST_CLIENT.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer:Buffer.from(buf) }); await p.waitForTimeout(1200);
     c = await chips(); check('new job from file: chips shown, first sheet chosen', c.length === 2 && /\*$/.test(c[0]), c.join(' | '));
     check('new job from file: site filled from the sheet', await p.inputValue('#njSite') === 'NORTH PLANT', await p.inputValue('#njSite'));
@@ -51,7 +51,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     await p.setInputFiles('#ifile', { name:'VEOLIA.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer:Buffer.from(b2) }); await p.waitForTimeout(1200);
     c = await chips(); const t = await p.innerText('main');
     check('sites inside a sheet: sheet chips, then a chip per site on the sheet', /STANFORD · 3\*/.test(c.join('|')) && /HERMANUS WS · 1/.test(c.join('|')) && /Stanford Waste Water Treatment Works · 2\*/.test(c.join('|')) && /Stanford · 1/.test(c.join('|')), c.join(' | '));
-    check('site from the title lines, (Gate Pin) to the notes, headings not read as an item', await p.inputValue('#njSite') === 'Stanford Waste Water Treatment Works' && await p.inputValue('#njNotes') === 'Gate Pin: 1289#' && !/ITEM NO:/.test(t.slice(t.indexOf('SERIAL NR'))), await p.inputValue('#njSite') + ' / ' + await p.inputValue('#njNotes'));
+    check('site from the title lines, (Gate Pin) to What to do, headings not read as an item', await p.inputValue('#njSite') === 'Stanford Waste Water Treatment Works' && await p.inputValue('#njTodo') === 'Gate Pin: 1289#' && !/ITEM NO:/.test(t.slice(t.indexOf('SERIAL NR'))), await p.inputValue('#njSite') + ' / ' + await p.inputValue('#njTodo'));
     // All sites on the sheet in one job: each item's site goes to ITEM LOCATION
     await p.click('[data-invsheet="inv:a0"]'); await p.waitForTimeout(400); c = await chips(); const ta = await p.innerText('main');
     check('All sites on STANFORD: one chip, chosen; 3 items; site = the sheet; each site in Item location', /All sites on STANFORD · 3\*/.test(c.join('|')) && /SF 1/.test(ta) && /3B/.test(ta)
