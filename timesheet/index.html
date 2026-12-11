@@ -301,6 +301,7 @@
     if (window.BC && BC.restoreDevice) BC.restoreDevice().then(n => { if (n){ render(); toast('Your inventories and reports are back on this phone'); } });
     // opened with ?job=<schedule id> (e.g. from a forklift in the inventory): show that job
     const wantJob = new URLSearchParams(location.search).get('job');
+    if (new URLSearchParams(location.search).get('backup')){ history.replaceState(history.state, '', location.pathname); go('backup'); }
     if (wantJob && state.schedule[wantJob]){ history.replaceState(history.state, '', location.pathname); state._schedBack = 'today'; go('schedjob', { schedId:wantJob }); }
   }
 
@@ -535,7 +536,8 @@
   function condSection(c, note){
     c = c || {};
     return `<section class="card" style="display:flex;flex-direction:column;gap:12px">
-          <h2>VEHICLE CHECK</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>VEHICLE CHECK</h2>
+            <button type="button" class="btn secondary" data-allgood style="width:auto;height:40px;padding:0 14px;font-size:14px;border-width:1.5px">✓ All good (A)</button></div>
           <div class="hint" style="display:flex;gap:12px;flex-wrap:wrap;color:var(--label)"><span><b>A</b> Good</span><span><b>W</b> Fine, needs attention</span><span><b>X</b> Replace</span></div>
           ${PARTS.map(k=>`<div class="cond"><span style="font-size:15px;font-weight:600" id="cl-${k}">${k}</span>
             <div class="seg" role="group" aria-labelledby="cl-${k}">${['A','W','X'].map(o=>`<button type="button" class="${o}" data-cond="${k}" data-val="${o}" aria-pressed="${c[k]===o}" aria-label="${k} ${o}">${o}</button>`).join('')}</div></div>`).join('')}
@@ -551,6 +553,8 @@
   function serviceText(left){ if (left == null) return 'Not set'; return left < 0 ? 'Overdue by ' + fmtKm(-left) + ' km' : fmtKm(left) + ' km to go'; }
   function servicePill(left){ if (left == null) return ''; const cls = left < 0 ? 'bad' : left <= 1000 ? 'warn' : 'ok'; return `<span class="pill ${cls}">Service: ${esc(serviceText(left))}</span>`; }
   function wireCond(root, target){
+    // one tap rates every part A (Good); a part can still be changed after
+    root.querySelectorAll('[data-allgood]').forEach(b => b.onclick = () => { PARTS.forEach(k => { target[k] = 'A'; root.querySelectorAll(`[data-cond="${k}"]`).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.val === 'A'))); }); });
     root.querySelectorAll('[data-cond]').forEach(b => b.onclick = () => {
       const key = b.dataset.cond; target[key] = b.dataset.val;
       root.querySelectorAll(`[data-cond="${key}"]`).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.val === b.dataset.val)));
@@ -629,8 +633,11 @@
     });
   }
 
+  // today's sheet: the date stays hidden behind "Other day" so it is not changed by mistake
+  const otherDay = (small) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:${small ? 13 : 14}px;color:var(--muted)${small ? '' : ';padding:2px 4px'}"><span>Sheet for <b style="color:var(--label)">today</b></span><button type="button" class="link" id="dayOther" style="padding:6px 4px;font-size:inherit">Other day ›</button></div>`;
   function dayBar(){
     const k = curKey(); const isToday = k === todayKey();
+    if (isToday && !state._pickDay) return otherDay(false);
     return `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap">
       <label for="dayPick" class="lab" style="flex-shrink:0">Sheet for</label>
       <input id="dayPick" type="date" value="${k}" style="flex:1;min-width:150px;height:44px;border-radius:10px;border:1.5px solid var(--field);padding:0 10px;font-size:16px;font-family:inherit;color:var(--ink);background:#fff">
@@ -641,6 +648,7 @@
   const norm2 = v => String(v || '').trim().toUpperCase();
   function dayLine(){
     const k = curKey(); const isToday = k === todayKey();
+    if (isToday && !state._pickDay) return otherDay(true);
     return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)">
       <label for="dayPick">Sheet for</label><input id="dayPick" type="date" value="${k}" style="height:36px;border-radius:8px;border:1.5px solid var(--field);padding:0 8px;font-size:14px;font-family:inherit;color:var(--ink);background:#fff">
       ${isToday ? '' : `<button class="btn secondary" style="width:auto;height:36px;font-size:12px;border-width:1.5px" id="dayToday">Back to today</button>`}</div>`;
@@ -1229,8 +1237,22 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       <button class="btn secondary" type="button" data-finishk="${sj.k}" data-finishi="${sj.i}">✓ Finish job</button>`);
     if (!onDay(x, tk) && !x.cont) return box(`${invButton(x)}<span class="hint">You can open the inventory now. The job itself can be started on ${esc(niceDate(x.date))}.</span>`);
     const dn = dayNo(x);
-    return box(`${dn > 1 ? `<div style="display:flex;align-items:center;gap:8px"><span class="pill warn">${esc(daysText(x))}</span><span class="hint">Worked ${esc((x.parts || []).map(d => niceDate(d).replace(/,? \d{4}$/, '')).join(', '))}</span></div>` : ''}${invButton(x)}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${ICON.plus + ' Start job'}</button>
+    return box(`${dn > 1 ? `<div style="display:flex;align-items:center;gap:8px"><span class="pill warn">${esc(daysText(x))}</span><span class="hint">Worked ${esc((x.parts || []).map(d => niceDate(d).replace(/,? \d{4}$/, '')).join(', '))}</span></div>` : ''}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${ICON.plus + ' Start job'}</button>${invButton(x)}
       <span class="hint">${sheetReady(tk) ? 'Reports (crane / hoist, forklift, man cage) open once the job is started.' : 'Do the vehicle inspection and start today\'s sheet first.'}</span>`);
+  }
+  // an office job reads as a summary card, not a locked form: customer first, then the job details, What to do and notes
+  function jobSummary(x){
+    const row = (k, v) => v ? `<div style="display:flex;gap:10px;font-size:14px;line-height:1.35"><span style="flex:0 0 92px;color:var(--muted)">${k}</span><span style="min-width:0;word-break:break-word;font-weight:600;color:var(--label)">${v}</span></div>` : '';
+    const when = esc(niceDate(x.date)) + (x.time ? ' · ' + esc(x.time) : '') + ((x.days || 1) > 1 ? ' · ' + esc(daysText(x)) : '');
+    return `<section class="card" style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div style="font-size:20px;font-weight:800;color:var(--navyDeep);word-break:break-word">${esc(x.customer || 'Customer')}</div>
+        <div class="hint" style="margin-top:2px">Job ${esc(x.card || '–')}${x.order ? ' · Order ' + esc(x.order) : ''}</div></div>${x.task ? `<span class="pill prog" style="flex-shrink:0">${esc(x.task)}</span>` : ''}</div>
+      ${row('When', when)}${row('Site', esc(x.site || ''))}${row('Contact', esc(x.contact || ''))}
+      ${x.todo ? todoBox(x.todo) : ''}
+      ${x.notes ? row('Notes', esc(x.notes).replace(/\n/g, '<br>')) : ''}
+      ${x.addedTo ? `<div class="hint">Added to the time sheet for <b>${esc(niceDate(x.addedTo))}</b>.</div><button type="button" class="btn secondary" style="height:44px;font-size:14px;border-width:1.5px" id="sUndone">Mark as not done</button>` : ''}
+      <div class="hint" style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px">${ICON.cal}<span>Loaded by the office. Ask the office to change the details.</span></div>
+    </section>`;
   }
   function viewSchedJob(){
     const editing = !!(state.schedId && state.schedule[state.schedId]);
@@ -1238,8 +1260,8 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     const x = editing ? state.schedule[state.schedId] : { date: state.schedDate || todayKey(), time:'', card:'', customer:'', notes:'' };
     const ro = x.assigned ? 'readonly' : '';
     return headerBack(editing ? 'JOB' : 'SCHEDULE JOB', state._schedBack || 'schedule') + `<main>${editing ? schedActions(x) : ''}
-      ${x.assigned ? `<div class="card" style="font-size:14px;display:flex;gap:10px;align-items:center">${ICON.cal}<span>Loaded by the office. Ask the office to change the details.</span></div>` : ''}
-      <form id="schedForm" style="display:flex;flex-direction:column;gap:18px">
+      ${x.assigned ? jobSummary(x) : ''}
+      <form id="schedForm" style="display:flex;flex-direction:column;gap:18px${x.assigned ? ';display:none' : ''}">
         <div class="grid2" style="gap:10px">
           <div class="field"><label for="sDate">Date</label><input ${ro} id="sDate" type="date" value="${esc(x.date)}" required></div>
           <div class="field"><label for="sTime">Time (optional)</label><input ${ro} id="sTime" type="time" value="${esc(x.time||'')}"></div>
@@ -1249,7 +1271,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
         <div class="field"><label for="sContact">Contact person</label><input ${ro} id="sContact" autocomplete="name" value="${esc(x.contact||'')}" placeholder="e.g. Johan van Wyk"></div>
         ${x.todo ? todoBox(x.todo) : ''}
         <div class="field"><label for="sNotes">Notes (optional)</label><textarea ${ro} id="sNotes" rows="3" placeholder="e.g. Load test on 5 t hoist, ask for Johan">${esc(x.notes)}</textarea></div>
-        ${editing && x.addedTo ? `<div class="card" style="font-size:14px;display:flex;flex-direction:column;gap:8px"><span>Added to the time sheet for <b>${esc(niceDate(x.addedTo))}</b>.</span>
+        ${editing && x.addedTo && !x.assigned ? `<div class="card" style="font-size:14px;display:flex;flex-direction:column;gap:8px"><span>Added to the time sheet for <b>${esc(niceDate(x.addedTo))}</b>.</span>
           <button type="button" class="btn secondary" style="height:44px;font-size:14px;border-width:1.5px" id="sUndone">Mark as not done</button></div>` : ''}
         <div id="schedErr" class="warn" role="alert"></div>
         ${x.assigned ? '' : `<button class="btn primary" type="button" data-submit>${editing ? 'Save changes' : 'Save to schedule'}</button>`}
@@ -1362,8 +1384,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
           <span class="hint" style="color:var(--label)">${(s.jobs||[]).length} ${(s.jobs||[]).length === 1 ? 'job' : 'jobs'} · ${fmtKm(km)} km</span>
           ${(() => { const z = payHours(s, k), h = holidayName(k); return payLine(z) ? `<span class="hint" style="color:var(--navyDeep);font-weight:600">${s.clockIn ? esc(s.clockIn) + '–' + esc(s.clockOut || '') + ' · ' : ''}${esc(payLine(z))}${h ? ' · ' + esc(h) : ''}</span>` : ''; })()}</button>`; }).join('')
         : `<div class="empty">No time sheets in this month.</div>`}
-      </div><div class="span">${accountCard()}
-      ${storeLine()}</div></main>` + tabs('history');
+      </div><div class="span">${storeLine()}</div></main>` + tabs('history');
   }
 
   // ---------- account, backup, install ----------
@@ -1371,11 +1392,13 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (state.view === 'history') render(); });
   const standalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+  // Back up / Restore: opened from Home → My profile (timesheet/?backup=1)
+  function viewBackup(){ return headerBack('BACK UP', 'history') + `<main>${accountCard()}${storeLine()}</main>`; }
   function accountCard(){
     const u = state.user;
     return `<section class="card" style="display:flex;flex-direction:column;gap:10px">
       <h2>ACCOUNT &amp; DATA</h2>
-      ${u ? `<div style="font-size:14px;min-width:0;word-break:break-all">Signed in as <b>${esc(u.email)}</b>. Profile and sign out: tap <b>Profile</b> below.</div>`
+      ${u ? `<div style="font-size:14px;min-width:0;word-break:break-all">Signed in as <b>${esc(u.email)}</b>. Your time sheets are saved to your account; a backup file is an extra copy.</div>`
         : `<div class="hint">${state.cloudOn ? 'Not signed in.' : 'Cloud saving is not set up yet, so your data is only on this phone. Make a backup now and then.'}</div>`}
       <div class="row">
         <button class="btn secondary" style="height:46px;font-size:14px;border-width:1.5px" id="backupBtn">Back up data</button>
@@ -1727,7 +1750,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
   function render(){
     if (state.loaded && !NAVON && state.view !== 'signin'){ NAVON = true; NAV.start(); }
     const v = state.view;
-    app.innerHTML = v==='signin' ? viewSignIn() : v==='schedule' ? viewSchedule() : v==='schedjob' ? viewSchedJob() : v==='check' ? viewCheck() : v==='job' ? viewJob() : v==='jobpage' ? viewJobPage() : v==='vehicle' ? viewVehicle() : v==='end' ? viewEnd() : v==='history' ? viewHistory() : v==='detail' ? viewDetail() : v==='pastjob' ? viewPastJob() : viewToday();
+    app.innerHTML = v==='signin' ? viewSignIn() : v==='schedule' ? viewSchedule() : v==='schedjob' ? viewSchedJob() : v==='check' ? viewCheck() : v==='job' ? viewJob() : v==='jobpage' ? viewJobPage() : v==='vehicle' ? viewVehicle() : v==='end' ? viewEnd() : v==='history' ? viewHistory() : v==='backup' ? viewBackup() : v==='detail' ? viewDetail() : v==='pastjob' ? viewPastJob() : viewToday();
     wire();
     if (NAVON) NAV.note();
   }
@@ -1921,9 +1944,11 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       }
     }
     const dp = document.getElementById('dayPick');
-    if (dp) dp.onchange = () => { const v = dp.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; state.activeDate = (v === todayKey()) ? null : v; state._editCond = null; state._editDay = false; go('today'); };
+    if (dp) dp.onchange = () => { const v = dp.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; state.activeDate = (v === todayKey()) ? null : v; state._pickDay = false; state._editCond = null; state._editDay = false; go('today'); };
     const dt = document.getElementById('dayToday');
-    if (dt) dt.onclick = () => { state.activeDate = null; state._editCond = null; go('today'); };
+    if (dt) dt.onclick = () => { state.activeDate = null; state._pickDay = false; state._editCond = null; go('today'); };
+    const dO = document.getElementById('dayOther');
+    if (dO) dO.onclick = () => { state._pickDay = true; render(); const d = document.getElementById('dayPick'); if (d){ d.focus(); try { d.showPicker && d.showPicker(); } catch(e){} } };
     app.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => makePdf(b.dataset.pdf, b));
     const waSend = document.getElementById('waSend');
     if (waSend){

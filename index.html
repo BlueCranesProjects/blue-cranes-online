@@ -155,6 +155,7 @@
         <section class="card" style="gap:10px">
           <div style="display:flex;justify-content:space-between;align-items:center"><h2>My profile</h2><button class="link" id="editProf" style="padding:6px">Edit</button></div>
           <div class="me">${p.signature ? `<img src="${esc(p.signature)}" alt="Your signature">` : ''}<div style="min-width:0"><div style="font-weight:700">${esc(p.name)}</div><div class="hint" style="word-break:break-all">${esc(S.user ? S.user.email : '')}${p.phone ? ' · ' + esc(p.phone) : ''}</div></div></div>
+          <a class="btn secondary" href="timesheet/?backup=1" id="backupLink" style="text-decoration:none;height:44px;font-size:14px;border-width:1.5px">Back up / restore my time sheets</a>
         </section>
         <div id="installBox"></div>
         ${S.cloud ? '<button class="btn secondary" id="signOut">Sign out</button>' : '<div class="status">Cloud saving is not set up – data stays on this phone.</div>'}
