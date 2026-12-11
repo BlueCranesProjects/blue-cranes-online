@@ -10,20 +10,35 @@
   const PKEY = 'bco-profile';
   const BC = window.BC = {};
   // Christmas look (rule: README "Christmas look"): 1 Dec – 6 Jan every year, on every page (phone and Admin). Only the screen
-  // changes – a Santa hat on the logo, snowflakes on the top bar, a greetings banner on Home (navy and yellow stay); the PDFs, reports and certificates never change.
+  // changes – a Santa hat, trees, snowflakes and lights on the top bar, a greetings banner and snow on Home (navy and yellow stay); PDFs, reports and certificates never change.
   // ?xmas=1 / ?xmas=0 in the address forces it on / off (for checking).
   BC.season = (d) => { const q = /[?&]xmas=([01])/.exec(location.search); if (q) return q[1] === '1'; d = d || new Date(); const m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); };
-  BC.seasonBanner = () => BC.season() ? '<div class="bc-xmas-banner" role="note"><span aria-hidden="true">🎄</span><div><b>Season\'s greetings from Blue Cranes</b><div>Safe travels and happy holidays to the whole team.</div></div></div>' : '';
-  BC.snow = () => { if (true || document.getElementById('bc-snow') || !document.body) return; const box = document.createElement('div'); box.id = 'bc-snow'; box.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < 28; i++){ const f = document.createElement('span'); f.textContent = '❄'; f.style.cssText = 'left:' + ((i * 37) % 100) + '%;font-size:' + (9 + (i % 4) * 3) + 'px;animation-duration:' + (9 + (i % 7) * 2) + 's;animation-delay:-' + ((i * 1.7) % 14).toFixed(1) + 's'; box.appendChild(f); }
+  const SVG = b => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + b + '</svg>');
+  const TREE = (x, y, k) => '<g transform="translate(' + x + ' ' + y + ') scale(' + k + ')"><rect x="8" y="22" width="4" height="5" fill="#7A4A21"/><path d="M10 2 L19 23 H1 Z" fill="#1E7A46"/><path d="M10 2 L16 15 H4 Z" fill="#2E9B5A"/>'
+    + '<circle cx="7" cy="17" r="1.4" fill="#E63946"/><circle cx="13" cy="19" r="1.4" fill="#FBD220"/><circle cx="11" cy="11" r="1.2" fill="#E63946"/><path d="M10 -1 l1.1 2.3 2.5.3-1.8 1.7.5 2.5-2.3-1.2-2.3 1.2.5-2.5-1.8-1.7 2.5-.3z" fill="#FBD220"/></g>';
+  const FLAKE = (x, y, r, o) => '<g transform="translate(' + x + ' ' + y + ')" stroke="#fff" stroke-opacity="' + o + '" stroke-width="1.3" stroke-linecap="round"><path d="M0 -' + r + 'V' + r + 'M-' + (r * .87).toFixed(1) + ' -' + (r / 2) + 'L' + (r * .87).toFixed(1) + ' ' + (r / 2) + 'M-' + (r * .87).toFixed(1) + ' ' + (r / 2) + 'L' + (r * .87).toFixed(1) + ' -' + (r / 2) + '"/></g>';
+  BC.seasonBanner = () => BC.season() ? '<div class="bc-xmas-banner" role="note"><div class="bc-xt"></div><div><b>Season\'s greetings from Blue Cranes</b><div>Safe travels and happy holidays to the whole team.</div></div></div>' : '';
+  BC.snow = () => { if (!BC.season() || document.getElementById('bc-snow') || !document.body) return; const box = document.createElement('div'); box.id = 'bc-snow'; box.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 26; i++){ const f = document.createElement('span'); f.textContent = i % 3 ? '❄' : '❅'; f.style.cssText = 'left:' + ((i * 37) % 100) + '%;font-size:' + (9 + (i % 4) * 3) + 'px;animation-duration:' + (11 + (i % 7) * 2) + 's;animation-delay:-' + ((i * 1.7) % 14).toFixed(1) + 's'; box.appendChild(f); }
     document.body.appendChild(box); };
   (function xmas(){ if (!BC.season()) return;
-    const hat = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 50'%3E%3Cpath d='M6 40 Q22 2 46 8 Q52 22 50 40 Z' fill='%23D62828'/%3E%3Crect x='2' y='36' width='52' height='10' rx='5' fill='%23fff'/%3E%3Ccircle cx='48' cy='8' r='6' fill='%23fff'/%3E%3C/svg%3E";
+    // Santa hat: red with a shine, drooping tip, fluffy white brim and pom-pom
+    const hat = SVG('viewBox="0 0 64 54"><defs><linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F04A4A"/><stop offset="1" stop-color="#B3121F"/></linearGradient></defs>'
+      + '<path d="M8 40 C12 18 26 4 44 6 C54 7 60 14 58 24 C56 30 52 30 50 26 C48 20 44 18 42 22 C40 28 44 34 46 40 Z" fill="url(#r)"/><path d="M16 36 C20 22 30 12 42 10" stroke="#fff" stroke-opacity=".25" stroke-width="3" fill="none" stroke-linecap="round"/>'
+      + '<g fill="#fff"><circle cx="8" cy="42" r="6"/><circle cx="17" cy="44" r="6.5"/><circle cx="27" cy="44" r="6.5"/><circle cx="37" cy="43" r="6.5"/><circle cx="46" cy="41" r="6"/></g><g fill="#E6ECF3"><circle cx="12" cy="46" r="2.5"/><circle cx="32" cy="47" r="2.5"/></g>'
+      + '<circle cx="53" cy="29" r="6.5" fill="#fff"/><circle cx="51" cy="27" r="2" fill="#E6ECF3"/>');
+    // the top bar: little trees and snowflakes along the top, a string of lights along the bottom
+    const strip = SVG('width="120" height="22" viewBox="0 0 120 22">' + FLAKE(8, 9, 4, .7) + TREE(22, 1, .72) + FLAKE(46, 6, 3, .5) + FLAKE(62, 13, 4.5, .75) + FLAKE(80, 6, 2.5, .45) + TREE(90, 2, .62) + FLAKE(112, 11, 3.5, .6));
+    const lights = SVG('width="64" height="14" viewBox="0 0 64 14"><path d="M0 3 Q16 9 32 3 T64 3" stroke="#0A2147" stroke-width="1.4" fill="none"/>'
+      + ['#E63946', '#FBD220', '#2EC27E', '#4CC9F0'].map((c, i) => { const x = 8 + i * 16, y = i % 2 ? 4 : 6.5; return '<rect x="' + (x - 1.3) + '" y="' + (y - 1) + '" width="2.6" height="2" fill="#0A2147"/><ellipse cx="' + x + '" cy="' + (y + 3.2) + '" rx="2.4" ry="3.3" fill="' + c + '"/><ellipse cx="' + (x - .7) + '" cy="' + (y + 2.2) + '" rx=".7" ry="1.1" fill="#fff" fill-opacity=".6"/>'; }).join(''));
+    const trees = SVG('width="86" height="58" viewBox="0 0 86 58">' + TREE(0, 14, 1.55) + TREE(36, 4, 2) + FLAKE(80, 8, 4, .9) + FLAKE(6, 6, 3, .8));
     const st = document.createElement('style'); st.id = 'bc-xmas-css';
-    st.textContent = 'html body header::before{content:"";position:absolute;left:4px;top:calc(env(safe-area-inset-top) + 2px);width:34px;height:28px;background:url("' + hat + '") no-repeat center/contain;transform:rotate(-18deg);pointer-events:none;z-index:3}'
-      + 'html body header::after{content:"❄  ✦  ❄  ✦  ❄  ✦  ❄  ✦  ❄  ✦  ❄  ✦  ❄";position:absolute;left:84px;right:8px;top:calc(env(safe-area-inset-top) + 3px);font-size:12px;letter-spacing:6px;white-space:nowrap;overflow:hidden;color:rgba(255,255,255,.45);pointer-events:none}'
-      + '.bc-xmas-banner{grid-column:1/-1;display:flex;gap:12px;align-items:center;margin:0 0 14px;padding:14px 16px;border-radius:14px;background:#fff;border:2px solid #FBD220;color:#0B3575;font-size:13px}.bc-xmas-banner>span{font-size:28px}.bc-xmas-banner b{display:block;font-size:16px;margin-bottom:2px}'
-      + '#bc-snow{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}#bc-snow span{position:absolute;top:-20px;color:rgba(150,175,210,.55);animation:bc-fall linear infinite}'
+    st.textContent = 'html body header{background-image:url("' + strip + '"),url("' + lights + '") !important;background-repeat:repeat-x,repeat-x !important;background-position:84px calc(env(safe-area-inset-top) + 1px),0 calc(100% + 2px) !important;background-size:120px 22px,64px 14px !important}'
+      + 'html body header::before{content:"";position:absolute;left:0;top:calc(env(safe-area-inset-top) - 4px);width:46px;height:39px;background:url("' + hat + '") no-repeat center/contain;transform:rotate(-16deg);pointer-events:none;z-index:3;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}'
+      + '.bc-xmas-banner{grid-column:1/-1;position:relative;overflow:hidden;display:flex;gap:12px;align-items:center;margin:0 0 14px;padding:28px 16px 14px 12px;border-radius:14px;background:linear-gradient(135deg,#0B3575,#16508F);border:2px solid #FBD220;color:#fff;font-size:13px;box-shadow:0 4px 14px rgba(11,53,117,.25)}'
+      + '.bc-xmas-banner .bc-xt{flex:0 0 86px;height:58px;background:url("' + trees + '") no-repeat center/contain}.bc-xmas-banner b{display:block;font-size:16px;margin-bottom:2px;color:#FBD220}'
+      + '.bc-xmas-banner::after{content:"";position:absolute;inset:0;pointer-events:none;background:url("' + strip + '") repeat-x 0 2px/120px 22px;opacity:.55}'
+      + '#bc-snow{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}#bc-snow span{position:absolute;top:-20px;color:rgba(140,170,210,.6);animation:bc-fall linear infinite}'
       + '@keyframes bc-fall{to{transform:translateY(calc(100vh + 40px)) translateX(30px)}}@media (prefers-reduced-motion:reduce){#bc-snow{display:none}}';
     (document.head || document.documentElement).appendChild(st);
     // the hat and flakes need the header to be positioned; a sticky header already is
