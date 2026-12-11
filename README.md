@@ -192,6 +192,12 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Technician screens – quicker start of day (rule)
+- Vehicle check: "✓ All good (A)" rates all five parts A in one tap; any part can still be changed after.
+- Today's sheet shows "Sheet for today · Other day ›"; the date box only appears after tapping Other day (or when another day is open, with Back to today), so it is not changed by mistake.
+- A job loaded by the office opens as a summary: Start job first, then the Client's inventory button, then a card with the customer, job and order no, task, when, site, contact, What to do and notes. Only the technician's own jobs show as a form.
+- Back up / Restore moved from History to Home → My profile ("Back up / restore my time sheets"), which opens the backup screen in the time sheet.
+
 ## Christmas look (rule)
 - From 1 Dec to 6 Jan every year the app switches to its Christmas look by itself, on the phone and in Admin. The navy and yellow stay. Every top bar gets a Santa hat on the logo, little Christmas trees and snowflakes along the top and a string of coloured lights along the bottom.
 - The Home screen also gets a "Season's greetings from Blue Cranes" banner with Christmas trees, and gently falling snow (none when the phone asks for less motion). Taps go through the snow.
