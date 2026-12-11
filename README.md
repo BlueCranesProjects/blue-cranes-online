@@ -192,6 +192,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Inventory – big lists in pages (rule)
+- An open group on the inventory page shows its items 10 at a time, with "Show 10 more · n left in this group" under them, so a client with hundreds of items stays quick on the phone.
+- A searched item and an item just added are always shown. PDFs, Excel and certificates still list every item.
+
 ## Admin – job form and client page (rule)
 - The job form runs 1 · Client (Customer, Site, Contact, Client email, Order nr), 2 · Job (Task, Date, Runs until, Technician, Job card), 3 · What to do.
 - Customer suggests every client from earlier jobs and the client inventories. Picking a known client fills an empty Site, Contact and Client email from that client's latest job (never over what the office typed).

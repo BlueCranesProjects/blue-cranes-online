@@ -977,10 +977,15 @@
         // the actions at the top of an open group: rename it (this job), mark all Safe
         const bulkBtn = (k, g, rs) => { const n = k === 'todo' ? rs.filter(([r]) => canBulk(r)).length : 0;
           return `<div class="gbulk">${n >= 2 ? `<button type="button" class="btn secondary small" data-allsafe="${esc(g)}">✓ Mark all ${n} Safe</button>` : ''}<button type="button" class="btn secondary small gren" data-gren="${esc(g)}">✎ Rename group</button>${PAPER ? gTechPick(g) : ''}</div>`; };
+        // big inventories: an open group shows its items a page at a time (rule: README "Inventory – big lists in pages"), so the phone stays quick
+        const PAGE = 10; S.more = S.more || {};
+        const lim = (gk, rs) => { let n = S.more[gk] || PAGE; const f = rs.findIndex(([r]) => r.id === S.focusId); if (f >= n) n = Math.ceil((f + 1) / PAGE) * PAGE; return n; };
+        const pageOf = (gk, rs) => rs.slice(0, lim(gk, rs));
+        const moreBtn = (gk, rs) => { const left = rs.length - lim(gk, rs); return left > 0 ? `<button type="button" class="btn secondary small" data-more="${esc(gk)}" style="margin:6px 0 4px">Show ${Math.min(PAGE, left)} more · ${left} left in this group</button>` : ''; };
         const F = folds(); const grp = (k, list) => groupRows(list).map(([g, rs]) => { const gk = 'g|' + k + '|' + g, nb = rs.filter(([r]) => r.status === 'UNSAFE').length;
             const on = !!q || !!F[gk] || rs.some(([r]) => r.id === S.focusId) || (isSup(l) && F[gk] == null);   // a supply: groups start open
             return `<div class="grp"><button type="button" class="gh" data-fold="${esc(gk)}" aria-expanded="${on}"><span>${esc(gname(l, g))}</span>${nb ? `<span class="c bad">${nb} unsafe</span>` : ''}<span class="c"${nb ? ' style="margin-left:0"' : ''}>${rs.length}</span><span class="fch">${on ? '▾' : '▸'}</span></button>
-              ${on ? bulkBtn(k, g, rs) + rs.map(([r, i]) => one(r, i)).join('') : ''}</div>`; }).join('');
+              ${on ? bulkBtn(k, g, rs) + pageOf(gk, rs).map(([r, i]) => one(r, i)).join('') + moreBtn(gk, rs) : ''}</div>`; }).join('');
         const box = (k, ttl, list, cls) => { const on = !!q || !!F[k]; return `<div class="folder ${cls}"><button type="button" class="fh" data-fold="${k}" aria-expanded="${on}">${ttl}<span class="c">${list.length}</span><span class="fch">${on ? '▾' : '▸'}</span></button>
           ${on ? (grp(k, list) || `<div class="empty" style="margin:6px 0">${q ? 'No matching items here.' : k === 'todo' ? 'Nothing left to do – every item is marked.' : 'Items move here once they are marked Safe or Unsafe.'}</div>`) : ''}</div>`; };
         return srch + box('todo', '⏳ To do', todo, 'prog') + box('done', '✓ Completed', done, 'done'); })()}
@@ -1391,6 +1396,7 @@
   function wire(){
     if (S.view === 'signoff' && S.cur){ wireSignoff(S.cur); return; }
     app.querySelectorAll('[data-cont]').forEach(b => b.onclick = () => continueList(b.dataset.cont));
+    app.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { S.more = S.more || {}; S.more[b.dataset.more] = (S.more[b.dataset.more] || 10) + 10; render(); });
     const $ = id => document.getElementById(id);
     const ti = $('toInv'); if (ti) ti.onclick = () => { S.view = 'inventory'; render(); };
     const tl = $('toList'); if (tl) tl.onclick = () => { S.view = 'list'; render(); };
