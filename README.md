@@ -192,6 +192,11 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Admin – job form and client page (rule)
+- The job form runs 1 · Client (Customer, Site, Contact, Client email, Order nr), 2 · Job (Task, Date, Runs until, Technician, Job card), 3 · What to do.
+- Customer suggests every client from earlier jobs and the client inventories. Picking a known client fills an empty Site, Contact and Client email from that client's latest job (never over what the office typed).
+- A client's page (Client inventories → client): name and last update, then Current certificates and Census Excel; then "Schedule a job with this inventory"; then the Items (search, add, edit); then the client's settings (inventory list layout). Help texts sit behind ⓘ.
+
 ## Technician screens – quicker start of day (rule)
 - Vehicle check: "✓ All good (A)" rates all five parts A in one tap; any part can still be changed after.
 - Today's sheet shows "Sheet for today · Other day ›"; the date box only appears after tapping Other day (or when another day is open, with Back to today), so it is not changed by mistake.

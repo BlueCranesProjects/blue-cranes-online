@@ -51,6 +51,8 @@
   .steps{display:flex;flex-direction:column;gap:12px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
   .hint{font-size:12.5px;color:var(--muted);line-height:1.45} .warn{font-size:13px;color:var(--bad);font-weight:600}
+  .edh{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);border-bottom:1px solid var(--line);padding:6px 0 4px;margin-top:4px}
+  .edh ~ .row{align-items:flex-start} .edh ~ .row > .field > label{min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .btn{height:48px;border-radius:12px;border:0;font-weight:700;font-size:15px;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;width:100%;padding:0 12px;text-decoration:none}
   .btn:disabled{opacity:.5;cursor:not-allowed}
   .primary{background:var(--yellow);color:var(--navyDeep);box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)}
@@ -634,12 +636,19 @@
       <button class="x" id="regBack" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)">← All clients</button>
       <h2>${esc(c.name)}</h2>
       <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>${regUpd(c)}
-      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;background:#F3F5F9;border-radius:10px;padding:8px 10px"><b style="font-size:14px">Inventory list layout:</b>${[['type', 'Standard – by type'], ['site', "Client's layout – by site"]].map(([k, t]) => `<button class="chip" data-laycl="${k}" aria-pressed="${layoutFor(c.name) === k}">${t}</button>`).join('')}<span class="hint" style="flex-basis:100%">By site: each town and site under its own heading, the items by type under it, findings in red bold in the description (PDF, and Excel with a tab per town). Used for this client's new jobs; a job can still be switched on its inventory page.</span></div>
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
-      <span class="hint">✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}<button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
+        <details class="howto" style="flex-basis:100%"><summary>ⓘ About this list</summary><span class="hint">Certificates: each item's newest certificate, with every inspection signed since filled in${q || site ? ' (of the items shown)' : ''}. ✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span></details></div>
+      </section>
+      <section class="card wide" style="border-left:5px solid var(--yellow)"><h2>Schedule a job with this inventory</h2>
+        ${nCond ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="regCond" ${S.regCond ? 'checked' : ''}> Include ${nCond} condemned item${nCond === 1 ? '' : 's'} (removed from site last time – normally left out)</label>` : ''}
+        <span class="hint">The items go onto the job without results: the technician marks each one Safe or Unsafe again.${site ? ' Only the items at <b>' + esc(site) + '</b>.' : ''}</span>
+        <button class="btn primary" id="regNewJob" ${nUse ? '' : 'disabled'}>＋ New job with this inventory (${nUse} item${nUse === 1 ? '' : 's'})</button>
+        ${open.length ? `<b style="font-size:14px">Or add it to a job that's already scheduled</b>${open.map(j => `<button class="btn secondary" data-regto="${esc(j.id)}">⬆ Job ${esc(j.card || '–')} · ${esc(niceDate(j.date))} · ${esc(nameOf(j.tech) || j.tech || '')}${(j.inv || []).length ? ' (has ' + j.inv.length + ' items)' : ''}</button>`).join('')}` : ''}
+      </section>
+      <section class="card wide"><h2>Items</h2>
       <div class="row regSearch" style="gap:8px;flex-wrap:nowrap"><input type="search" id="regIQ" placeholder="Search item no, description, make, location…" value="${esc(S.regIQ || '')}" style="flex:1">
         <button class="btn secondary" id="regAdd" style="width:auto" ${S.regEd ? 'disabled' : ''}>＋ Add item</button></div>
-      ${items.some(it => it.cert) ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button><span class="hint">${q || site ? 'Of the items shown. ' : ''}Each item's newest certificate, with every inspection signed since filled in.</span></div>` : ''}
       ${S.regEd ? (() => { const e = S.regEd.k === '__new' ? null : c.items.find(x => x.k === S.regEd.k); return S.regEd.k !== '__new' && !e ? '' : `<div class="card" id="regEdCard" style="border-color:var(--navy);gap:8px;background:#F3F6FB"><b>${e ? '✎ ' + esc(e.serial || e.desc) + (e.serial && e.desc ? ' · ' + esc(e.desc) : '') : '＋ New item for ' + esc(c.name)}</b>${regEdForm(c, e)}</div>`; })() : ''}
       <div class="scroll regTable" style="max-height:60vh"><table><thead><tr><th>Item no</th><th>Description</th><th>Make</th><th>SWL</th><th>Last result</th><th>Last job</th><th></th></tr></thead><tbody>
       ${items.map(it => `<tr${S.regEd && S.regEd.k === it.k ? ' style="background:#E8EFFA"' : ''}${it.status === 'UNSAFE' ? ' style="color:var(--bad)"' : ''}><td style="font-weight:800;white-space:nowrap">${esc(it.serial) || '–'}</td><td>${esc(it.desc)}${it.size ? ' ' + esc(it.size) : ''}<div class="hint">${esc([it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).join(' · '))}${len(it)}</div>${it.edit ? `<div class="hint" style="color:var(--navy)">${it.edit.add ? '＋ Added' : '✎ Corrected'} by ${esc(it.edit.name || 'the office')} · ${esc(niceDate(BC.dayOf(it.edit.at)))}</div>` : ''}</td><td>${esc(it.make)}</td>
@@ -658,12 +667,9 @@
       ${(c.removed || []).length ? `<details${S.regRmOpen ? ' open' : ''} id="regRm"><summary style="cursor:pointer;font-weight:700;color:var(--navyDeep)">Removed from the list by the office (${c.removed.length})</summary>
         ${c.removed.map(it => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(it.serial || '–')}</b> ${esc(it.desc)}${it.swl ? ' · ' + esc(tonText(it.swl)) : ''}<div class="hint">Removed by ${esc(it.removedBy || 'the office')} · ${esc(niceDate(BC.dayOf(it.removedAt)))}${it.why ? ' · ' + esc(it.why) : ''}</div></span>
           <button class="x" data-regback="${esc(it.k)}" style="border-color:var(--navy);color:var(--navyDeep)">↩ Put back</button></div>`).join('')}</details>` : ''}
-      <button class="btn secondary" id="regXls" style="width:auto;align-self:flex-start">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button></section>
-      <section class="card wide"><h2>Use this inventory on a job</h2>
-        ${nCond ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="regCond" ${S.regCond ? 'checked' : ''}> Include ${nCond} condemned item${nCond === 1 ? '' : 's'} (removed from site last time – normally left out)</label>` : ''}
-        <span class="hint">The items go onto the job without results: the technician marks each one Safe or Unsafe again.${site ? ' Only the items at <b>' + esc(site) + '</b>.' : ''}</span>
-        <button class="btn primary" id="regNewJob" ${nUse ? '' : 'disabled'}>＋ New job with this inventory (${nUse} item${nUse === 1 ? '' : 's'})</button>
-        ${open.length ? `<b style="font-size:14px">Or add it to a job that's already scheduled</b>${open.map(j => `<button class="btn secondary" data-regto="${esc(j.id)}">⬆ Job ${esc(j.card || '–')} · ${esc(niceDate(j.date))} · ${esc(nameOf(j.tech) || j.tech || '')}${(j.inv || []).length ? ' (has ' + j.inv.length + ' items)' : ''}</button>`).join('')}` : ''}
+      </section>
+      <section class="card wide"><h2>Settings for this client</h2>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;background:#F3F5F9;border-radius:10px;padding:8px 10px"><b style="font-size:14px">Inventory list layout:</b>${[['type', 'Standard – by type'], ['site', "Client's layout – by site"]].map(([k, t]) => `<button class="chip" data-laycl="${k}" aria-pressed="${layoutFor(c.name) === k}">${t}</button>`).join('')}<details class="howto" style="flex-basis:100%"><summary>ⓘ What is by site?</summary><span class="hint">By site: each town and site under its own heading, the items by type under it, findings in red bold in the description (PDF, and Excel with a tab per town). Used for this client's new jobs; a job can still be switched on its inventory page.</span></details></div>
       </section></div></main>`;
   }
   function wireClients($){
@@ -1322,22 +1328,29 @@
       } catch(e){ console.error(e); toast('Adding failed' + (e && e.code ? ' (' + e.code + ')' : '') + ' – check the Firebase rules'); }
       S.busy = false; render(); };
   }
+  // the job form: clients already worked for (past jobs and the client inventories), and the details of their latest job
+  const custNames = () => { const m = new Map(); (S.jobs || []).forEach(j => { const k = BC.custKey(j.customer || ''); if (k && !m.has(k)) m.set(k, String(j.customer).trim()); });
+    ((S.reg && S.reg.clients) || []).forEach(c => { if (c.key && !m.has(c.key)) m.set(c.key, c.name); }); return [...m.values()].sort((a, b) => a.localeCompare(b)); };
+  const lastJobOf = name => { const k = BC.custKey(name || ''); if (!k) return null; return (S.jobs || []).filter(j => !j.unplanned && BC.custKey(j.customer || '') === k && j.id !== S.editJob).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; };
   function editCard(){
     const isNew = S.editJob === '__new'; const j = isNew ? { status:'planned' } : S.jobs.find(x => x.id === S.editJob); if (!j) return '';
     const e = S.ed; const busy = j.status === 'busy';
     const techs = S.users.slice(); if (e.tech && !techs.some(u => u.email === e.tech)) techs.unshift({ email:e.tech, name:'' });
     return `<section class="card wide" style="border:2px solid var(--yellowDark)"><h2>${isNew ? 'New job' : 'Change job'}</h2>
       ${busy ? '<span class="hint" style="color:var(--warn)">The technician has started this job. The technician can not be changed now.</span>' : ''}
-      <div class="row"><div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>
-        <div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task, e.sign)}${daysField('edDays', 'data-ed', e.days, e.date)}
-        <div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name ? u.name + ' – ' + u.email : u.email)}</option>`).join('')}</select></div></div>
-      <div class="row"><div class="field"><label for="edCust">Customer</label><input id="edCust" data-ed="customer" value="${esc(e.customer)}"></div>
-        <div class="field"><label for="edCard">Job card</label><input id="edCard" data-ed="card" value="${esc(e.card)}"></div>
+      <div class="edh">1 · Client</div>
+      <div class="row"><div class="field"><label for="edCust">Customer</label><input id="edCust" data-ed="customer" value="${esc(e.customer)}" list="edCusts" autocomplete="off"><datalist id="edCusts">${custNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+        <div class="field"><label for="edSite">Site <span style="font-weight:400">(town / site – fills the site on the inventory and reports)</span></label><input id="edSite" data-ed="site" value="${esc(e.site || '')}" placeholder="e.g. Ceres" autocomplete="off"></div>
         <div class="field"><label for="edCon">Contact</label><input id="edCon" data-ed="contact" value="${esc(e.contact)}"></div></div>
-      <div class="row"><div class="field"><label for="edOrder">Order nr</label><input id="edOrder" data-ed="order" value="${esc(e.order || '')}" autocomplete="off"></div>
-        <div class="field"><label for="edSite">Site <span style="font-weight:400">(town / site – fills the site on the inventory and reports)</span></label><input id="edSite" data-ed="site" value="${esc(e.site || '')}" placeholder="e.g. Ceres" autocomplete="off"></div></div>
-      <div class="field"><label for="edEmail">Client email <span style="font-weight:400">(the signed reports go here)</span></label><input id="edEmail" type="text" inputmode="email" autocapitalize="off" spellcheck="false" data-ed="email" value="${esc(e.email || '')}" placeholder="name@company.co.za, other@company.co.za"></div>
+      <div class="row"><div class="field"><label for="edEmail">Client email <span style="font-weight:400">(the signed reports go here)</span></label><input id="edEmail" type="text" inputmode="email" autocapitalize="off" spellcheck="false" data-ed="email" value="${esc(e.email || '')}" placeholder="name@company.co.za, other@company.co.za"></div>
+        <div class="field"><label for="edOrder">Order nr</label><input id="edOrder" data-ed="order" value="${esc(e.order || '')}" autocomplete="off"></div></div>
+      <div class="edh">2 · Job</div>
+      <div class="row"><div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task, e.sign)}
+        <div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>${daysField('edDays', 'data-ed', e.days, e.date)}
+        <div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name ? u.name + ' – ' + u.email : u.email)}</option>`).join('')}</select></div>
+        <div class="field"><label for="edCard">Job card</label><input id="edCard" data-ed="card" value="${esc(e.card)}"></div></div>
       ${e.notes ? `<div class="field"><label for="edNotes">Notes <span class="hint">(from before – new jobs use What to do)</span></label><input id="edNotes" data-ed="notes" value="${esc(e.notes)}"></div>` : ''}
+      <div class="edh">3 · What to do</div>
       <div class="field" style="grid-column:1/-1"><label for="edTodo">What to do <span class="hint">(the technician sees this on the job)</span></label><textarea id="edTodo" data-ed="todo" rows="3" style="font:inherit;font-size:15px;padding:10px;border-radius:10px" placeholder="e.g. Install 2T chain block on the new runway beam, test and tag">${esc(e.todo || '')}</textarea></div>
       ${isNew && !['Service', 'Repairs', 'Installation / repairs', 'Breakdown', 'Delivery / supply'].includes(e.task) ? `<div class="row" style="gap:10px;background:#F3F5F9;border-radius:10px;padding:10px 12px;align-items:center"><span style="flex:1;min-width:200px;font-size:14px"><b>Client's inventory?</b> Bring in the client's Excel / Word / PDF list, or a saved Client inventory – what you filled in here comes along.</span><button class="btn secondary" id="edToFile" style="width:auto">⬆ Add the client's inventory</button></div>` : ''}
       <div class="row"><button class="btn primary" id="edSave" style="flex:1">${S.busy ? 'Saving…' : isNew ? 'Schedule the job' : 'Save changes'}</button><button class="btn secondary" id="edCancel" style="flex:1">Cancel</button></div>
@@ -1719,7 +1732,10 @@
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
       if (!S.users.length) await refreshUsers();
       S.editJob = j.id; S.invAdd = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; render(); window.scrollTo(0, 0); });
-    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = () => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date') syncUntil('ed'); if (el.dataset.ed === 'task') render(); }; });
+    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = (ev) => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date') syncUntil('ed'); if (el.dataset.ed === 'task') render();
+      if (el.dataset.ed === 'customer' && ev && ev.type === 'change'){ const lj = lastJobOf(el.value); if (!lj) return; const got = [];
+        [['site', 'edSite', 'site'], ['contact', 'edCon', 'contact'], ['email', 'edEmail', 'email']].forEach(([f, id, w]) => { if (!String(S.ed[f] || '').trim() && lj[f]){ S.ed[f] = lj[f]; const x = document.getElementById(id); if (x) x.value = lj[f]; got.push(w); } });
+        if (got.length) toast('Filled ' + got.join(', ') + ' from the last job for ' + (lj.customer || 'this client')); } }; });
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
       m.querySelector('#soNo').onclick = () => m.remove(); m.querySelector('#soYes').onclick = async () => { BC.cacheProfile(null); try { await window.Cloud.signOut(); } catch(e){} location.href = '../'; }; };
