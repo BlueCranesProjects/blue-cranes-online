@@ -192,6 +192,11 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Christmas look (rule)
+- From 1 Dec to 6 Jan every year the app switches to its Christmas look by itself, on the phone and in Admin (the "light touch"): the navy and yellow stay, with a Santa hat on the logo, snowflakes on the top bar and a "Season's greetings from Blue Cranes" banner on the Home screen.
+- Only the screens change. PDFs, reports, certificates, emails and the print run stay in the normal Blue Cranes colours.
+- ?xmas=1 or ?xmas=0 in the address turns it on or off for checking.
+
 ## Admin – one time sheet per day, a job card for every job (rule)
 - A technician has one time sheet per day. Admin → Jobs shows "⬇ Time sheet (day)" once per technician per day, on their first job of that day.
 - Every finished job has "⬇ Report & time card" on its finish day (a Delivery / supply job: "⬇ Delivery note"), signed by the client or not, also jobs with no inventory (breakdown, delivery, service, unplanned).
