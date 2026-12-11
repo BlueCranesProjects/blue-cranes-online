@@ -10,25 +10,22 @@
   const PKEY = 'bco-profile';
   const BC = window.BC = {};
   // Christmas look (rule: README "Christmas look"): 1 Dec – 6 Jan every year, on every page (phone and Admin). Only the screen
-  // changes – red and green colours, a Santa hat on the logo, snowflakes; the PDFs, reports and certificates never change.
+  // changes – a Santa hat on the logo, snowflakes on the top bar, a greetings banner on Home (navy and yellow stay); the PDFs, reports and certificates never change.
   // ?xmas=1 / ?xmas=0 in the address forces it on / off (for checking).
   BC.season = (d) => { const q = /[?&]xmas=([01])/.exec(location.search); if (q) return q[1] === '1'; d = d || new Date(); const m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); };
   BC.seasonBanner = () => BC.season() ? '<div class="bc-xmas-banner" role="note"><span aria-hidden="true">🎄</span><div><b>Season\'s greetings from Blue Cranes</b><div>Safe travels and happy holidays to the whole team.</div></div></div>' : '';
-  BC.snow = () => { if (!BC.season() || document.getElementById('bc-snow') || !document.body) return; const box = document.createElement('div'); box.id = 'bc-snow'; box.setAttribute('aria-hidden', 'true');
+  BC.snow = () => { if (true || document.getElementById('bc-snow') || !document.body) return; const box = document.createElement('div'); box.id = 'bc-snow'; box.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < 28; i++){ const f = document.createElement('span'); f.textContent = '❄'; f.style.cssText = 'left:' + ((i * 37) % 100) + '%;font-size:' + (9 + (i % 4) * 3) + 'px;animation-duration:' + (9 + (i % 7) * 2) + 's;animation-delay:-' + ((i * 1.7) % 14).toFixed(1) + 's'; box.appendChild(f); }
     document.body.appendChild(box); };
   (function xmas(){ if (!BC.season()) return;
     const hat = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 50'%3E%3Cpath d='M6 40 Q22 2 46 8 Q52 22 50 40 Z' fill='%23D62828'/%3E%3Crect x='2' y='36' width='52' height='10' rx='5' fill='%23fff'/%3E%3Ccircle cx='48' cy='8' r='6' fill='%23fff'/%3E%3C/svg%3E";
     const st = document.createElement('style'); st.id = 'bc-xmas-css';
-    st.textContent = ':root{--navyDeep:#7A1020 !important;--navy:#9B1B30 !important;--yellow:#2E8B57 !important;--yellowDark:#1F6B42 !important;--ground:#F4EFE6 !important}'
-      + 'html body .primary{color:#fff !important}html body .tile .ic:not([style]){background:#7A1020 !important;color:#fff !important}'
-      + 'html body header::before{content:"";position:absolute;left:4px;top:calc(env(safe-area-inset-top) + 2px);width:34px;height:28px;background:url("' + hat + '") no-repeat center/contain;transform:rotate(-18deg);pointer-events:none;z-index:3}'
+    st.textContent = 'html body header::before{content:"";position:absolute;left:4px;top:calc(env(safe-area-inset-top) + 2px);width:34px;height:28px;background:url("' + hat + '") no-repeat center/contain;transform:rotate(-18deg);pointer-events:none;z-index:3}'
       + 'html body header::after{content:"❄  ✦  ❄  ✦  ❄  ✦  ❄  ✦  ❄  ✦  ❄  ✦  ❄";position:absolute;left:84px;right:8px;top:calc(env(safe-area-inset-top) + 3px);font-size:12px;letter-spacing:6px;white-space:nowrap;overflow:hidden;color:rgba(255,255,255,.45);pointer-events:none}'
-      + '.bc-xmas-banner{grid-column:1/-1;display:flex;gap:12px;align-items:center;margin:0 0 14px;padding:14px 16px;border-radius:14px;background:linear-gradient(135deg,#2E8B57,#1F6B42);color:#fff;font-size:13px}.bc-xmas-banner>span{font-size:28px}.bc-xmas-banner b{display:block;font-size:16px;margin-bottom:2px}'
+      + '.bc-xmas-banner{grid-column:1/-1;display:flex;gap:12px;align-items:center;margin:0 0 14px;padding:14px 16px;border-radius:14px;background:#fff;border:2px solid #FBD220;color:#0B3575;font-size:13px}.bc-xmas-banner>span{font-size:28px}.bc-xmas-banner b{display:block;font-size:16px;margin-bottom:2px}'
       + '#bc-snow{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}#bc-snow span{position:absolute;top:-20px;color:rgba(150,175,210,.55);animation:bc-fall linear infinite}'
       + '@keyframes bc-fall{to{transform:translateY(calc(100vh + 40px)) translateX(30px)}}@media (prefers-reduced-motion:reduce){#bc-snow{display:none}}';
     (document.head || document.documentElement).appendChild(st);
-    const mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.setAttribute('content', '#7A1020');
     // the hat and flakes need the header to be positioned; a sticky header already is
     const fix = () => document.querySelectorAll('header').forEach(h => { if (getComputedStyle(h).position === 'static') h.style.position = 'relative'; });
     const go = () => { fix(); new MutationObserver(fix).observe(document.body, { childList:true, subtree:true }); };

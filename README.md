@@ -193,7 +193,7 @@ Everything for a person is under `users/{uid}/items/`:
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
 ## Christmas look (rule)
-- From 1 Dec to 6 Jan every year the app switches to its Christmas look by itself, on the phone and in Admin: dark red and green instead of navy and yellow, a Santa hat on the logo, snowflakes on the top bar, a "Season's greetings from Blue Cranes" banner and gently falling snow on the Home screen (none when the phone asks for less motion).
+- From 1 Dec to 6 Jan every year the app switches to its Christmas look by itself, on the phone and in Admin (the "light touch"): the navy and yellow stay, with a Santa hat on the logo, snowflakes on the top bar and a "Season's greetings from Blue Cranes" banner on the Home screen.
 - Only the screens change. PDFs, reports, certificates, emails and the print run stay in the normal Blue Cranes colours.
 - ?xmas=1 or ?xmas=0 in the address turns it on or off for checking.
 
