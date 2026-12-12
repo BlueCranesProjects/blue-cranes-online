@@ -34,7 +34,7 @@
     const trees = SVG('width="86" height="58" viewBox="0 0 86 58">' + TREE(0, 14, 1.55) + TREE(36, 4, 2) + FLAKE(80, 8, 4, .9) + FLAKE(6, 6, 3, .8));
     const st = document.createElement('style'); st.id = 'bc-xmas-css';
     st.textContent = 'html body header{background-image:url("' + strip + '"),url("' + lights + '") !important;background-repeat:repeat-x,repeat-x !important;background-position:84px calc(env(safe-area-inset-top) + 1px),0 calc(100% + 2px) !important;background-size:120px 22px,64px 14px !important}'
-      + 'html body header::before{content:"";position:absolute;left:0;top:calc(env(safe-area-inset-top) - 4px);width:46px;height:39px;background:url("' + hat + '") no-repeat center/contain;transform:rotate(-16deg);pointer-events:none;z-index:3;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}'
+      + 'html body header:not([data-hat])::before{display:none}html body header::before{content:"";position:absolute;left:var(--hatx,0px);top:var(--haty,0px);width:var(--hatw,46px);height:calc(var(--hatw,46px) * .85);background:url("' + hat + '") no-repeat center/contain;transform:rotate(-16deg);pointer-events:none;z-index:3;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}'
       + '.bc-xmas-banner{grid-column:1/-1;position:relative;overflow:hidden;display:flex;gap:12px;align-items:center;margin:0 0 14px;padding:28px 16px 14px 12px;border-radius:14px;background:linear-gradient(135deg,#0B3575,#16508F);border:2px solid #FBD220;color:#fff;font-size:13px;box-shadow:0 4px 14px rgba(11,53,117,.25)}'
       + '.bc-xmas-banner .bc-xt{flex:0 0 86px;height:58px;background:url("' + trees + '") no-repeat center/contain}.bc-xmas-banner b{display:block;font-size:16px;margin-bottom:2px;color:#FBD220}'
       + '.bc-xmas-banner::after{content:"";position:absolute;inset:0;pointer-events:none;background:url("' + strip + '") repeat-x 0 2px/120px 22px;opacity:.55}'
@@ -42,8 +42,15 @@
       + '@keyframes bc-fall{to{transform:translateY(calc(100vh + 40px)) translateX(30px)}}@media (prefers-reduced-motion:reduce){#bc-snow{display:none}}';
     (document.head || document.documentElement).appendChild(st);
     // the hat and flakes need the header to be positioned; a sticky header already is
-    const fix = () => document.querySelectorAll('header').forEach(h => { if (getComputedStyle(h).position === 'static') h.style.position = 'relative'; });
-    const go = () => { fix(); new MutationObserver(fix).observe(document.body, { childList:true, subtree:true }); };
+    // the hat sits on the logo itself, wherever the page puts it (Admin's logo is not at the left edge); no logo, no hat
+    const fix = () => document.querySelectorAll('header').forEach(h => { if (getComputedStyle(h).position === 'static') h.style.position = 'relative';
+      const img = [...h.querySelectorAll('img')].find(i => /logo/i.test(i.className + ' ' + i.getAttribute('src'))); if (!img || !img.offsetWidth){ h.removeAttribute('data-hat'); return; }
+      const hr = h.getBoundingClientRect(), ir = img.getBoundingClientRect(), w = Math.round(ir.width * 1.05);
+      const x = Math.round(ir.left - hr.left - h.clientLeft - w * .34) + 'px', y = Math.round(ir.top - hr.top - h.clientTop - w * .5) + 'px';
+      if (h.style.getPropertyValue('--hatx') !== x) h.style.setProperty('--hatx', x); if (h.style.getPropertyValue('--haty') !== y) h.style.setProperty('--haty', y);
+      if (h.style.getPropertyValue('--hatw') !== w + 'px') h.style.setProperty('--hatw', w + 'px'); if (!h.hasAttribute('data-hat')) h.setAttribute('data-hat', ''); });
+    let t = 0; const later = () => { clearTimeout(t); t = setTimeout(fix, 60); };
+    const go = () => { fix(); new MutationObserver(later).observe(document.body, { childList:true, subtree:true }); addEventListener('resize', later); addEventListener('load', fix); };
     if (document.body) go(); else document.addEventListener('DOMContentLoaded', go); })();
 
   // Where the home screen is, from any tool folder
