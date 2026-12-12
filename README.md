@@ -208,7 +208,7 @@ Everything for a person is under `users/{uid}/items/`:
 - Back up / Restore moved from History to Home → My profile ("Back up / restore my time sheets"), which opens the backup screen in the time sheet.
 
 ## Christmas look (rule)
-- From 1 Dec to 6 Jan every year the app switches to its Christmas look by itself, on the phone and in Admin. The navy and yellow stay. Every top bar gets a Santa hat on the logo, little Christmas trees and snowflakes along the top and a string of coloured lights along the bottom.
+- From 1 Dec to 6 Jan every year the app switches to its Christmas look by itself, on the phone and in Admin. The navy and yellow stay. Every top bar gets a Santa hat sitting on the logo itself (wherever the page puts the logo; pages with only a back arrow get no hat), little Christmas trees and snowflakes along the top and a string of coloured lights along the bottom.
 - The Home screen also gets a "Season's greetings from Blue Cranes" banner with Christmas trees, and gently falling snow (none when the phone asks for less motion). Taps go through the snow.
 - Only the screens change. PDFs, reports, certificates, emails and the print run stay in the normal Blue Cranes colours.
 - ?xmas=1 or ?xmas=0 in the address turns it on or off for checking.
