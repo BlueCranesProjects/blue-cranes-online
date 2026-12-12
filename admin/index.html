@@ -827,7 +827,7 @@
   const tsDateFor = (j, d) => d === finishDay(j) && j.sheetDate && !jobDays(j).includes(j.sheetDate) ? j.sheetDate : d;
   const jobStarted = j => !!(j.sheetDate || (j.parts || []).length || j.status === 'done' || j.status === 'busy');
   // the client's sign-off line sits with the downloads, on the finish day's row
-  const signLine = j => S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
+  const signLine = j => !S.signs[j.id] && S.paper && S.paper[j.id] ? '<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed on paper</div>' : S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
   function progLine(j, d){ d = d || j.date; const g = S.invProg[j.id], td = tsDateFor(j, d);
     // one time sheet per technician per day (rule: README "Admin – one time sheet per day"): the button sits on that technician's first job of the day
     const tsKey = String(j.tech || '').toLowerCase() + '|' + td, tsSeen = S._tsSeen && S._tsSeen.has(tsKey);
@@ -1811,14 +1811,15 @@
       const pj = C.putJobs && C.putJobs.bind(C), uj = C.updateJob && C.updateJob.bind(C), dj = C.deleteJob && C.deleteJob.bind(C);
       if (pj) C.putJobs = list => pj((list || []).filter(j => !skip(j && j.id))); if (uj) C.updateJob = (id, f) => skip(id) ? Promise.resolve() : uj(id, f); if (dj) C.deleteJob = id => skip(id) ? Promise.resolve() : dj(id); }
     try { if (!S.users.length) await refreshUsers(); } catch(e){}
-    const from = keyOf(new Date(Date.now() - 60 * 864e5)), out = [];
+    const from = keyOf(new Date(Date.now() - 60 * 864e5)), out = [], paper = {};
     await Promise.all((S.users || []).map(async u => { let sheets = []; try { sheets = (await C.listKindOf(u.uid, 'sheet')).map(d => d.data || {}); } catch(e){ return; }
       sheets.filter(sh => sh && sh.date && sh.date >= from).forEach(sh => (sh.jobs || []).forEach((x, i) => {
+        if (x && x.paperSigned) paper[/^A_/.test(String(x.sched || '')) ? String(x.sched).slice(2) : 'U_' + u.uid + '_' + sh.date + '_' + i] = x.paperSigned;   // signed on a paper job card
         if (!x || x.internal || INT_NAME.test(String(x.customer || x.desc || '')) || INT_NAME.test(String(x.card || '')) || /^A_/.test(String(x.sched || '')) || !(x.card || x.customer)) return;
         out.push({ id:'U_' + u.uid + '_' + sh.date + '_' + i, unplanned:true, tech:u.email, date:sh.date, sheetDate:sh.date, time:x.startedAt ? new Date(x.startedAt).toTimeString().slice(0, 5) : '',
           card:x.card || '', customer:x.customer || '', site:x.site || '', contact:x.contact || '', order:x.order || '', notes:x.notes || '', task:x.task || '', status:x.done && !x.cont ? 'done' : 'busy', cont:!!x.cont,
           doneAt:x.doneAt || '', startedAt:x.startedAt || '' }); })); }));
-    S.jobs = (S.jobs || []).filter(j => !j.unplanned).concat(out);
+    S.jobs = (S.jobs || []).filter(j => !j.unplanned).concat(out); S.paper = paper;
   }
 
   // ---------- exports ----------

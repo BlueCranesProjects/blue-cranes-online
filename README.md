@@ -192,6 +192,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Signed on paper (rule)
+- A job the client signed on a paper job card: on the phone, History → ✍ To sign → **✓ Signed on paper** on that job. It leaves the To sign list; nothing is emailed.
+- It is marked on the technician's time sheet job (synced), so Admin → Jobs shows "✓ Signed on paper" on it. The job's page on the phone shows "Client sign-off: Signed on paper" with **Undo**, which puts it back on To sign.
+
 ## Inventory – manufacturer and description in capitals (rule)
 - On an inventory item the **Description** and the **Manufacturer** are type boxes: start typing and the matching manufacturers show under it (those starting with the letters first, at most 8); tap one. A new manufacturer: press Enter or "＋ Add". Escape puts back what was saved.
 - Manufacturers are one list in capitals: "Prostar" and "PROSTAR" are the same, so there are no copies. Manufacturers and descriptions are saved in capitals as they are typed; older items show their manufacturer in capitals (the PDFs already print capitals).
