@@ -38,7 +38,15 @@ const SH = process.env.SHOT_DIR;
   check('a new manufacturer goes in, in capitals', (await saved()).make === 'ACME HOISTS');
   await mk.fill(''); await mk.type('ac'); await p.waitForTimeout(200);
   check('…and is suggested next time', (await p.$$eval('.mkSug.on [data-mkpick]', b => b.map(x => x.dataset.mkpick))).includes('ACME HOISTS'));
-  await mk.press('Escape'); await p.locator('#d0, [data-f="desc"]').first().fill('chain block 2t'); await p.waitForTimeout(300);
+  await mk.press('Escape'); await p.waitForTimeout(200);
+  check('Escape leaves the saved manufacturer', await mk.inputValue() === 'ACME HOISTS', await mk.inputValue());
+  const ds = p.locator('[data-ds]').first(); await ds.fill(''); await ds.type('lev'); await p.waitForTimeout(200);
+  const dsug = await p.$$eval('.mkSug.on [data-dspick]', b => b.map(x => x.dataset.dspick));
+  check('description: typing shows matching descriptions in capitals', dsug.length && dsug[0].startsWith('LEV') && dsug.every(x => x === x.toUpperCase()), dsug.join(','));
+  if (SH){ await p.evaluate(() => { const i = document.querySelector('[data-ds]'); window.scrollBy(0, i.getBoundingClientRect().top - 220); }); await p.waitForTimeout(150); await p.screenshot({ path:SH + '/desc-typing.png' }); }
+  await p.locator('.mkSug.on [data-dspick]').first().dispatchEvent('pointerdown'); await p.waitForTimeout(400);
+  check('description: tapping fills it in', (await saved()).desc === dsug[0], (await saved()).desc);
+  await p.locator('[data-ds]').first().fill('chain block 2t'); await p.waitForTimeout(300);
   check('description saved in capitals', (await saved()).desc === 'CHAIN BLOCK 2T', (await saved()).desc);
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);

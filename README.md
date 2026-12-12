@@ -193,7 +193,7 @@ Everything for a person is under `users/{uid}/items/`:
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
 ## Inventory – manufacturer and description in capitals (rule)
-- On an inventory item the **Manufacturer** is a type box: start typing and the matching manufacturers show under it (those starting with the letters first, at most 8); tap one, or press Enter / "＋ Add" for a new one, which joins the list on that phone.
+- On an inventory item the **Description** and the **Manufacturer** are type boxes: start typing and the matching manufacturers show under it (those starting with the letters first, at most 8); tap one. A new manufacturer: press Enter or "＋ Add". Escape puts back what was saved.
 - Manufacturers are one list in capitals: "Prostar" and "PROSTAR" are the same, so there are no copies. Manufacturers and descriptions are saved in capitals as they are typed; older items show their manufacturer in capitals (the PDFs already print capitals).
 
 ## Inventory – big lists in pages (rule)

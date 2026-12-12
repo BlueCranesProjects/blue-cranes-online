@@ -913,7 +913,7 @@
       ${(() => { const one = (r, i) => { const k = norm(r.serial); if (r.make && !MK.includes(UP(r.make))) MK.push(UP(r.make)); const seen = k && known[k] && known[k].job !== l.job;
         const ro = r.auto ? 'readonly' : ''; const rep = r.report && r.report.no ? r.report : null;
         const on = sel && sel.has(r.id); const isOpen = !sel && OPEN.has(r.id);
-        const sub = [r.serial ? withSize(r) : sizeOf(r), isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? UP(r.make) : '', r.loc ? '📍 ' + r.loc : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
+        const sub = [r.serial ? UP(withSize(r)) : sizeOf(r), isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? UP(r.make) : '', r.loc ? '📍 ' + r.loc : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
         const chip = r.status === 'SAFE' ? '<span class="pill ok">✓ Safe</span>' : r.status === 'UNSAFE' ? '<span class="pill bad">✕ Unsafe</span>' : r.status === 'REFURB' ? '<span class="pill rf">♻ Refurbish</span>' : '<span class="pill todo">Not done</span>';
         const summary = `<button type="button" class="isum" data-tog="${esc(r.id)}" aria-expanded="${isOpen}"><span class="num">${i+1}</span>
             <span class="it"><b>${esc(r.serial || r.desc || 'New item')}</b><span class="hint">${esc(sub) || 'Tap to fill in'}</span></span>${chip}${sel ? '' : '<span class="chev" aria-hidden="true">▾</span>'}</button>`;
@@ -939,7 +939,7 @@
           ${isSup(l) && supClash(l, r) != null ? `<span class="warn">Item no ${esc(r.serial)} is already on ${esc(l.customer)}'s inventory${supClash(l, r) ? ' (' + esc(supClash(l, r)) + ')' : ''}. Keep it only if this new item replaces that one – otherwise use ${esc(supNextNo(l))}.</span>` : ''}
           ${seen ? `<span class="hint" style="color:var(--ok)">Already in ${esc(l.customer)}'s inventory (job ${esc(known[k].job)}, ${esc(niceDate(known[k].date))}).</span>` : ''}
           <div class="field"><label>Location</label><button type="button" class="btn secondary small" data-setloc="${i}" style="width:100%;justify-content:space-between;height:44px;font-size:15px;padding:0 12px"><span>${r.loc ? '📍 ' + esc(r.loc) : '📍 Choose location'}</span><span>›</span></button></div>
-          <div class="field"><label for="d${i}">Description</label><input id="d${i}" data-f="desc" value="${esc(r.desc)}" list="descList" placeholder="Type it, e.g. CHAIN BLOCK 1T" autocapitalize="characters" style="text-transform:uppercase" ${ro}>${r.auto ? '' : `<select data-descpick="${i}" aria-label="Choose the description" style="height:44px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:15px;width:100%;margin-top:6px"><option value="">or choose from the list…</option>${(S.descs || []).map(x => `<option value="${esc(x)}" ${UP(r.desc) === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</div>
+          <div class="field" style="position:relative"><label for="d${i}">Description</label><input id="d${i}" data-f="desc" data-ds="${i}" value="${esc(UP(r.desc))}" placeholder="Start typing, e.g. CHAIN BLOCK" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase" ${ro}><div class="mkSug" id="dss${i}" role="listbox" aria-label="Descriptions"></div></div>
           ${isEyeBolt(r) ? sizeBox(r, i) : ''}
           <div class="grid2">
             <div class="field" style="position:relative"><label for="m${i}">Manufacturer</label><input id="m${i}" data-mk="${i}" value="${esc(UP(r.make))}" placeholder="Start typing, e.g. YALE" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase" ${r.auto ? 'disabled' : ''}>
@@ -1450,7 +1450,7 @@
         box.classList.toggle('on', !!box.innerHTML); };
       const pick = v => { v = addMake(v); inp.value = v; l.rows[i].make = v; l.rows[i].t = l.rows[i].t || 0; saveList(l); box.classList.remove('on'); const n = document.getElementById('w' + i); if (n && !n.value) n.focus(); };
       inp.onfocus = show; inp.oninput = show;
-      inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); const f = box.querySelector('[data-mkpick]'); pick(UP(inp.value) && f && !f.classList.contains('new') && f.dataset.mkpick.startsWith(UP(inp.value)) ? f.dataset.mkpick : inp.value); } };
+      inp.onkeydown = e => { if (e.key === 'Escape'){ inp.value = UP(l.rows[i].make); box.classList.remove('on'); inp.blur(); return; } if (e.key === 'Enter'){ e.preventDefault(); const f = box.querySelector('[data-mkpick]'); pick(UP(inp.value) && f && !f.classList.contains('new') && f.dataset.mkpick.startsWith(UP(inp.value)) ? f.dataset.mkpick : inp.value); } };
       inp.onblur = () => setTimeout(() => { box.classList.remove('on'); if (UP(inp.value) && UP(inp.value) !== l.rows[i].make) pick(inp.value); else if (UP(inp.value)) addMake(inp.value); }, 180);
       box.onpointerdown = e => { const b = e.target.closest('[data-mkpick]'); if (!b) return; e.preventDefault(); pick(b.dataset.mkpick); }; });
     app.querySelectorAll('[data-addmake]').forEach(b => { const i = Number(b.dataset.addmake); const inp = document.getElementById('mni' + i);
@@ -1478,7 +1478,15 @@
     const supNew = () => isSup(l) ? { serial:supNextNo(l), status:'SAFE' } : {};
     $('add').onclick = () => addRow(Object.assign({ id:rowId(), serial:'', desc:'', make:'', swl:'', status:'', loc:curLoc() }, supNew()));
     const cp = $('copy'); if (cp) cp.onclick = () => { const p = l.rows[l.rows.length - 1]; addRow(Object.assign({ id:rowId(), serial:'', desc:p.desc, make:p.make, swl:p.swl, status:'', loc:curLoc() || p.loc || '' }, supNew(), isSup(l) ? { len:p.len || '', hol:p.hol || '' } : {})); };
-    app.querySelectorAll('[data-descpick]').forEach(sel => sel.onchange = () => { const r = l.rows[Number(sel.dataset.descpick)]; if (!sel.value) return; r.desc = sel.value; r.t = Date.now(); saveList(l); render(); const sw = document.getElementById('w' + sel.dataset.descpick); if (sw && !sw.value) sw.focus(); });
+    // description: the same type search as the manufacturer, from the standard descriptions and every description used before, in capitals
+    app.querySelectorAll('[data-ds]').forEach(inp => { if (inp.readOnly) return; const i = Number(inp.dataset.ds), box = document.getElementById('dss' + i);
+      const show = () => { const q = UP(inp.value), all = S.descs || []; const hits = !q ? [] : all.filter(x => x.startsWith(q)).concat(all.filter(x => !x.startsWith(q) && x.includes(q))).filter(x => x !== q).slice(0, 8);
+        box.innerHTML = hits.map(x => `<button type="button" role="option" data-dspick="${esc(x)}">${esc(x).replace(esc(q), '<b>' + esc(q) + '</b>')}</button>`).join(''); box.classList.toggle('on', !!box.innerHTML); };
+      inp.addEventListener('focus', show); inp.addEventListener('input', show);
+      inp.addEventListener('blur', () => setTimeout(() => box.classList.remove('on'), 180));
+      inp.addEventListener('keydown', e => { if (e.key === 'Escape') box.classList.remove('on'); });
+      box.onpointerdown = e => { const b = e.target.closest('[data-dspick]'); if (!b) return; e.preventDefault(); const r = l.rows[i]; r.desc = b.dataset.dspick; saveList(l); box.classList.remove('on'); render();
+        const m = document.getElementById('m' + i); if (m && !m.value) m.focus(); else { const w = document.getElementById('w' + i); if (w && !w.value) w.focus(); } }; });
     app.querySelectorAll('[data-rep]').forEach(inp => inp.oninput = () => { const r = l.rows[Number(inp.dataset.rep)]; const v = inp.value.toUpperCase().trim();
       if (v) r.report = Object.assign({}, r.report || {}, { no:v, type:(r.report && r.report.type) || (isForklift(r) ? 'Forklift report' : isManCage(r) ? 'Man cage report' : isPalletTruck(r) ? 'Pallet truck report' : isTipper(r) ? 'Hydraulic tipper report' : isManStacker(r) ? 'Manual stacker report' : 'Crane / hoist report') }); else delete r.report; r.t = Date.now(); saveList(l); });
     { const pj = document.getElementById('ptJob'); if (pj) pj.oninput = () => { l.prevTest = pj.value; saveList(l); }; }
