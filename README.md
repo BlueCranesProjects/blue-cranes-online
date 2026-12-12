@@ -192,6 +192,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Inventory – manufacturer and description in capitals (rule)
+- On an inventory item the **Manufacturer** is a type box: start typing and the matching manufacturers show under it (those starting with the letters first, at most 8); tap one, or press Enter / "＋ Add" for a new one, which joins the list on that phone.
+- Manufacturers are one list in capitals: "Prostar" and "PROSTAR" are the same, so there are no copies. Manufacturers and descriptions are saved in capitals as they are typed; older items show their manufacturer in capitals (the PDFs already print capitals).
+
 ## Inventory – big lists in pages (rule)
 - An open group on the inventory page shows its items 10 at a time, with "Show 10 more · n left in this group" under them, so a client with hundreds of items stays quick on the phone.
 - A searched item and an item just added are always shown. PDFs, Excel and certificates still list every item.

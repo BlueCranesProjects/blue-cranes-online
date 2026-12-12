@@ -35,6 +35,8 @@
   .field select{height:48px;border-radius:10px;border:1.5px solid var(--field);background:#fff;padding:0 10px;font-size:16px;font-family:inherit;color:var(--ink);width:100%;min-width:0;font-weight:600}
   .field input{height:48px;border-radius:10px;border:1.5px solid var(--field);background:#fff;padding:0 12px;font-size:16px;font-family:inherit;color:var(--ink);width:100%;min-width:0}
   .field input[readonly]{background:#EEF2F7;border-style:dashed;color:var(--label)}
+  .mkSug{display:none;position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:#fff;border:1.5px solid var(--field);border-radius:10px;box-shadow:0 8px 24px rgba(11,53,117,.18);max-height:300px;overflow:auto}.mkSug.on{display:block}
+  .mkSug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #eef1f6;background:#fff;padding:12px 14px;font:inherit;font-size:16px;color:var(--label);cursor:pointer}.mkSug button:last-child{border-bottom:0}.mkSug button:active{background:#FFF7D1}.mkSug button.new{color:var(--navy);font-weight:700}
   .hint{font-size:12px;color:var(--muted)} .warn{font-size:12.5px;color:var(--bad);font-weight:600}
   .btn{height:50px;border-radius:12px;border:0;font-weight:700;font-size:15px;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;width:100%;padding:0 12px;text-decoration:none}
   .primary{background:var(--yellow);color:var(--navyDeep);box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)}
@@ -193,10 +195,12 @@
   let MAKES = (() => { try { return JSON.parse(localStorage.getItem('bco-eq-makes') || '[]'); } catch(e){ return []; } })();
   function saveMakes(){ try { localStorage.setItem('bco-eq-makes', JSON.stringify(MAKES)); } catch(e){} if (cloudOK()) Cloud.putItem('eq-makes', { kind:'eqmakes', list:MAKES }); }
   function makesList(){
-    const set = new Set(['Blue Cranes', ...MAKES]); Object.values(S.lists).forEach(l => (l.rows || []).forEach(r => { if (r.make) set.add(String(r.make).trim()); }));
-    set.delete('Unknown'); set.delete(''); return ['Unknown', ...[...set].sort((a, b) => a.localeCompare(b))];
+    // one list in capitals: "Prostar" and "PROSTAR" are the same manufacturer (rule: README "Inventory – manufacturer and description in capitals")
+    const set = new Set(['BLUE CRANES', ...MAKES].map(UP)); Object.values(S.lists).forEach(l => (l.rows || []).forEach(r => { if (r.make) set.add(UP(r.make)); }));
+    set.delete('UNKNOWN'); set.delete(''); return ['UNKNOWN', ...[...set].sort((a, b) => a.localeCompare(b))];
   }
-  function addMake(v){ v = String(v || '').trim(); if (!v) return ''; const hit = makesList().find(x => x.toLowerCase() === v.toLowerCase()); if (hit) return hit; MAKES.push(v); saveMakes(); return v; }
+  const UP = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  function addMake(v){ v = UP(v); if (!v) return ''; if (makesList().includes(v)) return v; MAKES.push(v); saveMakes(); return v; }
   const FL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18V6h5l3 6v6"/><path d="M12 12h3"/><path d="M17 4v14h4"/><circle cx="6" cy="19" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
   const repText = r => r && r.report && r.report.no ? r.report.no : '';
   // ---- locations inside a site (Workshop, Cellar 2, Yard…) ----
@@ -825,8 +829,8 @@
       /* lifting machinery (load test certificate) */ 'Mobile A-frame','A-frame','Pallet truck','Lift truck','Load beam','Truck-mounted crane','2-post car lift','4-post car lift','Mobile crane','MEWP','Scissor lift','Gantry','Mobile gantry','Engine lifter','Tail lift','Drum lifter','Drum handler','Shelving','Pallet racking','Racking',
       /* fall protection & working-at-height equipment (FP-01 … FP-08) */ 'Full-body fall-arrest harness','Work-positioning harness','Rescue harness','Confined-space harness','Rope-access harness','Sit harness','Work-positioning belt','Suspension trauma relief straps','Single-leg fall-arrest lanyard','Double-leg / twin lanyard','Shock-absorbing lanyard','Restraint lanyard','Adjustable work-positioning lanyard','Rope-adjustment lanyard','Webbing retractable block','Steel-wire retractable block','Leading-edge SRL','Twin-leg SRL','Rescue / retrieval SRL','Confined-space retrieval winch','Temporary webbing anchor sling','Permanent roof anchor','Anchor plate','Anchor eye / bolt','Temporary horizontal lifeline','Permanent horizontal cable lifeline','Horizontal rope lifeline','Vertical rope lifeline','Vertical cable lifeline','Rigid rail fall-arrest system','Guided-type fall arrester','Rope grab','Travelling cable anchor','Travelling beam anchor','Static rope','Semi-static rope','Dynamic rope','Rope protector','Descender','Ascender','Back-up device','Rope clamp','Pulley system','Rope adjustment device','Rope-access positioning device','Rope bag','Rescue tripod','Rescue davit arm','Retrieval winch','Rescue descender','Evacuation device','Rescue kit','Rescue rope','Rescue stretcher','Confined-space retrieval system','Casualty lifting and lowering equipment']);
     Object.values(S.lists).forEach(l => (l.rows || []).forEach(r => { if (r.desc) d.add(r.desc); }));
-    S.descs = [...new Map([...d].map(x => [String(x).trim().toUpperCase(), String(x).trim()])).values()].sort((a, b) => a.localeCompare(b));
-    document.getElementById('descList').innerHTML = [...d].sort().map(x => `<option value="${esc(x)}">`).join('');
+    S.descs = [...new Set([...d].map(UP).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    document.getElementById('descList').innerHTML = S.descs.map(x => `<option value="${esc(x)}">`).join('');
 
   }
 
@@ -906,10 +910,10 @@
       </section>
       <div class="row" style="justify-content:space-between;padding:2px;gap:8px"><h2>Items</h2><span class="hint" style="flex:1">${cur ? (l.rows || []).filter(show).length + ' of ' : ''}${(l.rows||[]).length} ${(l.rows||[]).length === 1 ? 'item' : 'items'}${(l.rows||[]).length ? ' · ' + (l.rows||[]).filter(r => r.status).length + ' done' : ''}${(l.rows || []).length > 1 && !sel ? ' · hold an item to select several' : ''}</span>
         ${(l.rows || []).length && !sel ? `<button type="button" class="btn secondary small" id="togAll" style="width:auto;padding:0 12px">${(l.rows || []).filter(show).some(r => !OPEN.has(r.id)) ? 'Open all' : 'Close all'}</button>` : ''}</div>
-      ${(() => { const one = (r, i) => { const k = norm(r.serial); if (r.make && !MK.includes(r.make)) MK.push(r.make); const seen = k && known[k] && known[k].job !== l.job;
+      ${(() => { const one = (r, i) => { const k = norm(r.serial); if (r.make && !MK.includes(UP(r.make))) MK.push(UP(r.make)); const seen = k && known[k] && known[k].job !== l.job;
         const ro = r.auto ? 'readonly' : ''; const rep = r.report && r.report.no ? r.report : null;
         const on = sel && sel.has(r.id); const isOpen = !sel && OPEN.has(r.id);
-        const sub = [r.serial ? withSize(r) : sizeOf(r), isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? r.make : '', r.loc ? '📍 ' + r.loc : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
+        const sub = [r.serial ? withSize(r) : sizeOf(r), isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? UP(r.make) : '', r.loc ? '📍 ' + r.loc : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
         const chip = r.status === 'SAFE' ? '<span class="pill ok">✓ Safe</span>' : r.status === 'UNSAFE' ? '<span class="pill bad">✕ Unsafe</span>' : r.status === 'REFURB' ? '<span class="pill rf">♻ Refurbish</span>' : '<span class="pill todo">Not done</span>';
         const summary = `<button type="button" class="isum" data-tog="${esc(r.id)}" aria-expanded="${isOpen}"><span class="num">${i+1}</span>
             <span class="it"><b>${esc(r.serial || r.desc || 'New item')}</b><span class="hint">${esc(sub) || 'Tap to fill in'}</span></span>${chip}${sel ? '' : '<span class="chev" aria-hidden="true">▾</span>'}</button>`;
@@ -935,13 +939,11 @@
           ${isSup(l) && supClash(l, r) != null ? `<span class="warn">Item no ${esc(r.serial)} is already on ${esc(l.customer)}'s inventory${supClash(l, r) ? ' (' + esc(supClash(l, r)) + ')' : ''}. Keep it only if this new item replaces that one – otherwise use ${esc(supNextNo(l))}.</span>` : ''}
           ${seen ? `<span class="hint" style="color:var(--ok)">Already in ${esc(l.customer)}'s inventory (job ${esc(known[k].job)}, ${esc(niceDate(known[k].date))}).</span>` : ''}
           <div class="field"><label>Location</label><button type="button" class="btn secondary small" data-setloc="${i}" style="width:100%;justify-content:space-between;height:44px;font-size:15px;padding:0 12px"><span>${r.loc ? '📍 ' + esc(r.loc) : '📍 Choose location'}</span><span>›</span></button></div>
-          <div class="field"><label for="d${i}">Description</label><input id="d${i}" data-f="desc" value="${esc(r.desc)}" list="descList" placeholder="Type it, e.g. Chain block 1T" ${ro}>${r.auto ? '' : `<select data-descpick="${i}" aria-label="Choose the description" style="height:44px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:15px;width:100%;margin-top:6px"><option value="">or choose from the list…</option>${(S.descs || []).map(x => `<option value="${esc(x)}" ${String(r.desc || '').trim().toUpperCase() === x.toUpperCase() ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</div>
+          <div class="field"><label for="d${i}">Description</label><input id="d${i}" data-f="desc" value="${esc(r.desc)}" list="descList" placeholder="Type it, e.g. CHAIN BLOCK 1T" autocapitalize="characters" style="text-transform:uppercase" ${ro}>${r.auto ? '' : `<select data-descpick="${i}" aria-label="Choose the description" style="height:44px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:15px;width:100%;margin-top:6px"><option value="">or choose from the list…</option>${(S.descs || []).map(x => `<option value="${esc(x)}" ${UP(r.desc) === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</div>
           ${isEyeBolt(r) ? sizeBox(r, i) : ''}
           <div class="grid2">
-            <div class="field"><label for="m${i}">Manufacturer</label><select id="m${i}" data-make="${i}" ${r.auto ? 'disabled' : ''}>
-                ${r.make ? '' : '<option value="" selected disabled>Choose…</option>'}${MK.map(x => `<option value="${esc(x)}" ${x === r.make ? 'selected' : ''}>${esc(x)}</option>`).join('')}
-                <option value="__new">+ Add new manufacturer</option></select>
-              <div id="mn${i}" style="display:none;gap:6px;flex-direction:column"><input id="mni${i}" placeholder="New manufacturer"><button type="button" class="btn secondary small" data-addmake="${i}" style="width:100%">Add to list</button></div></div>
+            <div class="field" style="position:relative"><label for="m${i}">Manufacturer</label><input id="m${i}" data-mk="${i}" value="${esc(UP(r.make))}" placeholder="Start typing, e.g. YALE" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase" ${r.auto ? 'disabled' : ''}>
+              <div class="mkSug" id="mks${i}" role="listbox" aria-label="Manufacturers"></div></div>
             <div class="field"><label for="w${i}">SWL (kg)</label><div style="position:relative"><input id="w${i}" data-f="swl" value="${esc(r.swl)}" inputmode="decimal" placeholder="e.g. 2000" style="padding-right:40px" ${ro}><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">kg</span></div></div>
           </div>
           ${(r.serial || r.desc) ? (() => { const auto = groupAuto(r), keys = [...new Set((l.rows || []).filter(x => x.serial || x.desc).map(groupOf).concat(auto))].sort((a, b) => gname(l, a).localeCompare(gname(l, b)));
@@ -1426,7 +1428,7 @@
     $('fLoc').oninput = e => { l.location = e.target.value; saveList(l); };
     wireUt(l);
     app.querySelectorAll('.item [data-f]').forEach(inp => {
-      inp.oninput = () => { const i = Number(inp.closest('.item').dataset.i); let v = inp.value; if (inp.dataset.f === 'serial') v = v.toUpperCase();
+      inp.oninput = () => { const i = Number(inp.closest('.item').dataset.i); let v = inp.value; if (inp.dataset.f === 'serial' || inp.dataset.f === 'desc') v = v.toUpperCase();
         if (inp.dataset.f === 'swl' || inp.dataset.f === 'len' || inp.dataset.f === 'hol'){ const c = v.replace(/[^\d.,]/g, '').replace(',', '.'); if (c !== v){ v = c; inp.value = c; } }
         l.rows[i][inp.dataset.f] = v; saveList(l); };
       // a description that makes it a sling (or no longer one) shows / hides the length box
@@ -1440,6 +1442,17 @@
     app.querySelectorAll('select[data-make]').forEach(sel => sel.onchange = () => { const i = Number(sel.dataset.make); const box = document.getElementById('mn' + i);
       if (sel.value === '__new'){ box.style.display = 'flex'; document.getElementById('mni' + i).focus(); return; }
       box.style.display = 'none'; l.rows[i].make = sel.value; saveList(l); const n = document.getElementById('w' + i); if (n && !n.value) n.focus(); });
+    // manufacturer: type a few letters, the matching manufacturers show under the box (starting with the letters first); a new one is added to the list
+    app.querySelectorAll('[data-mk]').forEach(inp => { const i = Number(inp.dataset.mk), box = document.getElementById('mks' + i);
+      const show = () => { const q = UP(inp.value); const all = makesList(); const hits = !q ? all.slice(0, 8) : all.filter(x => x.startsWith(q)).concat(all.filter(x => !x.startsWith(q) && x.includes(q))).slice(0, 8);
+        box.innerHTML = hits.map(x => `<button type="button" role="option" data-mkpick="${esc(x)}">${q ? esc(x).replace(esc(q), '<b>' + esc(q) + '</b>') : esc(x)}</button>`).join('')
+          + (q && !all.includes(q) ? `<button type="button" role="option" data-mkpick="${esc(q)}" class="new">＋ Add "${esc(q)}"</button>` : '');
+        box.classList.toggle('on', !!box.innerHTML); };
+      const pick = v => { v = addMake(v); inp.value = v; l.rows[i].make = v; l.rows[i].t = l.rows[i].t || 0; saveList(l); box.classList.remove('on'); const n = document.getElementById('w' + i); if (n && !n.value) n.focus(); };
+      inp.onfocus = show; inp.oninput = show;
+      inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); const f = box.querySelector('[data-mkpick]'); pick(UP(inp.value) && f && !f.classList.contains('new') && f.dataset.mkpick.startsWith(UP(inp.value)) ? f.dataset.mkpick : inp.value); } };
+      inp.onblur = () => setTimeout(() => { box.classList.remove('on'); if (UP(inp.value) && UP(inp.value) !== l.rows[i].make) pick(inp.value); else if (UP(inp.value)) addMake(inp.value); }, 180);
+      box.onpointerdown = e => { const b = e.target.closest('[data-mkpick]'); if (!b) return; e.preventDefault(); pick(b.dataset.mkpick); }; });
     app.querySelectorAll('[data-addmake]').forEach(b => { const i = Number(b.dataset.addmake); const inp = document.getElementById('mni' + i);
       const add = () => { const v = addMake(inp.value); if (!v){ inp.focus(); return; } l.rows[i].make = v; saveList(l); render(); toast(v + ' added to the list'); const n = document.getElementById('w' + i); if (n && !n.value) n.focus(); };
       b.onclick = add; inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); add(); } }; });
