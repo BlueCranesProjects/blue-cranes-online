@@ -51,6 +51,9 @@
   .steps{display:flex;flex-direction:column;gap:12px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
   .hint{font-size:12.5px;color:var(--muted);line-height:1.45} .warn{font-size:13px;color:var(--bad);font-weight:600}
+  .jcard{display:flex;align-items:stretch;border:1.5px solid var(--field);border-radius:12px;background:#fff;overflow:hidden}.jcard:focus-within{border-color:var(--yellow);box-shadow:0 0 0 3px rgba(251,210,32,.35)}
+  .jcard .pre{display:flex;align-items:center;padding:0 4px 0 14px;font-weight:800;font-size:17px;color:var(--navyDeep)}.jcard input{flex:1;min-width:0;border:0 !important;box-shadow:none !important;padding-left:2px;font-weight:700;letter-spacing:.02em}
+  .jcard .jq{display:flex;gap:4px;padding:5px}.jcard .jq button{min-width:42px;border:1.5px solid var(--field);border-radius:9px;background:#fff;font:inherit;font-weight:800;color:var(--muted);cursor:pointer}.jcard .jq button[aria-pressed="true"]{background:var(--navyDeep);border-color:var(--navyDeep);color:#fff}
   .edh{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);border-bottom:1px solid var(--line);padding:6px 0 4px;margin-top:4px}
   .edh ~ .row{align-items:flex-start} .edh ~ .row > .field > label{min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .btn{height:48px;border-radius:12px;border:0;font-weight:700;font-size:15px;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;width:100%;padding:0 12px;text-decoration:none}
@@ -1332,6 +1335,9 @@
   const custNames = () => { const m = new Map(); (S.jobs || []).forEach(j => { const k = BC.custKey(j.customer || ''); if (k && !m.has(k)) m.set(k, String(j.customer).trim()); });
     ((S.reg && S.reg.clients) || []).forEach(c => { if (c.key && !m.has(c.key)) m.set(c.key, c.name); }); return [...m.values()].sort((a, b) => a.localeCompare(b)); };
   const lastJobOf = name => { const k = BC.custKey(name || ''); if (!k) return null; return (S.jobs || []).filter(j => !j.unplanned && BC.custKey(j.customer || '') === k && j.id !== S.editJob).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; };
+  // job card number (rule: README "Job card number"): always starts with C; N = not quoted, Q = quoted, at the end
+  const cardParts = v => { const m = /^\s*C?\s*(.*?)\s*([NQ])?\s*$/i.exec(String(v || '')) || []; return { no:String(m[1] || '').toUpperCase().replace(/\s+/g, ''), q:String(m[2] || 'N').toUpperCase() }; };
+  const cardOf = (no, q) => { no = String(no || '').toUpperCase().replace(/^C/, '').replace(/[NQ]$/, '').replace(/\s+/g, ''); return no ? 'C' + no + (q === 'Q' ? 'Q' : 'N') : ''; };
   function editCard(){
     const isNew = S.editJob === '__new'; const j = isNew ? { status:'planned' } : S.jobs.find(x => x.id === S.editJob); if (!j) return '';
     const e = S.ed; const busy = j.status === 'busy';
@@ -1348,7 +1354,9 @@
       <div class="row"><div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task, e.sign)}
         <div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>${daysField('edDays', 'data-ed', e.days, e.date)}
         <div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name ? u.name + ' – ' + u.email : u.email)}</option>`).join('')}</select></div>
-        <div class="field"><label for="edCard">Job card</label><input id="edCard" data-ed="card" value="${esc(e.card)}"></div></div>
+        <div class="field"><label for="edCard">Job card</label>${(() => { const c = cardParts(e.card); if (!c.no && S._jcq) c.q = S._jcq; return `<div class="jcard"><span class="pre" aria-hidden="true">C</span><input id="edCard" value="${esc(c.no)}" inputmode="numeric" autocomplete="off" placeholder="125260" aria-label="Job card number after the C">
+          <div class="jq" role="group" aria-label="Quoted?"><button type="button" data-jcq="N" aria-pressed="${c.q === 'N'}" title="Not quoted – hours are billed">N</button><button type="button" data-jcq="Q" aria-pressed="${c.q === 'Q'}" title="Quoted – no hours billed">Q</button></div></div>
+          <span class="hint">${c.q === 'Q' ? 'Q · Quoted – no hours billed' : 'N · Not quoted – hours are billed'}${String(e.order || '').trim() && c.q !== 'Q' ? ' (an order nr makes it quoted)' : ''}</span>`; })()}</div></div>
       ${e.notes ? `<div class="field"><label for="edNotes">Notes <span class="hint">(from before – new jobs use What to do)</span></label><input id="edNotes" data-ed="notes" value="${esc(e.notes)}"></div>` : ''}
       <div class="edh">3 · What to do</div>
       <div class="field" style="grid-column:1/-1"><label for="edTodo">What to do <span class="hint">(the technician sees this on the job)</span></label><textarea id="edTodo" data-ed="todo" rows="3" style="font:inherit;font-size:15px;padding:10px;border-radius:10px" placeholder="e.g. Install 2T chain block on the new runway beam, test and tag">${esc(e.todo || '')}</textarea></div>
@@ -1731,7 +1739,10 @@
     const rf = $('refresh'); if (rf) rf.onclick = async () => { await refreshJobs(); progAt = 0; render(); toast('Updated'); };
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
       if (!S.users.length) await refreshUsers();
-      S.editJob = j.id; S.invAdd = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; render(); window.scrollTo(0, 0); });
+      S.editJob = j.id; S.invAdd = null; S._jcq = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; render(); window.scrollTo(0, 0); });
+    { const ci = document.getElementById('edCard'); if (ci && S.ed){ const q = () => (app.querySelector('[data-jcq][aria-pressed="true"]') || {}).dataset?.jcq || 'N';
+        ci.oninput = () => { S.ed.card = cardOf(ci.value, q()); if (/^c/i.test(ci.value)) ci.value = ci.value.replace(/^c\s*/i, ''); };
+        app.querySelectorAll('[data-jcq]').forEach(b => b.onclick = () => { S.ed.card = cardOf(ci.value, b.dataset.jcq); S._jcq = b.dataset.jcq; render(); }); } }
     app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = (ev) => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date') syncUntil('ed'); if (el.dataset.ed === 'task') render();
       if (el.dataset.ed === 'customer' && ev && ev.type === 'change'){ const lj = lastJobOf(el.value); if (!lj) return; const got = [];
         [['site', 'edSite', 'site'], ['contact', 'edCon', 'contact'], ['email', 'edEmail', 'email']].forEach(([f, id, w]) => { if (!String(S.ed[f] || '').trim() && lj[f]){ S.ed[f] = lj[f]; const x = document.getElementById(id); if (x) x.value = lj[f]; got.push(w); } });
@@ -1739,7 +1750,7 @@
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
       m.querySelector('#soNo').onclick = () => m.remove(); m.querySelector('#soYes').onclick = async () => { BC.cacheProfile(null); try { await window.Cloud.signOut(); } catch(e){} location.href = '../'; }; };
-    const nb = $('newJob'); if (nb) nb.onclick = async () => { if (!S.users.length) await refreshUsers(); S.editJob = '__new'; S.ed = { date:keyOf(new Date()), time:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'', sign:'1' }; render(); window.scrollTo(0, 0); };
+    const nb = $('newJob'); if (nb) nb.onclick = async () => { if (!S.users.length) await refreshUsers(); S.editJob = '__new'; S._jcq = null; S.ed = { date:keyOf(new Date()), time:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'', sign:'1' }; render(); window.scrollTo(0, 0); };
     // closing the job form = a step back (so the phone's back button doesn't reopen it)
     const closeForm = () => { const h = history.state; if (NAV.canBack() && h && h.bcv && h.bcv.editJob) history.back(); else { S.editJob = null; render(); } };
     const edc = $('edCancel'); if (edc) edc.onclick = closeForm;
