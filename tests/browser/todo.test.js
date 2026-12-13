@@ -24,7 +24,7 @@ const D = '2026-12-10';
   await a.selectOption('#edTech', { index:1 }).catch(() => {}); await a.fill('#edCust', 'NEW RUNWAY CO'); await a.fill('#edCard', 'I200');
   await a.fill('#edTodo', 'Install 2T chain block on the new runway beam\nTest and tag'); await a.click('#edSave'); await a.waitForTimeout(1500);
   const jobs = await a.evaluate(async () => (await window.Cloud.allJobs()).map(j => ({ c:j.card, t:j.task, todo:j.todo })));
-  const nj = jobs.find(j => j.c === 'I200') || {};
+  const nj = jobs.find(j => j.c === 'CI200N') || {};
   check('the job is saved with its task and What to do', nj.t === 'Installation / repairs' && /chain block/.test(nj.todo || '') && /Test and tag/.test(nj.todo || ''), JSON.stringify(jobs));
   await a.evaluate(() => { document.querySelectorAll('[data-day]').forEach(r => { if (r.getAttribute('aria-expanded') === 'false') r.click(); }); }); await a.waitForTimeout(400);
   check('the old Repairs job shows as Installation / repairs', /OLD REPAIRS CO\s*Installation \/ repairs/.test(await a.innerText('main')));

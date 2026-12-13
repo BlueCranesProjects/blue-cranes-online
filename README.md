@@ -192,6 +192,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Technician's copy for the office, never in the client's files: TECHNICIAN_Equipment_for_quote (equipment/ quoteDoc). Replace = condemned items counted per description / manufacturer / SWL / length or HOL with their item numbers; Repair = other unsafe items (what's wrong, report nr); Refurbish = items marked Refurbish.
 - In the app: red link under the inventory download links when there are unsafe or refurbish items. In Admin: ⬇ Equipment for quote button, and in the Job PDF, All files zip and period export.
 
+## Job card number (rule)
+- In Admin's job form the Job card box always starts with **C**; the office types only the number and taps **N** (not quoted – hours are billed, the default) or **Q** (quoted – no hours billed). It is saved as e.g. C125300N or C125300Q.
+- A job is still quoted when it has an order nr, whatever N/Q says (the hint under the box says so). An existing job opens split into its number and N/Q; a typed C is not doubled.
+
 ## Signed on paper (rule)
 - A job the client signed on a paper job card: on the phone, History → ✍ To sign → **✓ Signed on paper** on that job. It leaves the To sign list; nothing is emailed.
 - It is marked on the technician's time sheet job (synced), so Admin → Jobs shows "✓ Signed on paper" on it. The job's page on the phone shows "Client sign-off: Signed on paper" with **Undo**, which puts it back on To sign.
