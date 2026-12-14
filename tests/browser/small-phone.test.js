@@ -26,20 +26,20 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const tap = async (re, sel) => { const ok = await p.evaluate(([re, sel]) => { const r = new RegExp(re, 'i'); const x = [...document.querySelectorAll(sel || 'button, a')].find(e => r.test(e.textContent) && e.offsetParent); if (x){ x.click(); return true; } return false; }, [re, sel]); await p.waitForTimeout(700); return ok; };
   await p.goto(B); await shot('01-home');
   await p.goto(B + 'timesheet/'); await p.waitForTimeout(3000); await shot('02-jobs');
-  await tap('^\\s*Vehicle', 'nav button, button'); await shot('03-vehicle');
-  await tap('^\\s*Jobs', 'nav button, button'); await tap('DISPATCH SILO', 'button, a, .job'); await shot('04-office-job');
-  report.push(['04-office-job: long customer name not broken inside words', await p.evaluate(() => { const h = [...document.querySelectorAll('section.card div')].find(d => /^DISPATCH SILO MILLING/.test(d.textContent.trim()) && d.children.length === 0); if (!h) return []; const r = document.createRange(); r.selectNodeContents(h); const lines = [...r.getClientRects()].length; const words = h.textContent.trim().split(/\s+/).length; return lines > words ? ['name broken into ' + lines + ' lines'] : []; })]);
-  await p.goBack(); await p.waitForTimeout(500); await tap('^\\s*Jobs', 'nav button, button');
+  await tap('^\\s*Vehicle', 'nav button'); await shot('03-vehicle');
+  await tap('^\\s*Jobs', 'nav button'); await p.evaluate(() => { const x = document.querySelector('[data-schedopen]'); if (x) x.click(); }); await p.waitForTimeout(700); await shot('04-office-job');
+  report.push(['04-office-job: long customer name not broken inside words', await p.evaluate(() => { const h = [...document.querySelectorAll('section.card div')].find(d => /^DISPATCH SILO MILLING/.test(d.textContent.trim()) && d.children.length === 0); if (!h) return ['customer name not found']; const r = document.createRange(); r.selectNodeContents(h); const lines = [...r.getClientRects()].length; const words = h.textContent.trim().split(/\s+/).length; return lines > words ? ['name broken into ' + lines + ' lines'] : []; })]);
+  await p.goto(B + 'timesheet/'); await p.waitForTimeout(2000); await tap('^\\s*Jobs', 'nav button');
   await tap('Unplanned job'); await shot('05-unplanned-form'); await p.goBack(); await p.waitForTimeout(500);
-  await tap('^\\s*Schedule', 'nav button, button'); await tap('Open all'); await shot('06-schedule');
-  await tap('^\\s*History', 'nav button, button'); await shot('07-history');
+  await tap('^\\s*Schedule', 'nav button'); await tap('Open all'); await shot('06-schedule');
+  await tap('^\\s*History', 'nav button'); await shot('07-history');
   await tap('To sign'); await shot('08-tosign');
-  await tap('^\\s*Jobs', 'nav button, button'); await tap('^\\s*Start'); await p.waitForTimeout(900); const od = p.locator('#arrOdo'); if (await od.count()){ await od.fill('12350'); await p.click('#mYes'); } await p.waitForTimeout(800); await shot('09-jobs-busy');
+  await tap('^\\s*Jobs', 'nav button'); await tap('^\\s*Start'); await p.waitForTimeout(900); const od = p.locator('#arrOdo'); if (await od.count()){ await od.fill('12350'); await p.click('#mYes'); } await p.waitForTimeout(800); await shot('09-jobs-busy');
   await tap('^\\s*Open'); await shot('10-busy-job');
   await tap('Client.s inventory'); await p.waitForTimeout(2500); await shot('20-inventory');
   await tap('Open all'); await p.evaluate(() => document.querySelectorAll('[data-fold][aria-expanded="false"]').forEach(g => g.click())); await shot('21-items-open');
   await p.evaluate(() => { const x = document.querySelector('[data-setloc]'); if (x) x.click(); }); await p.waitForTimeout(400); await shot('22-location');
-  await p.setViewportSize({ width:W, height:Math.round(H * 0.55) }); await p.waitForTimeout(300); await p.focus('#newLoc').catch(() => {}); report.push(['23-location-keyboard: search box in view', await p.evaluate(() => { const r = document.getElementById('newLoc').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight ? [] : ['search box off screen']; })]);
+  await p.setViewportSize({ width:W, height:Math.round(H * 0.55) }); await p.waitForTimeout(300); await p.focus('#newLoc').catch(() => {}); report.push(['23-location-keyboard: search box in view', await p.evaluate(() => { const e = document.getElementById('newLoc'); if (!e) return ['location picker did not open']; const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight ? [] : ['search box off screen']; })]);
   await p.setViewportSize({ width:W, height:H }); await tap('^Cancel$');
   await p.evaluate(() => { const x = document.getElementById('dlTog'); if (x) x.click(); }); await shot('24-downloads');
   for (const [n, sel] of [['30-crane', '[data-cropen]'], ['31-forklift', '[data-flopen]'], ['32-mancage', '[data-mcopen]']]){
