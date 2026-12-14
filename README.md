@@ -200,6 +200,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Inventory – downloads folded (rule)
 - On the client's inventory (equipment/) the downloads at the bottom (Save PDF – whole job, zip, inventory PDF, certificates, Excel, By type / By site, Equipment for quote) are folded behind one small **⬇ Downloads** button (14 Dec 2026); tapping it opens them, tapping again folds them. Paper jobs the same. Tests open it with `#dlTog` first.
 
+## Inventory – location type search (rule)
+- The location picker on the client's inventory (an item's location, a new location, the selected items) has a search box at the top (14 Dec 2026): typing shrinks the list to matching locations, names starting with the text first, then the rest that contain it; spaces, dots and dashes are ignored ("amill5" finds "A-MIL.L 5TH FLOOR"). Enter picks the top match; text that matches nothing is added as a new location (**＋ Add "…" as new**); a name already on the list (any case) is reused, never copied. Test: tests/browser/loc-search.test.js.
+
 ## Remove a day (rule)
 - Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
 
