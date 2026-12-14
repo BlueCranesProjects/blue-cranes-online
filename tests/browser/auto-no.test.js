@@ -32,6 +32,16 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.evaluate(() => { const x = document.querySelector('[data-autono="5"]'); x.click(); }); await p.waitForTimeout(300);
   check('no description: asks for it first, no number', await ser(5) === '');
   if (SH) { await p.evaluate(() => document.querySelectorAll('[data-fold][aria-expanded="false"]').forEach(g => g.click())); await p.locator('#s3').scrollIntoViewIfNeeded(); await p.screenshot({ path:SH + '/after.png' }); }
+  // Copy last: the copy gets the next free number when the last item has one
+  const before = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id].rows.length, id);
+  await p.evaluate(() => { const x = document.getElementById('copy'); if (x) x.click(); }); await p.waitForTimeout(500);
+  const rowsNow = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id].rows, id);
+  check('Copy last of an item without a number: the copy has no number', rowsNow.length === before + 1 && rowsNow[rowsNow.length - 1].serial === '', JSON.stringify(rowsNow.slice(-1)));
+  await p.evaluate(id => { const all = JSON.parse(localStorage.getItem('bco-equipment')); const rs = all[id].rows; rs[rs.length - 1].serial = 'SH 16B'; rs[rs.length - 1].desc = 'BOW SHACKLE'; rs.push({ id:'z', serial:'EB 3', desc:'EYE BOLT', swl:'500' }); rs.splice(rs.length - 2, 1); localStorage.setItem('bco-equipment', JSON.stringify(all)); }, id);
+  await p.reload(); await p.waitForTimeout(2500);
+  await p.evaluate(() => { const x = document.getElementById('copy'); if (x) x.click(); }); await p.waitForTimeout(500);
+  const last = await p.evaluate(id => { const rs = JSON.parse(localStorage.getItem('bco-equipment'))[id].rows; return rs[rs.length - 1]; }, id);
+  check('Copy last of EB 3 → the copy is EB 4 (same description)', last.serial === 'EB 4' && last.desc === 'EYE BOLT', JSON.stringify(last));
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

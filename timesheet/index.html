@@ -372,10 +372,20 @@
   function onDay(x, key){ if (!x || !x.date) return false; if (x.done) return x.date === key || (x.parts || []).includes(key);
     const parts = x.parts || [], last = parts[parts.length - 1] || '';
     if (parts.includes(key) || (last && key <= last)) return false;
+    // a job already started: a past day it was not worked on is not one of its days (rule: README "Schedule – day numbers")
+    if (parts.length && key < todayKey()) return false;
     if (x.cont && key === todayKey()) return true;
     return x.date === key || ((Number(x.days) || 1) > 1 && workDays(x).includes(key)); }
   const dayNo = x => (x && (x.parts || []).length) ? x.parts.length + 1 : 1;
   const daysText = x => { const d = Number(x && x.days) || 1, n = dayNo(x); return n > 1 || d > 1 ? 'Day ' + n + (d > 1 ? ' of ' + d : '') : ''; };
+  // the day number of the job on one day of the schedule week: a day it was worked → its place among the worked days; the coming days count on
+  // from the days worked (Mon day 2, Tue day 3 …), so two days never show the same number
+  const daysTextOn = (x, key) => { const d = Number(x && x.days) || 1, parts = x.parts || []; let n;
+    if (parts.includes(key)) n = parts.indexOf(key) + 1;
+    else if (!parts.length && key < todayKey()) n = workDays(x).indexOf(key) + 1 || 1;
+    else { const t = todayKey(), seq = []; for (let k = t, i = 0; i < 60 && k <= key; i++, k = addDays(k, 1)) if (onDay(x, k)) seq.push(k);
+      const i = seq.indexOf(key); n = i >= 0 ? parts.length + i + 1 : dayNo(x); if (!parts.length && key >= t){ const w = workDays(x).filter(k => k < t).length; n += w; } }
+    return n > 1 || d > 1 ? 'Day ' + n + (d > 1 ? ' of ' + d : '') : ''; };
   function schedFor(key){ return Object.values(state.schedule).filter(x => onDay(x, key)).sort((a,b) => (a.time || '99:99').localeCompare(b.time || '99:99') || String(a.created||'').localeCompare(String(b.created||''))); }
   function newId(){ return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
   function niceDate(key, long){
@@ -1094,7 +1104,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
               <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">${esc(schedLabel(x))}</span>
               ${x.contact ? `<span class="hint" style="color:var(--label)">Contact: ${esc(x.contact)}</span>` : ''}
               ${x.notes ? `<span class="hint">${esc(x.notes)}</span>` : ''}${x.todo ? `<span class="hint" style="color:var(--navyDeep)"><b>What to do:</b> ${esc(String(x.todo).split('\n')[0])}${String(x.todo).includes('\n') ? ' …' : ''}</span>` : ''}
-              ${daysText(x) ? `<span class="hint" style="color:var(--navy);font-weight:700">${esc(daysText(x))}</span>` : ''}</span>
+              ${daysTextOn(x, k) ? `<span class="hint" style="color:var(--navy);font-weight:700">${esc(daysTextOn(x, k))}</span>` : ''}</span>
               ${x.done ? '<span class="pill ok">✓ Completed</span>' : x.addedTo ? '<span class="pill warn">On sheet</span>' : x.cont ? '<span class="pill warn">Continue</span>' : x.assigned ? '<span class="pill" style="background:#E3EAF5;color:#0B3575">From office</span>' : ''}</button>`).join('') : ''}
           ${!open || !nx ? '' : (tsx.none ? [{ customer:'Time sheet – no jobs', internal:true, only:true }] : tsx.jobs).map(j => `<button class="job" data-detail="${esc(k)}" style="padding:10px 12px">
               <span class="num-badge" style="width:auto;min-width:52px;padding:0 6px;font-size:13px;background:#566070">${j.startedAt ? esc(new Date(j.startedAt).toTimeString().slice(0, 5)) : '–'}</span>
@@ -1262,8 +1272,8 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     const row = (k, v) => v ? `<div style="display:flex;gap:10px;font-size:14px;line-height:1.35"><span style="flex:0 0 92px;color:var(--muted)">${k}</span><span style="min-width:0;word-break:break-word;font-weight:600;color:var(--label)">${v}</span></div>` : '';
     const when = esc(niceDate(x.date)) + (x.time ? ' · ' + esc(x.time) : '') + ((x.days || 1) > 1 ? ' · ' + esc(daysText(x)) : '');
     return `<section class="card" style="display:flex;flex-direction:column;gap:10px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div style="font-size:20px;font-weight:800;color:var(--navyDeep);word-break:break-word">${esc(x.customer || 'Customer')}</div>
-        <div class="hint" style="margin-top:2px">Job ${esc(x.card || '–')}${x.order ? ' · Order ' + esc(x.order) : ''}</div></div>${x.task ? `<span class="pill prog" style="flex-shrink:0">${esc(x.task)}</span>` : ''}</div>
+      <div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0">${x.task ? `<span class="pill prog" style="max-width:100%;white-space:normal;text-align:left">${esc(x.task)}</span>` : ''}<div style="font-size:20px;font-weight:800;color:var(--navyDeep);overflow-wrap:break-word;word-break:normal;max-width:100%">${esc(x.customer || 'Customer')}</div>
+        <div class="hint">Job ${esc(x.card || '–')}${x.order ? ' · Order ' + esc(x.order) : ''}</div></div>
       ${row('When', when)}${row('Site', esc(x.site || ''))}${row('Contact', esc(x.contact || ''))}
       ${x.todo ? todoBox(x.todo) : ''}
       ${x.notes ? row('Notes', esc(x.notes).replace(/\n/g, '<br>')) : ''}

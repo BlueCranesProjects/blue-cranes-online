@@ -170,7 +170,7 @@
   .phdel{border:1.5px solid var(--bad);background:#fff;color:var(--bad);border-radius:8px;padding:0 14px;font-weight:700;font-size:13px}
   #pdfBtn.done{background:var(--ok);color:#fff}
   .sech{display:flex;align-items:center;gap:8px;width:100%;font:inherit;font-size:13px;font-weight:800;color:var(--navy);text-transform:uppercase;letter-spacing:.6px;padding:12px;border:1px solid var(--line);border-left:4px solid var(--yellow);background:#f4f6fb;border-radius:10px;cursor:pointer;text-align:left}
-  .sech .sc{margin-left:auto;font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;padding:3px 9px;border-radius:999px;background:#fff;color:#4a5370;border:1px solid var(--line)}
+  .sech .sc{white-space:nowrap;flex-shrink:0;margin-left:auto;font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;padding:3px 9px;border-radius:999px;background:#fff;color:#4a5370;border:1px solid var(--line)}
   .sech .sc.full{background:var(--ok);border-color:var(--ok);color:#fff}
   .sech .chev{font-size:14px;transition:transform .2s}
   .sech.open .chev{transform:rotate(180deg)}
@@ -185,6 +185,8 @@
     #items{column-count:2;column-gap:28px}
     #items .item{break-inside:avoid}
   }
+  /* small phones (rule: README "Small phones"): no logo in the report header, so the report's name fits */
+  @media (max-width:380px){ #logoImg{display:none} .hrow{gap:8px;padding:10px 12px} }
 </style>
 </head>
 <body>

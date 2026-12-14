@@ -13,7 +13,8 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     [U]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
     'users/u-abccoza':{ email:'a@bc.co.za', name:'Office Admin' }, 'users/u-abccoza/items/profile':{ kind:'profile', name:'Office Admin', signature:SIG },
     'jobs/J-DH':{ card:'C125308', order:'4502911868', customer:'Durbanville Hills', site:'Durbanville', tech:'tiaan@bc.co.za', date:D, status:'done', sheetDate:D, task:'Installation / repairs', doneAt:D + 'T12:00:00.000Z' },
-    [U + '/items/eq-' + D + '_C125308']:{ kind:'equipment', id:D + '_C125308', sched:'A_J-DH', date:D, job:'C125308', customer:'Durbanville Hills', location:'Durbanville', tech:'Tiaan van Tonder', task:'Installation / repairs', savedAt:1, rows } };
+    [U + '/items/eq-' + D + '_C125308']:{ kind:'equipment', id:D + '_C125308', sched:'A_J-DH', date:D, job:'C125308', customer:'Durbanville Hills', location:'Durbanville', tech:'Tiaan van Tonder', task:'Installation / repairs', savedAt:1, rows },
+    [U + '/items/crane-DH1']:{ kind:'crane', job:'C125308', state:{ type:'LOAD TEST', f:{ jobno:'C125308', serial:'DH 1', customer:'Durbanville Hills' } } } };
   const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
   const a = await ctx.newPage(); const errs = []; a.on('pageerror', e => errs.push(String(e))); a.on('dialog', d => d.accept());
   await a.clock.install({ time:new Date('2026-12-14T09:00:00+02:00') });
@@ -24,6 +25,10 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('helpers: combined task has inventory, repairs alone not', await a.evaluate(() => BC.taskHasInv('Installation / repairs + Load test') && !BC.taskHasInv('Installation / repairs') && BC.taskAllIn('Installation / repairs', ['Installation / repairs']) && !BC.taskAllIn('Installation / repairs + Load test', ['Installation / repairs'])));
   check('repairs job: inventory shows, but no Certificates button', await a.locator('[data-invpdf="J-DH"]').count() === 1 && await a.locator('[data-certs="J-DH"]').count() === 0);
   check('finished job has ✎ Task', await a.locator('[data-chtask="J-DH"]').count() === 1);
+  // the crane report on this repairs job → a warning with + Add Load test (we change the task with ✎ Task below instead)
+  check('warning: reports on a repairs job, with + Add Load test', /report done on an Installation \/ repairs job/.test(await a.innerText('.ltwarn').catch(() => '')) && await a.locator('[data-addlt="J-DH"]').count() === 1, await a.innerText('.ltwarn').catch(() => 'none'));
+  if (SH) await a.locator('tr[data-dayrow="' + D + '"]').first().screenshot({ path:SH + '/warn.png' });
+
   await a.click('[data-chtask="J-DH"]'); await a.waitForTimeout(300);
   const opts = await a.$$eval('#ctSel option', o => o.map(x => x.textContent));
   check('task list has the combinations', ['Inspection + Load test', 'Service + Load test', 'Installation / repairs + Load test', 'Breakdown + Load test'].every(t => opts.includes(t)), opts.join(' | '));
@@ -31,7 +36,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.selectOption('#ctSel', 'Installation / repairs + Load test'); await a.click('#ctSave'); await a.waitForTimeout(1500);
   check('saved on the job (old task kept as taskWas)', DB['jobs/J-DH'].task === 'Installation / repairs + Load test' && DB['jobs/J-DH'].taskWas === 'Installation / repairs', JSON.stringify(DB['jobs/J-DH'].task));
   await open();
-  check('now the Certificates button shows', await a.locator('[data-certs="J-DH"]').count() === 1);
+  check('now the Certificates button shows, and the warning is gone', await a.locator('[data-certs="J-DH"]').count() === 1 && await a.locator('.ltwarn').count() === 0);
   if (SH) await a.locator('tr[data-dayrow="' + D + '"]').first().screenshot({ path:SH + '/row.png' });
   const [dl] = await Promise.all([a.waitForEvent('download', { timeout:60000 }), a.click('[data-certs="J-DH"]')]);
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'combo-')), 'c.pdf'); await dl.saveAs(out);

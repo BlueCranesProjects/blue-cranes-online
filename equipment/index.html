@@ -59,6 +59,7 @@
   .empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:14px}
   .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
   .modal{background:#fff;border-radius:16px 16px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:560px;display:flex;flex-direction:column;gap:12px}
+  .modal{max-height:100vh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}   /* small phones with the keyboard open: the pop-up scrolls instead of losing its top */
   .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--navyDeep);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;z-index:30;max-width:90%}
   .st{flex:1;height:46px;border-radius:10px;border:2px solid var(--field);background:#fff;color:var(--muted);font-weight:800;font-size:15px;font-family:inherit;cursor:pointer}
   .st.on-safe{background:var(--ok);border-color:var(--ok);color:#fff}
@@ -232,6 +233,8 @@
     addB.onclick = add; inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); const hit = matches(), q = inp.value.trim(); if (q && hit.length && !ls.some(x => locKey(x) === locKey(q))) close(hit[0]); else add(); } };
     const nn = m.querySelector('#mNone'); if (nn) nn.onclick = () => close('');
     m.querySelector('#mNo').onclick = () => close(null);
+    // with the keyboard open the screen is short: keep the search box at the top of the pop-up
+    inp.onfocus = () => setTimeout(() => { const mm = m.querySelector('.modal'); if (mm) mm.scrollTop = 0; }, 300);
     setTimeout(() => inp.focus(), 50);
   }
   // rows in location order, with a heading row per location (for the PDF)
@@ -1029,7 +1032,7 @@
         <button class="btn primary" id="add">${ICON.plus} Add item</button>
         ${(l.rows || []).length ? `<button class="btn secondary" id="copy" style="width:auto;padding:0 14px">Copy last</button>` : ''}
       </div>
-      <span class="hint">“Copy last” adds a new item with the same description, manufacturer and SWL – just enter the serial nr.</span>
+      <span class="hint">“Copy last” adds a new item with the same description, manufacturer and SWL – with the next free number when the last item has one.</span>
     </main>
     ${sel ? `<div class="bar" style="flex-direction:column;align-items:center;gap:6px"><div class="row" style="width:100%;max-width:560px;justify-content:space-between;align-items:center">
         <b style="font-size:15px">${sel.size} selected</b>
@@ -1516,7 +1519,10 @@
     // a supply: new items start Safe with the client's next item number (rule: README "Supply equipment")
     const supNew = () => isSup(l) ? { serial:supNextNo(l), status:'SAFE' } : {};
     $('add').onclick = () => addRow(Object.assign({ id:rowId(), serial:'', desc:'', make:'', swl:'', status:'', loc:curLoc() }, supNew()));
-    const cp = $('copy'); if (cp) cp.onclick = () => { const p = l.rows[l.rows.length - 1]; addRow(Object.assign({ id:rowId(), serial:'', desc:p.desc, make:p.make, swl:p.swl, status:'', loc:curLoc() || p.loc || '' }, supNew(), isSup(l) ? { len:p.len || '', hol:p.hol || '' } : {})); };
+    // Copy last (rule: README "Inventory – auto item number"): when the last item has a number, the copy gets the next free one (SH 16 → SH 17)
+    const cp = $('copy'); if (cp) cp.onclick = () => { const p = l.rows[l.rows.length - 1]; const r = Object.assign({ id:rowId(), serial:'', desc:p.desc, make:p.make, swl:p.swl, status:'', loc:curLoc() || p.loc || '' }, supNew(), isSup(l) ? { len:p.len || '', hol:p.hol || '' } : {});
+      if (!isSup(l) && !String(r.serial || '').trim() && /\d\s*$/.test(String(p.serial || ''))){ r.serial = autoNo(l, r); r.autoNo = true; }
+      addRow(r); };
     // description: the same type search as the manufacturer, from the standard descriptions and every description used before, in capitals
     app.querySelectorAll('[data-ds]').forEach(inp => { if (inp.readOnly) return; const i = Number(inp.dataset.ds), box = document.getElementById('dss' + i);
       const show = () => { const q = UP(inp.value), all = S.descs || []; const hits = !q ? [] : all.filter(x => x.startsWith(q)).concat(all.filter(x => !x.startsWith(q) && x.includes(q))).filter(x => x !== q).slice(0, 8);
