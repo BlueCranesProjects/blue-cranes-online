@@ -197,6 +197,9 @@ Everything for a person is under `users/{uid}/items/`:
 - A job is still quoted when it has an order nr, whatever N/Q says (the hint under the box says so). An existing job opens split into its number and N/Q; a typed C is not doubled.
 - The technician's **Unplanned job** form on the phone has the same C + N/Q box (14 Dec 2026). Office (planned) jobs keep their job card read-only on the phone; internal jobs have no job card. The box always shows the whole number. Test: tests/browser/tech-card.test.js.
 
+## Inventory – downloads folded (rule)
+- On the client's inventory (equipment/) the downloads at the bottom (Save PDF – whole job, zip, inventory PDF, certificates, Excel, By type / By site, Equipment for quote) are folded behind one small **⬇ Downloads** button (14 Dec 2026); tapping it opens them, tapping again folds them. Paper jobs the same. Tests open it with `#dlTog` first.
+
 ## Remove a day (rule)
 - Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
 
