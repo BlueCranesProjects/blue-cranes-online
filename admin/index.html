@@ -203,7 +203,7 @@
   const swlIn = (v, unit) => { const n = typeof v === 'number' ? v : /^\s*\d+([.,]\d+)?\s*$/.test(String(v == null ? '' : v)) ? Number(String(v).trim().replace(',', '.')) : NaN;
     if (!isNaN(n) && unit === 't' && n <= 100) return String(Math.round(n * 1000)); return swlText(v); };
   const swlText = v => { if (v == null || v === '') return ''; if (typeof v === 'number') return String(Math.round(v * 1000) / 1000); const tn = /^(?:swl\s*)?(\d+(?:[.,]\d+)?)\s*(?:t|ton|tons|tonne|tonnes)\.?(?:\s*swl)?$/i.exec(String(v).trim()); if (tn) return String(Math.round(Number(tn[1].replace(',', '.')) * 1000)); const t = String(v).trim().replace(/\s*kgs?\.?$/i, ''); return /^[\d\s.,]+$/.test(t) ? t.replace(/\s/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.') : t; };
-  const invJobs = () => { const from = keyOf(new Date(Date.now() - 864e5)); return S.jobs.filter(j => j.status !== 'done' && j.date >= from).sort((a, b) => (a.date + (a.time || '99') + a.customer).localeCompare(b.date + (b.time || '99') + b.customer)); };
+  const invJobs = () => { const from = keyOf(new Date(Date.now() - 864e5)); return S.jobs.filter(j => !j.internal && j.status !== 'done' && j.date >= from).sort((a, b) => (a.date + (a.time || '99') + a.customer).localeCompare(b.date + (b.time || '99') + b.customer)); };
   // Reads our template, an export, or a customer's own "census" sheet: the heading row may be lower down (title lines above it),
   // tonnage like "1,5 TON" / "250KG" becomes kg, and a line with only a description is a note on the item above it.
   // headings differ from client to client: exact names first, then by what the heading contains
@@ -784,28 +784,28 @@
   const normTask = t => t === 'Repairs' ? 'Installation / repairs' : (t || '');   // jobs saved before 9 Dec as Repairs
   // "Runs until": a calendar for the job's last day; the job keeps its number of working days (Mon–Fri, the first day always counts)
   const MAX_DAYS = 30;
-  function workDaysTo(start, end, sk){ if (!start || !end || end <= start) return 1; let n = 1, k = start;
-    while (k < end && n < MAX_DAYS){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6 && !(sk && BC.holidayName(k))) n++; } return n; }
+  function workDaysTo(start, end, sk){ sk = sk || {}; const rm = new Set(sk.skip || []); if (!start || !end || end <= start) return 1; let n = 1, k = start;
+    while (k < end && n < MAX_DAYS){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6 && !(sk.skipHol && BC.holidayName(k)) && !rm.has(k)) n++; } return n; }
   const shortDay = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' });
-  function untilHint(start, n, sk){ if (!start) return 'Pick the start date first'; const ds = jobDays({ date:start, days:n, skipHol:sk });
+  function untilHint(start, n, sk){ sk = sk || {}; if (!start) return 'Pick the start date first'; const ds = jobDays({ date:start, days:n, skipHol:sk.skipHol, skip:sk.skip });
     const hol = ds.filter(d => BC.holidayName(d)).map(d => shortDay(d) + ' is a public holiday (' + BC.holidayName(d) + ')');
-    return (n < 2 ? '1 day · ' + shortDay(start) : n + ' working days · ' + shortDay(ds[0]) + ' – ' + shortDay(ds[ds.length - 1]) + (sk ? ' (weekends and public holidays skipped)' : ' (weekends skipped)')) + (hol.length ? ' · ⚠ ' + hol.join(' · ') : ''); }
-  const skOf = o => (S[o] || {}).skipHol === true;
-  const daysField = (id, attr, v, start) => { const sk = skOf(attr === 'data-nj' ? 'nj' : 'ed'), n = Math.min(MAX_DAYS, Math.max(1, Number(v) || 1)), ds = start ? jobDays({ date:start, days:n, skipHol:sk }) : [];
+    return (n < 2 ? '1 day · ' + shortDay(start) : n + ' working days · ' + shortDay(ds[0]) + ' – ' + shortDay(ds[ds.length - 1]) + (sk.skipHol ? ' (weekends and public holidays skipped)' : ' (weekends skipped)') + ((sk.skip || []).length ? ' · removed: ' + sk.skip.map(shortDay).join(', ') : '')) + (hol.length ? ' · ⚠ ' + hol.join(' · ') : ''); }
+  const skOf = o => ({ skipHol:(S[o] || {}).skipHol === true, skip:(S[o] || {}).skip || [] });
+  const daysField = (id, attr, v, start) => { const sk = skOf(attr === 'data-nj' ? 'nj' : 'ed'), n = Math.min(MAX_DAYS, Math.max(1, Number(v) || 1)), ds = start ? jobDays({ date:start, days:n, skipHol:sk.skipHol, skip:sk.skip }) : [];
     return `<div class="field"><label for="${id}">Runs until <span style="font-weight:400">(last day)</span></label><input type="date" id="${id}" data-until="${attr === 'data-nj' ? 'nj' : 'ed'}" value="${esc(ds[ds.length - 1] || '')}" ${start ? `min="${esc(start)}" max="${esc(jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1])}"` : 'disabled'}><div class="hint" id="${id}H">${esc(untilHint(start, n, sk))}</div></div>`; };
   const untilStart = o => { const d = document.getElementById(o === 'nj' ? 'njDate' : 'edDate'); return (d && d.value) || (S[o] || {}).date || ''; };
   // the start date changed: the job keeps its number of days, so the last day moves with it
   function syncUntil(o){ const el = document.querySelector(`[data-until="${o}"]`); if (!el) return; const st = S[o] || {}, start = untilStart(o), n = Math.min(MAX_DAYS, Math.max(1, Number(st.days) || 1));
-    const sk = skOf(o); if (!start){ el.disabled = true; el.value = ''; } else { const ds = jobDays({ date:start, days:n, skipHol:sk }); el.disabled = false; el.min = start; el.max = jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1]; el.value = ds[ds.length - 1]; }
+    const sk = skOf(o); if (!start){ el.disabled = true; el.value = ''; } else { const ds = jobDays({ date:start, days:n, skipHol:sk.skipHol, skip:sk.skip }); el.disabled = false; el.min = start; el.max = jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1]; el.value = ds[ds.length - 1]; }
     const h = document.getElementById(el.id + 'H'); if (h) h.textContent = untilHint(start, n, sk); }
   function wireUntil(){ document.querySelectorAll('[data-until]').forEach(el => { el.onchange = () => { const o = el.dataset.until, st = S[o] || (S[o] = {});
-    delete st.skipHol; if (!el.value){ st.days = 1; } else st.days = workDaysTo(untilStart(o), el.value); syncUntil(o); }; }); }
+    delete st.skipHol; if (!el.value){ st.days = 1; } else st.days = workDaysTo(untilStart(o), el.value, skOf(o)); syncUntil(o); }; }); }
   // a job over several days with a public holiday on one of its later days: ask the office whether to move the job up one day
   // (skipHol true) or work on the holiday (skipHol false). Asked again only when the date or the days change. (rule: README "Public holidays")
   function askHolidays(st){ return new Promise(res => { const n = Math.max(1, Number(st.days) || 1);
     if (n < 2 || !st.date || st.skipHol === true || st.skipHol === false) return res(st.skipHol);
-    const plain = jobDays({ date:st.date, days:n }), hol = plain.slice(1).filter(d => BC.holidayName(d)); if (!hol.length) return res(undefined);
-    const moved = jobDays({ date:st.date, days:n, skipHol:true });
+    const plain = jobDays({ date:st.date, days:n, skip:st.skip }), hol = plain.slice(1).filter(d => BC.holidayName(d)); if (!hol.length) return res(undefined);
+    const moved = jobDays({ date:st.date, days:n, skipHol:true, skip:st.skip });
     const ov = document.createElement('div'); ov.id = 'holAsk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
     ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(11,53,117,.45);display:flex;align-items:center;justify-content:center;padding:16px';
     ov.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:440px;width:100%;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)">
@@ -818,6 +818,13 @@
     document.body.appendChild(ov); const done = v => { ov.remove(); res(v); };
     ov.querySelector('#holYes').onclick = () => done(true); ov.querySelector('#holNo').onclick = () => done(false); ov.querySelector('#holCancel').onclick = () => done('cancel'); }); }
   function jobDays(j){ return BC.jobDays(j, 999); }
+  // remove one day from a job over several days (rule: README "Remove a day"): the job gets one day shorter, the other days stay as they are.
+  // Not for a day already worked or the day it is busy on.
+  const canRemoveDay = (j, d) => !j.unplanned && j.status !== 'done' && (Number(j.days) || 1) > 1 && !(j.parts || []).includes(d) && !(j.status === 'busy' && j.sheetDate === d) && jobDays(j).includes(d);
+  const rmDayBtn = (j, d) => canRemoveDay(j, d) ? `<button class="x" data-rmday="${esc(j.id)}" data-d="${esc(d)}" title="Take this day off the job – the job gets one day shorter" aria-label="Remove this day from the job">✕ Remove day</button>` : '';
+  function dayRemoved(j, d){ const ds = jobDays(j), i = ds.indexOf(d), n = ds.length; if (i < 0 || n < 2) return null;
+    const date = i === 0 ? ds[1] : j.date; let skip = (j.skip || []).slice(); if (i > 0 && i < n - 1) skip.push(d);
+    skip = [...new Set(skip)].filter(k => k > date).sort(); return { date, days:n - 1, skip }; }
   function daysLine(j){ const n = Math.max(1, Number(j.days) || 1), parts = j.parts || []; if (n < 2 && !parts.length) return '';
     const ds = jobDays(j), range = n > 1 ? niceDate(ds[0]).replace(/,? \d{4}$/, '') + ' – ' + niceDate(ds[ds.length - 1]).replace(/,? \d{4}$/, '') : '';
     return [n > 1 ? n + ' days (' + range + ')' : '', parts.length ? parts.length + (parts.length === 1 ? ' day' : ' days') + ' worked' : ''].filter(Boolean).join(' · '); }
@@ -855,7 +862,7 @@
     const tsKey = String(j.tech || '').toLowerCase() + '|' + td, tsSeen = S._tsSeen && S._tsSeen.has(tsKey);
     const ts = !tsSeen && jobStarted(j) && td <= keyOf(new Date()) && (g || techUid(j)) && (S._tsSeen ? S._tsSeen.add(tsKey) : 1) ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-tsday="${esc(j.id)}" data-d="${esc(td)}" title="The technician's time sheet for the whole day">⬇ Time sheet (day)</button>` : '';
     const cardLbl = (j.task === 'Delivery / supply' || (g && g.list && g.list.signoff && g.list.signoff.card && g.list.signoff.card.type === 'Delivery / supply')) ? '⬇ Delivery note' : '⬇ Report &amp; time card';
-    const cardB = (j.status === 'done' || S.signs[j.id]) && d === finishDay(j) && (g || techUid(j)) ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-cardpdf="${esc(j.id)}">${cardLbl}</button>` : '';
+    const cardB = !j.internal && (j.status === 'done' || S.signs[j.id]) && d === finishDay(j) && (g || techUid(j)) ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-cardpdf="${esc(j.id)}">${cardLbl}</button>` : '';
     if (!g || !g.list || d !== finishDay(j)) return ts || cardB ? `<div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap">${cardB}${ts}</div>` : '';
     const B = (attr, label) => `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" ${attr}="${esc(j.id)}">${label}</button>`;
     const nfl = (g.fl || []).length, nlt = (g.fl || []).filter(r => r.state.type === 'LOAD TEST').length;
@@ -1351,7 +1358,7 @@
       S.busy = false; render(); };
   }
   // the job form: clients already worked for (past jobs and the client inventories), and the details of their latest job
-  const custNames = () => { const m = new Map(); (S.jobs || []).forEach(j => { const k = BC.custKey(j.customer || ''); if (k && !m.has(k)) m.set(k, String(j.customer).trim()); });
+  const custNames = () => { const m = new Map(); (S.jobs || []).forEach(j => { if (j.internal) return; const k = BC.custKey(j.customer || ''); if (k && !m.has(k)) m.set(k, String(j.customer).trim()); });
     ((S.reg && S.reg.clients) || []).forEach(c => { if (c.key && !m.has(c.key)) m.set(c.key, c.name); }); return [...m.values()].sort((a, b) => a.localeCompare(b)); };
   const lastJobOf = name => { const k = BC.custKey(name || ''); if (!k) return null; return (S.jobs || []).filter(j => !j.unplanned && BC.custKey(j.customer || '') === k && j.id !== S.editJob).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; };
   // job card number (rule: README "Job card number"): always starts with C; N = not quoted, Q = quoted, at the end
@@ -1512,9 +1519,9 @@
             h = `<tr class="dayh" data-day="${esc(d)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="6"><span class="dch" style="display:inline-block;transform:rotate(${open ? 0 : -90}deg)">▾</span> ${esc(niceDate(d))}${d === keyOf(new Date()) ? ' <span class="pill busy" style="margin-left:6px">Today</span>' : ''}${BC.holidayName(d) ? ` <span class="pill hol" style="margin-left:6px;background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">🎉 ${esc(BC.holidayName(d))}</span>` : ''}<span class="dsum">${sum}</span></td></tr>`; }
           lastDate = d;
           if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div>${d === finishDay(j) ? signLine(j) : ''}${progLine(j, d)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
-            <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button>` : ''}</td></tr>`;
-          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td>${j.unplanned ? '' : `<input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}>`}</td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.unplanned ? ' <span class="pill busy" style="margin-left:4px;background:#FFF4D6;color:#7A5A00" title="Started by the technician on the phone">Unplanned</span>' : ''}${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(normTask(j.task))}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}${j.sign && j.task === 'Inspection' ? ' · ✍ sign existing' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${finishDay(j) === j.date ? signLine(j) : ''}${progLine(j, j.date)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
-            <td style="white-space:nowrap">${j.unplanned ? '<span class="hint">Started on the phone</span>' : j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Installation / repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ` : ''}${j.unplanned || j.status !== 'done' ? '' : `<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button>`}</td></tr>`; }).join('')}
+            <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${rmDayBtn(j, d)}` : ''}</td></tr>`;
+          return h + `<tr data-dayrow="${esc(j.date)}" ${open ? '' : 'style="display:none"'}><td>${j.unplanned ? '' : `<input type="checkbox" data-sel="${esc(j.id)}" aria-label="Select job" ${S.sel.has(j.id) ? 'checked' : ''}>`}</td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b>${j.internal ? ' <span class="pill" style="margin-left:4px;background:#E3EAF5;color:#0B3575" title="Own work on the technician\'s time sheet (no client)">Internal · time sheet</span>' : j.unplanned ? ' <span class="pill busy" style="margin-left:4px;background:#FFF4D6;color:#7A5A00" title="Started by the technician on the phone">Unplanned</span>' : ''}${j.task ? ` <span class="pill plan" style="margin-left:4px">${esc(normTask(j.task))}${Number(j.freq) === 3 ? ' · 3 monthly' : ''}${j.sign && j.task === 'Inspection' ? ' · ✍ sign existing' : ''}</span>` : ''}<div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.order ? 'Order ' + j.order : '', j.site, j.contact, (j.inv || []).length && !S.invProg[j.id] ? j.inv.length + ' inventory items' : ''].filter(Boolean).join(' · '))}</div>${daysLine(j) ? `<div class="hint" style="color:var(--navy);font-weight:700">📅 ${esc(daysLine(j))}</div>` : ''}${progBar(j)}${finishDay(j) === j.date && !j.internal ? signLine(j) : ''}${progLine(j, j.date)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${st(j)}</td>
+            <td style="white-space:nowrap">${j.internal ? '<span class="hint">From the time sheet</span>' : j.unplanned ? '<span class="hint">Started on the phone</span>' : j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button> ${['Service', 'Repairs', 'Installation / repairs', 'Breakdown', 'Delivery / supply'].includes(j.task) ? '' : `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-invadd="${esc(j.id)}" aria-label="Import the client's inventory for this job">⬆ ${(j.inv || []).length ? 'Inventory (' + j.inv.length + ')' : 'Add inventory'}</button>`} ${rmDayBtn(j, j.date)}` : ''}${j.unplanned || j.status !== 'done' ? '' : `<button class="x" data-del="${esc(j.id)}" aria-label="Remove job">🗑 Remove</button>`}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="empty">No jobs loaded for this period.</div>'}
     </section></main>`;
   }
@@ -1759,7 +1766,7 @@
     const rf = $('refresh'); if (rf) rf.onclick = async () => { await refreshJobs(); progAt = 0; render(); toast('Updated'); };
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
       if (!S.users.length) await refreshUsers();
-      S.editJob = j.id; S.invAdd = null; S._jcq = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '', skipHol:j.skipHol === true || j.skipHol === false ? j.skipHol : undefined }; render(); window.scrollTo(0, 0); });
+      S.editJob = j.id; S.invAdd = null; S._jcq = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '', skipHol:j.skipHol === true || j.skipHol === false ? j.skipHol : undefined, skip:(j.skip || []).slice() }; render(); window.scrollTo(0, 0); });
     { const ci = document.getElementById('edCard'); if (ci && S.ed){ const q = () => (app.querySelector('[data-jcq][aria-pressed="true"]') || {}).dataset?.jcq || 'N';
         ci.oninput = () => { S.ed.card = cardOf(ci.value, q()); if (/^c/i.test(ci.value)) ci.value = ci.value.replace(/^c\s*/i, ''); };
         app.querySelectorAll('[data-jcq]').forEach(b => b.onclick = () => { S.ed.card = cardOf(ci.value, b.dataset.jcq); S._jcq = b.dataset.jcq; render(); }); } }
@@ -1796,6 +1803,10 @@
       } catch(err){ console.error(err); toast('Saving failed' + (err && err.code ? ' (' + err.code + ')' : '') + ' – check the Firebase rules'); }
       S.busy = false; render(); };
     app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeJobs([b.dataset.del]));
+    app.querySelectorAll('[data-rmday]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.rmday), d = b.dataset.d; if (!j) return; const ch = dayRemoved(j, d); if (!ch) return;
+      if (!confirm('Remove ' + shortDay(d) + ' from ' + (j.customer || j.card || 'this job') + '?\n\nThe job then runs ' + ch.days + (ch.days === 1 ? ' day' : ' days') + ': ' + jobDays(Object.assign({}, j, ch)).map(shortDay).join(', ') + '.')) return;
+      try { await window.Cloud.putJobs([{ id:j.id, date:ch.date, days:ch.days, skip:ch.skip.length ? ch.skip : null, updatedAt:new Date().toISOString(), changedBy:window.Cloud.email() }]); toast('Day removed – ' + ch.days + (ch.days === 1 ? ' day' : ' days') + ' left'); await refreshJobs(); render(); }
+      catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); } });
     app.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { c.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel); render(); });
     const sa = $('selAll'); if (sa) sa.onchange = () => { app.querySelectorAll('[data-sel]').forEach(c => sa.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel)); render(); };
     const sn = $('selNone'); if (sn) sn.onclick = () => { S.sel.clear(); render(); };
@@ -1845,12 +1856,17 @@
     try { if (!S.users.length) await refreshUsers(); } catch(e){}
     const from = keyOf(new Date(Date.now() - 60 * 864e5)), out = [], paper = {};
     await Promise.all((S.users || []).map(async u => { let sheets = []; try { sheets = (await C.listKindOf(u.uid, 'sheet')).map(d => d.data || {}); } catch(e){ return; }
-      sheets.filter(sh => sh && sh.date && sh.date >= from).forEach(sh => (sh.jobs || []).forEach((x, i) => {
+      sheets.filter(sh => sh && sh.date && sh.date >= from).forEach(sh => { const jobs = sh.jobs || [];
+        // a filled-in time sheet always shows its day on the schedule (rule: README "Time sheet days on the schedule"): internal jobs (Workshop, Office …) as their own rows, a sheet without jobs as "Time sheet"
+        const intRow = (x, i, name) => out.push({ id:'U_' + u.uid + '_' + sh.date + '_' + i, unplanned:true, internal:true, tech:u.email, date:sh.date, sheetDate:sh.date, time:x && x.startedAt ? new Date(x.startedAt).toTimeString().slice(0, 5) : (sh.clockIn || ''), card:'', customer:name, task:'', status:!x || (x.done && !x.cont) ? 'done' : 'busy', startedAt:(x && x.startedAt) || '' });
+        if (!jobs.length && (sh.firstOdo || sh.clockIn)) intRow(null, 'sheet', 'Time sheet – no jobs');
+        jobs.forEach((x, i) => { if (x && (x.internal || INT_NAME.test(String(x.customer || x.desc || '')) || INT_NAME.test(String(x.card || ''))) && !/^A_/.test(String(x.sched || ''))) intRow(x, i, String(x.customer || x.desc || x.card || 'Internal').trim()); });
+        jobs.forEach((x, i) => {
         if (x && x.paperSigned) paper[/^A_/.test(String(x.sched || '')) ? String(x.sched).slice(2) : 'U_' + u.uid + '_' + sh.date + '_' + i] = x.paperSigned;   // signed on a paper job card
         if (!x || x.internal || INT_NAME.test(String(x.customer || x.desc || '')) || INT_NAME.test(String(x.card || '')) || /^A_/.test(String(x.sched || '')) || !(x.card || x.customer)) return;
         out.push({ id:'U_' + u.uid + '_' + sh.date + '_' + i, unplanned:true, tech:u.email, date:sh.date, sheetDate:sh.date, time:x.startedAt ? new Date(x.startedAt).toTimeString().slice(0, 5) : '',
           card:x.card || '', customer:x.customer || '', site:x.site || '', contact:x.contact || '', order:x.order || '', notes:x.notes || '', task:x.task || '', status:x.done && !x.cont ? 'done' : 'busy', cont:!!x.cont,
-          doneAt:x.doneAt || '', startedAt:x.startedAt || '' }); })); }));
+          doneAt:x.doneAt || '', startedAt:x.startedAt || '' }); }); }); }));
     S.jobs = (S.jobs || []).filter(j => !j.unplanned).concat(out); S.paper = paper;
   }
 
