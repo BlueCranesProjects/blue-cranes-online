@@ -28,6 +28,7 @@
   h1,h2{font-family:Montserrat,sans-serif;font-weight:900;margin:0;text-transform:uppercase}
   h1{font-size:20px;line-height:1.15} h2{font-size:15px;color:var(--navyDeep)}
   main{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px;padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+  body.dlShut main{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .field{display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -1006,11 +1007,12 @@
         <button class="btn secondary" id="selSet" ${sel.size ? '' : 'disabled'} style="flex:1">📍 Location</button>
         <button class="btn secondary" id="selDel" ${sel.size ? '' : 'disabled'} style="flex:1;color:var(--bad);border-color:var(--bad)">🗑 Remove</button></div>
         <span class="hint">Tap items to select or deselect them.</span></div>` :
-    PAPER ? `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button class="btn navy" id="certOnly">${ICON.pdf} Certificates PDF</button>
+    !S.dlOpen ? `<div class="bar" style="padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))"><button type="button" id="dlTog" aria-expanded="${!!S.dlOpen}" style="border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);font-weight:800;font-size:14px;font-family:inherit;padding:8px 18px;cursor:pointer">⬇ Downloads ${S.dlOpen ? '▾' : '▴'}</button></div>` :
+    PAPER ? `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button type="button" id="dlTog" aria-expanded="${!!S.dlOpen}" style="border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);font-weight:800;font-size:14px;font-family:inherit;padding:8px 18px;cursor:pointer">⬇ Downloads ${S.dlOpen ? '▾' : '▴'}</button><button class="btn navy" id="certOnly">${ICON.pdf} Certificates PDF</button>
       <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center"><button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF</button>
       <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button>
       ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div><div style="display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--label)">Inventory list: ${[['type', 'By type'], ['site', 'By site']].map(([k, t]) => `<button type="button" data-lay="${k}" aria-pressed="${layoutOf(l) === k}" style="border:1.5px solid var(--navy);border-radius:999px;background:${layoutOf(l) === k ? 'var(--navy)' : '#fff'};color:${layoutOf(l) === k ? '#fff' : 'var(--navy)'};font-weight:700;font-size:12px;font-family:inherit;padding:2px 10px;cursor:pointer">${t}</button>`).join('')}</div></div>` :
-    `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button class="btn navy" id="pdf">${ICON.pdf} Save PDF – whole job</button>
+    `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button type="button" id="dlTog" aria-expanded="${!!S.dlOpen}" style="border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);font-weight:800;font-size:14px;font-family:inherit;padding:8px 18px;cursor:pointer">⬇ Downloads ${S.dlOpen ? '▾' : '▴'}</button><button class="btn navy" id="pdf">${ICON.pdf} Save PDF – whole job</button>
       <div style="display:flex;gap:18px"><button type="button" id="pdfZip" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Download as zip folder</button>
       <button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF only</button>
       ${noCerts(l) && !(isSignOnly(l) && (l.rows || []).some(r => r.status && certItemOf(l, r))) ? '' : `<button type="button" id="certOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Certificates PDF</button>`}
@@ -1389,6 +1391,7 @@
     if (!same) savePos();
     if ((S.view === 'inventory' || S.view === 'customer' || (S.view === 'list' && S.cur && isSignOnly(S.cur))) && !S.regTried && cloudOK()) loadReg();
     app.innerHTML = S.view === 'signoff' && S.cur ? vSignoff(S.cur) : S.view === 'inventory' ? vInventory() : S.view === 'customer' ? vCustomer() : S.view === 'gate' ? vGate() : vList();
+    document.body.classList.toggle('dlShut', !!document.getElementById('dlTog') && !S.dlOpen);
     let to = 0;
     if (same) to = y; else { try { to = Number(sessionStorage.getItem(posKey(S.view))) || 0; } catch(e){} }
     lastView = S.view; window.scrollTo(0, to); wire();
@@ -1551,6 +1554,7 @@
       catch(e){ toast('Could not read that photo'); } });
     app.querySelectorAll('[data-nophoto]').forEach(b => b.onclick = () => { const i = Number(b.dataset.nophoto); const r = l.rows[i]; confirmBox('Remove the photo of item ' + (i + 1) + '?', 'Remove photo', () => { if (r.photo) photoDel(r.photo); r.photo = ''; saveList(l, true); render(); }); });
     app.querySelectorAll('img[data-pid]').forEach(im => photoGet(im.dataset.pid).then(d => { if (d) im.src = d; else im.alt = 'Photo not on this phone yet'; }));
+    if ($('dlTog')) $('dlTog').onclick = () => { S.dlOpen = !S.dlOpen; render(); };
     if (!$('pdfOnly')) return;
     $('pdfOnly').onclick = () => { saveList(l, true); listPdf(l, $('pdfOnly')); };
     if ($('certOnly')) $('certOnly').onclick = async () => { const b = $('certOnly'), old = b.textContent; saveList(l, true);
