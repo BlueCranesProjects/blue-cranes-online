@@ -55,6 +55,14 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('phone: Fri 11 Dec shows Workshop (Internal)', /Workshop/.test(b11) && /Internal/.test(b11) && !/Nothing planned/.test(b11), b11);
   check('phone: Thu 10 Dec shows "Time sheet – no jobs"', /Time sheet – no jobs/.test(b10), b10);
   if (SH) await p.screenshot({ path:SH + '/phone.png' });
+  check('phone: WORKED CO (started 9 Dec, not worked 10–11 Dec) is not on 10 or 11 Dec', !/WORKED CO/.test(b10) && !/WORKED CO/.test(b11));
+  // next week: THREE DAY CO (21 + 23 Dec after removing the 22nd) – each day its own number
+  await p.click('[data-week="7"]').catch(() => {}); await p.click('[data-week="7"]').catch(() => {}); await p.waitForTimeout(500);
+  await p.evaluate(() => { const x = document.getElementById('dayAll'); if (x && /Open/.test(x.textContent)) x.click(); }); await p.waitForTimeout(500);
+  const b21 = await body('2026-12-21'), b23 = await body('2026-12-23');
+  check('phone: THREE DAY CO shows Day 1 of 2 on Mon 21 and Day 2 of 2 on Wed 23', /THREE DAY CO[\s\S]*Day 1 of 2/.test(b21) && /THREE DAY CO[\s\S]*Day 2 of 2/.test(b23), JSON.stringify([b21.slice(0, 160), b23.slice(0, 160)]));
+  await p.click('[data-week="-7"]').catch(() => {}); await p.click('[data-week="-7"]').catch(() => {}); await p.waitForTimeout(500);
+  await p.evaluate(() => { const x = document.getElementById('dayAll'); if (x && /Open/.test(x.textContent)) x.click(); }); await p.waitForTimeout(500);
   await p.click('[data-detail="2026-12-11"]'); await p.waitForTimeout(600);
   check('tapping it opens that day\'s time sheet', /11 Dec/i.test(await p.innerText('header')) || /Workshop/.test(await p.innerText('main')), (await p.innerText('header')).slice(0, 80));
   await p.goBack().catch(() => {}); await p.waitForTimeout(400);
