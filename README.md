@@ -195,6 +195,12 @@ Everything for a person is under `users/{uid}/items/`:
 ## Job card number (rule)
 - In Admin's job form the Job card box always starts with **C**; the office types only the number and taps **N** (not quoted – hours are billed, the default) or **Q** (quoted – no hours billed). It is saved as e.g. C125300N or C125300Q.
 - A job is still quoted when it has an order nr, whatever N/Q says (the hint under the box says so). An existing job opens split into its number and N/Q; a typed C is not doubled.
+- The technician's **Unplanned job** form on the phone has the same C + N/Q box (14 Dec 2026). Office (planned) jobs keep their job card read-only on the phone; internal jobs have no job card. The box always shows the whole number. Test: tests/browser/tech-card.test.js.
+
+## Public holidays (rule)
+- South African public holidays (`BC.holidays` / `BC.holidayName` in shared/app.js; a holiday on a Sunday moves to the Monday) show with 🎉 and their name on Admin's schedule day rows and on the phone's Schedule week (14 Dec 2026).
+- Runs until: the hint warns when a holiday falls inside the job.
+- Saving a job over several days with a public holiday on day 2 or later asks the office: **Move it up – skip the holiday** (`job.skipHol = true`: the job's days skip public holidays, so it finishes later) or **Keep it – work on the holiday** (`skipHol = false`), or Cancel. Asked once; changing the date or the last day asks again. The working days come from `BC.jobDays` (Admin `jobDays`, phone `workDays`). Test: tests/browser/holidays.test.js.
 
 ## Signed on paper (rule)
 - A job the client signed on a paper job card: on the phone, History → ✍ To sign → **✓ Signed on paper** on that job. It leaves the To sign list; nothing is emailed.
