@@ -12,6 +12,22 @@
   // Christmas look (rule: README "Christmas look"): 1 Dec – 6 Jan every year, on every page (phone and Admin). Only the screen
   // changes – a Santa hat, trees, snowflakes and lights on the top bar, a greetings banner and snow on Home (navy and yellow stay); PDFs, reports and certificates never change.
   // ?xmas=1 / ?xmas=0 in the address forces it on / off (for checking).
+  // South African public holidays (a holiday on a Sunday moves to the Monday) – used by the schedule (rule: README "Public holidays")
+  const _hol = {}; const _p2 = n => String(n).padStart(2, '0');
+  BC.holidays = y => { if (_hol[y]) return _hol[y];
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const em = Math.floor((h + l - 7 * m + 114) / 31), ed = ((h + l - 7 * m + 114) % 31) + 1;
+    const key = dt => dt.getFullYear() + '-' + _p2(dt.getMonth() + 1) + '-' + _p2(dt.getDate());
+    const out = {}; const add = (dt, n) => { out[key(dt)] = n; if (dt.getDay() === 0){ const mo = new Date(dt); mo.setDate(mo.getDate() + 1); out[key(mo)] = n + ' (observed)'; } };
+    [[1,1,"New Year's Day"],[3,21,'Human Rights Day'],[4,27,'Freedom Day'],[5,1,"Workers' Day"],[6,16,'Youth Day'],[8,9,"National Women's Day"],[9,24,'Heritage Day'],[12,16,'Day of Reconciliation'],[12,25,'Christmas Day'],[12,26,'Day of Goodwill']].forEach(([mo, dd, n]) => add(new Date(y, mo - 1, dd), n));
+    const es = new Date(y, em - 1, ed); const gf = new Date(es); gf.setDate(es.getDate() - 2); const fd = new Date(es); fd.setDate(es.getDate() + 1);
+    out[key(gf)] = 'Good Friday'; out[key(fd)] = 'Family Day';
+    return _hol[y] = out; };
+  BC.holidayName = k => (k && BC.holidays(Number(String(k).slice(0, 4)))[k]) || '';
+  // the working days of a job: the first day always counts, then Mon–Fri; public holidays are skipped only when the office said so (j.skipHol)
+  BC.jobDays = (j, max) => { const n = Math.min(max || 30, Math.max(1, Number(j && j.days) || 1)); const out = [j.date]; const d = new Date(j.date + 'T12:00:00');
+    while (out.length < n){ d.setDate(d.getDate() + 1); const k = d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate()), wd = d.getDay();
+      if (wd !== 0 && wd !== 6 && !(j.skipHol && BC.holidayName(k))) out.push(k); } return out; };
   BC.season = (d) => { const q = /[?&]xmas=([01])/.exec(location.search); if (q) return q[1] === '1'; d = d || new Date(); const m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); };
   const SVG = b => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + b + '</svg>');
   const TREE = (x, y, k) => '<g transform="translate(' + x + ' ' + y + ') scale(' + k + ')"><rect x="8" y="22" width="4" height="5" fill="#7A4A21"/><path d="M10 2 L19 23 H1 Z" fill="#1E7A46"/><path d="M10 2 L16 15 H4 Z" fill="#2E9B5A"/>'

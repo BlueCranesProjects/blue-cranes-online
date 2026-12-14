@@ -52,7 +52,7 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
   .hint{font-size:12.5px;color:var(--muted);line-height:1.45} .warn{font-size:13px;color:var(--bad);font-weight:600}
   .jcard{display:flex;align-items:stretch;border:1.5px solid var(--field);border-radius:12px;background:#fff;overflow:hidden}.jcard:focus-within{border-color:var(--yellow);box-shadow:0 0 0 3px rgba(251,210,32,.35)}
-  .jcard .pre{display:flex;align-items:center;padding:0 4px 0 14px;font-weight:800;font-size:17px;color:var(--navyDeep)}.jcard input{flex:1;min-width:0;border:0 !important;box-shadow:none !important;padding-left:2px;font-weight:700;letter-spacing:.02em}
+  .jcard .pre{display:flex;align-items:center;padding:0 4px 0 14px;font-weight:800;font-size:17px;color:var(--navyDeep)}.field:has(>.jcard){flex:1 0 250px;min-width:250px}.jcard input{flex:1;min-width:10ch;border:0 !important;box-shadow:none !important;padding-left:2px;font-weight:700;letter-spacing:.02em}
   .jcard .jq{display:flex;gap:4px;padding:5px}.jcard .jq button{min-width:42px;border:1.5px solid var(--field);border-radius:9px;background:#fff;font:inherit;font-weight:800;color:var(--muted);cursor:pointer}.jcard .jq button[aria-pressed="true"]{background:var(--navyDeep);border-color:var(--navyDeep);color:#fff}
   .edh{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);border-bottom:1px solid var(--line);padding:6px 0 4px;margin-top:4px}
   .edh ~ .row{align-items:flex-start} .edh ~ .row > .field > label{min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -422,6 +422,7 @@
   // a job made here, from the inventory tab, for one technician
   function newJob(){ const n = S.nj; const tech = String(n.tech || '').trim().toLowerCase(); const customer = String(n.customer || S.invCust || '').trim();
     const j = { date:n.date || keyOf(new Date()), time:String(n.time || '').trim(), card:String(n.card || '').trim(), customer, contact:String(n.contact || '').trim(), email:String(n.email || '').trim().toLowerCase(), order:String(n.order || '').trim(), site:String(n.site || '').trim(), notes:String(n.notes || '').trim(), todo:String(n.todo || '').trim(), task:String(n.task || ''), days:Math.max(1, Number(n.days) || 1), tech };
+    if (n.skipHol === true || n.skipHol === false) j.skipHol = n.skipHol;
     j.ready = !!(j.date && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(tech) && customer && TASKS.includes(j.task)); j.id = jobId(j); return j; }
   function newJobForm(){ const j = newJob();
     return `<div class="row"><div class="field"><label for="njDate">Date</label><input type="date" id="njDate" data-nj="date" value="${esc(j.date)}"></div>
@@ -783,22 +784,40 @@
   const normTask = t => t === 'Repairs' ? 'Installation / repairs' : (t || '');   // jobs saved before 9 Dec as Repairs
   // "Runs until": a calendar for the job's last day; the job keeps its number of working days (Mon–Fri, the first day always counts)
   const MAX_DAYS = 30;
-  function workDaysTo(start, end){ if (!start || !end || end <= start) return 1; let n = 1, k = start;
-    while (k < end && n < MAX_DAYS){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6) n++; } return n; }
+  function workDaysTo(start, end, sk){ if (!start || !end || end <= start) return 1; let n = 1, k = start;
+    while (k < end && n < MAX_DAYS){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6 && !(sk && BC.holidayName(k))) n++; } return n; }
   const shortDay = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' });
-  function untilHint(start, n){ if (!start) return 'Pick the start date first'; const ds = jobDays({ date:start, days:n });
-    return n < 2 ? '1 day · ' + shortDay(start) : n + ' working days · ' + shortDay(ds[0]) + ' – ' + shortDay(ds[ds.length - 1]) + ' (weekends skipped)'; }
-  const daysField = (id, attr, v, start) => { const n = Math.min(MAX_DAYS, Math.max(1, Number(v) || 1)), ds = start ? jobDays({ date:start, days:n }) : [];
-    return `<div class="field"><label for="${id}">Runs until <span style="font-weight:400">(last day)</span></label><input type="date" id="${id}" data-until="${attr === 'data-nj' ? 'nj' : 'ed'}" value="${esc(ds[ds.length - 1] || '')}" ${start ? `min="${esc(start)}" max="${esc(jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1])}"` : 'disabled'}><div class="hint" id="${id}H">${esc(untilHint(start, n))}</div></div>`; };
+  function untilHint(start, n, sk){ if (!start) return 'Pick the start date first'; const ds = jobDays({ date:start, days:n, skipHol:sk });
+    const hol = ds.filter(d => BC.holidayName(d)).map(d => shortDay(d) + ' is a public holiday (' + BC.holidayName(d) + ')');
+    return (n < 2 ? '1 day · ' + shortDay(start) : n + ' working days · ' + shortDay(ds[0]) + ' – ' + shortDay(ds[ds.length - 1]) + (sk ? ' (weekends and public holidays skipped)' : ' (weekends skipped)')) + (hol.length ? ' · ⚠ ' + hol.join(' · ') : ''); }
+  const skOf = o => (S[o] || {}).skipHol === true;
+  const daysField = (id, attr, v, start) => { const sk = skOf(attr === 'data-nj' ? 'nj' : 'ed'), n = Math.min(MAX_DAYS, Math.max(1, Number(v) || 1)), ds = start ? jobDays({ date:start, days:n, skipHol:sk }) : [];
+    return `<div class="field"><label for="${id}">Runs until <span style="font-weight:400">(last day)</span></label><input type="date" id="${id}" data-until="${attr === 'data-nj' ? 'nj' : 'ed'}" value="${esc(ds[ds.length - 1] || '')}" ${start ? `min="${esc(start)}" max="${esc(jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1])}"` : 'disabled'}><div class="hint" id="${id}H">${esc(untilHint(start, n, sk))}</div></div>`; };
   const untilStart = o => { const d = document.getElementById(o === 'nj' ? 'njDate' : 'edDate'); return (d && d.value) || (S[o] || {}).date || ''; };
   // the start date changed: the job keeps its number of days, so the last day moves with it
   function syncUntil(o){ const el = document.querySelector(`[data-until="${o}"]`); if (!el) return; const st = S[o] || {}, start = untilStart(o), n = Math.min(MAX_DAYS, Math.max(1, Number(st.days) || 1));
-    if (!start){ el.disabled = true; el.value = ''; } else { const ds = jobDays({ date:start, days:n }); el.disabled = false; el.min = start; el.max = jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1]; el.value = ds[ds.length - 1]; }
-    const h = document.getElementById(el.id + 'H'); if (h) h.textContent = untilHint(start, n); }
+    const sk = skOf(o); if (!start){ el.disabled = true; el.value = ''; } else { const ds = jobDays({ date:start, days:n, skipHol:sk }); el.disabled = false; el.min = start; el.max = jobDays({ date:start, days:MAX_DAYS })[MAX_DAYS - 1]; el.value = ds[ds.length - 1]; }
+    const h = document.getElementById(el.id + 'H'); if (h) h.textContent = untilHint(start, n, sk); }
   function wireUntil(){ document.querySelectorAll('[data-until]').forEach(el => { el.onchange = () => { const o = el.dataset.until, st = S[o] || (S[o] = {});
-    if (!el.value){ st.days = 1; } else st.days = workDaysTo(untilStart(o), el.value); syncUntil(o); }; }); }
-  function jobDays(j){ const n = Math.max(1, Number(j.days) || 1); const out = [j.date]; let k = j.date;
-    while (out.length < n){ const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + 1); k = keyOf(d); const wd = d.getDay(); if (wd !== 0 && wd !== 6) out.push(k); } return out; }
+    delete st.skipHol; if (!el.value){ st.days = 1; } else st.days = workDaysTo(untilStart(o), el.value); syncUntil(o); }; }); }
+  // a job over several days with a public holiday on one of its later days: ask the office whether to move the job up one day
+  // (skipHol true) or work on the holiday (skipHol false). Asked again only when the date or the days change. (rule: README "Public holidays")
+  function askHolidays(st){ return new Promise(res => { const n = Math.max(1, Number(st.days) || 1);
+    if (n < 2 || !st.date || st.skipHol === true || st.skipHol === false) return res(st.skipHol);
+    const plain = jobDays({ date:st.date, days:n }), hol = plain.slice(1).filter(d => BC.holidayName(d)); if (!hol.length) return res(undefined);
+    const moved = jobDays({ date:st.date, days:n, skipHol:true });
+    const ov = document.createElement('div'); ov.id = 'holAsk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(11,53,117,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:440px;width:100%;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)">
+      <div style="font-weight:800;font-size:18px;color:var(--navyDeep)">Public holiday on this job</div>
+      <div>${hol.map(d => `<b>${esc(shortDay(d))}</b> is ${esc(BC.holidayName(d))} – day ${plain.indexOf(d) + 1} of ${n}.`).join('<br>')}</div>
+      <div class="hint">Move the job up ${hol.length === 1 ? '1 day' : hol.length + ' days'}? It then finishes on <b>${esc(shortDay(moved[moved.length - 1]))}</b> instead of ${esc(shortDay(plain[plain.length - 1]))}.</div>
+      <button class="btn primary" type="button" id="holYes">Move it up – skip the holiday</button>
+      <button class="btn secondary" type="button" id="holNo">Keep it – work on the holiday</button>
+      <button type="button" id="holCancel" style="border:0;background:none;color:var(--navy);font:inherit;font-weight:700;padding:8px;cursor:pointer">Cancel</button></div>`;
+    document.body.appendChild(ov); const done = v => { ov.remove(); res(v); };
+    ov.querySelector('#holYes').onclick = () => done(true); ov.querySelector('#holNo').onclick = () => done(false); ov.querySelector('#holCancel').onclick = () => done('cancel'); }); }
+  function jobDays(j){ return BC.jobDays(j, 999); }
   function daysLine(j){ const n = Math.max(1, Number(j.days) || 1), parts = j.parts || []; if (n < 2 && !parts.length) return '';
     const ds = jobDays(j), range = n > 1 ? niceDate(ds[0]).replace(/,? \d{4}$/, '') + ' – ' + niceDate(ds[ds.length - 1]).replace(/,? \d{4}$/, '') : '';
     return [n > 1 ? n + ' days (' + range + ')' : '', parts.length ? parts.length + (parts.length === 1 ? ' day' : ' days') + ' worked' : ''].filter(Boolean).join(' · '); }
@@ -1490,7 +1509,7 @@
         ${rows.map(r => { const j = r.j, d = r.d, open = dayOpen(d); let h = '';
           if (d !== lastDate){ const dl = rows.filter(x => x.d === d).map(x => x.extra ? { status:(x.j.parts || []).includes(d) || x.j.status === 'done' ? 'done' : x.j.status === 'busy' && !x.j.cont && x.j.sheetDate === d ? 'busy' : 'planned' } : x.j), nd = dl.filter(x => x.status === 'done').length, nb = dl.filter(x => x.status === 'busy').length;
             const sum = [dl.length + (dl.length === 1 ? ' job' : ' jobs'), nb ? nb + ' busy' : '', nd ? nd + ' done' : '', dl.length - nd - nb ? (dl.length - nd - nb) + ' planned' : ''].filter(Boolean).join(' · ');
-            h = `<tr class="dayh" data-day="${esc(d)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="6"><span class="dch" style="display:inline-block;transform:rotate(${open ? 0 : -90}deg)">▾</span> ${esc(niceDate(d))}${d === keyOf(new Date()) ? ' <span class="pill busy" style="margin-left:6px">Today</span>' : ''}<span class="dsum">${sum}</span></td></tr>`; }
+            h = `<tr class="dayh" data-day="${esc(d)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="6"><span class="dch" style="display:inline-block;transform:rotate(${open ? 0 : -90}deg)">▾</span> ${esc(niceDate(d))}${d === keyOf(new Date()) ? ' <span class="pill busy" style="margin-left:6px">Today</span>' : ''}${BC.holidayName(d) ? ` <span class="pill hol" style="margin-left:6px;background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">🎉 ${esc(BC.holidayName(d))}</span>` : ''}<span class="dsum">${sum}</span></td></tr>`; }
           lastDate = d;
           if (r.extra) return h + `<tr data-dayrow="${esc(d)}" ${open ? '' : 'style="display:none"'}><td></td><td>${esc(j.time || '–')}</td><td><b>${esc(j.customer || '')}</b><div class="hint">${esc([j.card ? 'Job ' + j.card : '', j.site].filter(Boolean).join(' · '))}</div><div class="hint" style="color:var(--navyDeep);font-weight:700">📅 Day ${r.n} of ${Math.max(1, Number(j.days) || 1)} – started ${esc(niceDate(j.date).replace(/,? \d{4}$/, ''))}</div>${d === finishDay(j) ? signLine(j) : ''}${progLine(j, d)}</td><td>${esc(nameOf(j.tech) || j.tech)}</td><td>${dayPill(r)}</td>
             <td style="white-space:nowrap">${j.status !== 'done' ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-edit="${esc(j.id)}" aria-label="Change job">✎ Edit</button>` : ''}</td></tr>`;
@@ -1720,7 +1739,7 @@
     wirePrint($); wireMail($); wirePaper($); wireSupply($); wireAdmins($); wireTechs($); wireClients($);
     const ij = $('ij'); if (ij) ij.onchange = () => { S.invJob = ij.value; render(); };
     wireUntil();
-    app.querySelectorAll('[data-nj]').forEach(el => { const upd = () => { S.nj[el.dataset.nj] = el.value; if (el.dataset.nj === 'date') syncUntil('nj'); const b = $('iload'); if (b){ const j = newJob(); const n = (S.inv || []).filter(r => !r.errs.length).length; b.disabled = !(j.ready && !S.busy); b.textContent = schedLabel(j, n); } if (el.dataset.nj === 'task') render(); };
+    app.querySelectorAll('[data-nj]').forEach(el => { const upd = () => { S.nj[el.dataset.nj] = el.value; if (el.dataset.nj === 'date'){ delete S.nj.skipHol; syncUntil('nj'); } const b = $('iload'); if (b){ const j = newJob(); const n = (S.inv || []).filter(r => !r.errs.length).length; b.disabled = !(j.ready && !S.busy); b.textContent = schedLabel(j, n); } if (el.dataset.nj === 'task') render(); };
       el.oninput = upd; el.onchange = upd; });
     const fi = $('ifile'); if (fi) fi.onchange = async () => { const file = fi.files && fi.files[0]; fi.value = ''; if (!file) return;
       try { const r = await readInv(file); const oldSite = S.invSite || '', oldN = S.invNotes || ''; S.book = { inv:r }; S.invFile = file.name; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || ''; S.invSkip = r.skipped || [];
@@ -1729,8 +1748,9 @@
         render(); }
       catch(e){ console.error(e); toast(e && e.userMsg ? e.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
     const il = $('iload'); if (il) il.onclick = async () => {
+      { const v = await askHolidays(S.nj); if (v === 'cancel') return; if (v === true || v === false) S.nj.skipHol = v; }
       const isNew = true; const job = newJob(); if (!job.ready) return; const ok = ['Inspection', 'Load test'].includes(job.task) ? (S.inv || []).filter(r => !r.errs.length) : []; S.busy = true; render();
-      try { const now = new Date().toISOString(); const base = !isNew ? {} : Object.assign({ date:job.date, time:job.time, card:job.card, customer:job.customer, contact:job.contact, email:job.email, order:job.order || '', site:job.site || '', notes:job.notes, todo:job.todo || '', days:job.days || 1, task:job.task, freq:['Inspection', 'Load test'].includes(job.task) && Number(S.nj.freq) === 3 ? 3 : 6, sign:job.task === 'Inspection' && !!S.nj.sign, tech:job.tech, loadedBy:window.Cloud.email() }, S.jobs.some(x => x.id === job.id) ? {} : { status:'planned', createdAt:now });
+      try { const now = new Date().toISOString(); const base = !isNew ? {} : Object.assign({ date:job.date, time:job.time, card:job.card, customer:job.customer, contact:job.contact, email:job.email, order:job.order || '', site:job.site || '', notes:job.notes, todo:job.todo || '', days:job.days || 1, task:job.task, freq:['Inspection', 'Load test'].includes(job.task) && Number(S.nj.freq) === 3 ? 3 : 6, sign:job.task === 'Inspection' && !!S.nj.sign, skipHol:job.skipHol === true || job.skipHol === false ? job.skipHol : null, tech:job.tech, loadedBy:window.Cloud.email() }, S.jobs.some(x => x.id === job.id) ? {} : { status:'planned', createdAt:now });
         await window.Cloud.putJobs([Object.assign({ ...base, id:job.id, updatedAt:now }, ok.length ? { inv:ok.map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; }), invSite:S.invSite || '', invAt:now } : {})]);
         toast(isNew ? 'Job scheduled for ' + (nameOf(job.tech) || job.tech) + (ok.length ? ' with ' + ok.length + ' items' : '') : ok.length + ' items loaded for ' + (job.customer || job.card)); if (isNew){ S.nj = { sign:'1' }; S.invJob = ''; S.tab = 'jobs'; } S.inv = null; S.invFile = ''; S.invSite = ''; S.invCust = ''; S.invSkip = []; await refreshJobs();
       } catch(e){ console.error(e); toast('Loading failed' + (e && e.code ? ' (' + e.code + ')' : '') + ' – check the Firebase rules'); }
@@ -1739,11 +1759,11 @@
     const rf = $('refresh'); if (rf) rf.onclick = async () => { await refreshJobs(); progAt = 0; render(); toast('Updated'); };
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
       if (!S.users.length) await refreshUsers();
-      S.editJob = j.id; S.invAdd = null; S._jcq = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; render(); window.scrollTo(0, 0); });
+      S.editJob = j.id; S.invAdd = null; S._jcq = null; S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '', skipHol:j.skipHol === true || j.skipHol === false ? j.skipHol : undefined }; render(); window.scrollTo(0, 0); });
     { const ci = document.getElementById('edCard'); if (ci && S.ed){ const q = () => (app.querySelector('[data-jcq][aria-pressed="true"]') || {}).dataset?.jcq || 'N';
         ci.oninput = () => { S.ed.card = cardOf(ci.value, q()); if (/^c/i.test(ci.value)) ci.value = ci.value.replace(/^c\s*/i, ''); };
         app.querySelectorAll('[data-jcq]').forEach(b => b.onclick = () => { S.ed.card = cardOf(ci.value, b.dataset.jcq); S._jcq = b.dataset.jcq; render(); }); } }
-    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = (ev) => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date') syncUntil('ed'); if (el.dataset.ed === 'task') render();
+    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = (ev) => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date'){ delete S.ed.skipHol; syncUntil('ed'); } if (el.dataset.ed === 'task') render();
       if (el.dataset.ed === 'customer' && ev && ev.type === 'change'){ const lj = lastJobOf(el.value); if (!lj) return; const got = [];
         [['site', 'edSite', 'site'], ['contact', 'edCon', 'contact'], ['email', 'edEmail', 'email']].forEach(([f, id, w]) => { if (!String(S.ed[f] || '').trim() && lj[f]){ S.ed[f] = lj[f]; const x = document.getElementById(id); if (x) x.value = lj[f]; got.push(w); } });
         if (got.length) toast('Filled ' + got.join(', ') + ' from the last job for ' + (lj.customer || 'this client')); } }; });
@@ -1764,10 +1784,11 @@
       if (!String(e.customer || '').trim() && !String(e.card || '').trim()) return toast('Fill in the customer or the job card');
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(tech)) return toast('Choose the technician');
       if (!TASKS.includes(e.task || '')) return toast('Choose the task');
+      { const v = await askHolidays(e); if (v === 'cancel') return; if (v === true || v === false) e.skipHol = v; }
       S.busy = true; render();
       try { const now = new Date().toISOString();
         if (isNew){ j.id = jobId({ date:e.date, card:String(e.card || '').trim(), customer:String(e.customer || '').trim(), tech }); }
-        const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), todo:String(e.todo || '').trim(), days:Math.max(1, Number(e.days) || 1), task:e.task, freq:['Inspection', 'Load test'].includes(e.task) && Number(e.freq) === 3 ? 3 : 6, sign:e.task === 'Inspection' && !!e.sign, updatedAt:now, changedBy:window.Cloud.email() };
+        const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), todo:String(e.todo || '').trim(), days:Math.max(1, Number(e.days) || 1), task:e.task, freq:['Inspection', 'Load test'].includes(e.task) && Number(e.freq) === 3 ? 3 : 6, sign:e.task === 'Inspection' && !!e.sign, skipHol:e.skipHol === true || e.skipHol === false ? e.skipHol : null, updatedAt:now, changedBy:window.Cloud.email() };
         if (j.status !== 'busy') upd.tech = tech;
         if (isNew && !S.jobs.some(x => x.id === j.id)) Object.assign(upd, { status:'planned', createdAt:now, loadedBy:window.Cloud.email() });
         await window.Cloud.putJobs([upd]); toast(isNew ? 'Job scheduled' : 'Job changed'); await refreshJobs(); S.busy = false;

@@ -77,6 +77,9 @@
   .stepper .val{flex:1;height:56px;border-radius:12px;background:#fff;border:1.5px solid var(--field);display:flex;align-items:center;justify-content:center;font-family:Montserrat,sans-serif;font-size:26px;font-weight:800}
   .cond{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0}
   .seg{display:flex;gap:6px}
+  .jcard{display:flex;align-items:stretch;border:1.5px solid var(--field);border-radius:12px;background:#fff;overflow:hidden}.jcard:focus-within{border-color:var(--yellow);box-shadow:0 0 0 3px rgba(251,210,32,.35)}
+  .jcard .pre{display:flex;align-items:center;padding:0 4px 0 14px;font-weight:800;font-size:17px;color:var(--navyDeep)}.jcard input{flex:1;min-width:10ch;border:0 !important;box-shadow:none !important;padding-left:2px;font-weight:700;letter-spacing:.02em}
+  .jcard .jq{display:flex;gap:4px;padding:5px}.jcard .jq button{min-width:42px;border:1.5px solid var(--field);border-radius:9px;background:#fff;font:inherit;font-weight:800;color:var(--muted);cursor:pointer}.jcard .jq button[aria-pressed="true"]{background:var(--navyDeep);border-color:var(--navyDeep);color:#fff}
   .seg button{width:48px;height:44px;border-radius:10px;font-family:inherit;font-size:17px;font-weight:700;background:#fff;color:var(--muted);border:1.5px solid var(--field);cursor:pointer}
   .seg button[aria-pressed="true"].A{background:var(--A);border-color:var(--A);color:#fff}
   .seg button[aria-pressed="true"].W{background:var(--W);border-color:var(--W);color:#fff}
@@ -248,7 +251,7 @@
     if (!list) return;
     const seen = {};
     list.forEach(j => { const id = 'A_' + j.id; seen[id] = 1; const old = state.schedule[id] || {};
-      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, sign:!!(j.sign && j.task === 'Inspection'), days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
+      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, sign:!!(j.sign && j.task === 'Inspection'), skipHol:j.skipHol === true, days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
       if (old._sent == null) x._sent = j.status || 'planned';
       // a job continued on another phone / tablet: the days worked and the pause come from the office copy
       if (Array.isArray(j.parts) && j.parts.length){ x.parts = [...new Set([...(old.parts || []), ...j.parts])].sort(); }
@@ -365,8 +368,7 @@
   // multi-day jobs (rule: README "Multi-day jobs"): a job the office plans for several days shows on each working day (Mon–Fri)
   // from its date; a job that was continued (Continue tomorrow) shows on today – and its other planned days – until it is finished.
   // Days already worked are on their own time sheets (x.parts), so they never show it as "to do" again.
-  function workDays(x){ const n = Math.min(30, Math.max(1, Number(x && x.days) || 1)); const out = [x.date]; let k = x.date;
-    while (out.length < n){ k = addDays(k, 1); const wd = new Date(k + 'T12:00:00').getDay(); if (wd !== 0 && wd !== 6) out.push(k); } return out; }
+  function workDays(x){ return BC.jobDays(x, 30); }   // Mon–Fri; public holidays skipped when the office moved the job up (x.skipHol)
   function onDay(x, key){ if (!x || !x.date) return false; if (x.done) return x.date === key || (x.parts || []).includes(key);
     const parts = x.parts || [], last = parts[parts.length - 1] || '';
     if (parts.includes(key) || (last && key <= last)) return false;
@@ -900,6 +902,9 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       <button type="button" data-jobedit="${state.jobIdx}" style="border:0;background:none;color:var(--muted);font-weight:600;font-size:14px;font-family:inherit;padding:10px;cursor:pointer">⋯ Edit job details</button>
     </div></main>`;
   }
+  // job card: C + number + N (not quoted) or Q (quoted) – same as Admin's job form (rule: README "Job card number")
+  const cardParts = v => { const m = /^\s*C?\s*(.*?)\s*([NQ])?\s*$/i.exec(String(v || '')) || []; return { no:String(m[1] || '').toUpperCase().replace(/\s+/g, ''), q:String(m[2] || 'N').toUpperCase() }; };
+  const cardOf = (no, q) => { no = String(no || '').toUpperCase().replace(/^C/, '').replace(/[NQ]$/, '').replace(/\s+/g, ''); return no ? 'C' + no + (q === 'Q' ? 'Q' : 'N') : ''; };
   function viewJob(){
     const key = curKey(); const sh = state.sheets[key]; if (!sh || !checkDone(sh)){ return viewToday(); }
     const editing = state.jobIdx != null; const p = !editing && state.prefill ? state.schedule[state.prefill] : null;
@@ -934,7 +939,9 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
             <label for="customer" style="margin-top:8px">Or type it</label><input id="customer" autocomplete="off" placeholder="e.g. Stock take" value="${esc(j.customer || '')}">
             <span class="hint">No job card, client sign-off, inventory or reports – just the time.</span><input id="card" type="hidden" value=""></div>` : `
         ${locked ? `<div class="hint" style="display:flex;gap:8px;align-items:center;color:var(--label)">${ICON.cal}<span>From your schedule. Job card no., customer and contact can only be changed on the Schedule tab.</span></div>` : ''}
-        <div class="field"><label for="card">Job card no.</label><input id="card" value="${esc(j.card)}" ${ro}></div>
+        ${locked ? `<div class="field"><label for="card">Job card no.</label><input id="card" value="${esc(j.card)}" ${ro}></div>` : (() => { const c = cardParts(j.card); return `<div class="field"><label for="cardNo">Job card</label><div class="jcard"><span class="pre" aria-hidden="true">C</span><input id="cardNo" value="${esc(c.no)}" inputmode="numeric" autocomplete="off" placeholder="125260" aria-label="Job card number after the C">
+          <div class="jq" role="group" aria-label="Quoted?"><button type="button" data-jcq="N" aria-pressed="${c.q === 'N'}" title="Not quoted – hours are billed">N</button><button type="button" data-jcq="Q" aria-pressed="${c.q === 'Q'}" title="Quoted – no hours billed">Q</button></div></div>
+          <input id="card" type="hidden" value="${esc(j.card || '')}"><span class="hint">N = not quoted (hours billed) · Q = quoted</span></div>`; })()}
         <div class="field"><label for="customer">Customer</label><input id="customer" autocomplete="organization" value="${esc(j.customer||j.desc||'')}" ${ro}></div>
         ${locked && j.contact ? `<div class="field"><label for="contact">Contact person</label><input id="contact" value="${esc(j.contact)}" ${ro}></div>` : ''}
         ${!locked ? `<div class="field"><label for="contactIn">Contact person (optional)</label><input id="contactIn" autocomplete="name" value="${esc(j.contact || '')}"></div>` : ''}
@@ -1074,7 +1081,7 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
           <div style="display:flex;align-items:center;gap:6px">
             <button type="button" data-day="${k}" aria-expanded="${open}" style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;font:inherit;text-align:left;cursor:pointer;color:inherit;min-height:44px">
               <span style="font-size:17px;color:var(--navy);display:inline-block;width:10px;transition:transform .15s;${open ? 'transform:rotate(90deg)' : ''}" aria-hidden="true">›</span>
-              <span style="font-family:Montserrat,sans-serif;font-weight:800;font-size:14px;text-transform:uppercase;color:var(--navyDeep);white-space:nowrap">${esc(niceDate(k))}</span>
+              <span style="font-family:Montserrat,sans-serif;font-weight:800;font-size:14px;text-transform:uppercase;color:var(--navyDeep);white-space:nowrap">${esc(niceDate(k))}</span>${holidayName(k) ? `<span class="pill" style="padding:2px 8px;font-size:11px;background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">🎉 ${esc(holidayName(k))}</span>` : ''}
               ${isT ? '<span class="pill prog" style="padding:2px 8px;font-size:11px">Today</span>' : ''}
               <span class="hint" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${items.length ? 'color:var(--navy);font-weight:700' : ''}">${open ? '' : esc(sum)}</span></button>
             </div>
@@ -2044,6 +2051,10 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
     };
 
     const jf = document.getElementById('jobForm');
+    { const ci = document.getElementById('cardNo'), ch = document.getElementById('card');
+      if (ci && ch){ const q = () => (app.querySelector('[data-jcq][aria-pressed="true"]') || {}).dataset?.jcq || 'N';
+        ci.oninput = () => { if (/^c/i.test(ci.value)) ci.value = ci.value.replace(/^c\s*/i, ''); ch.value = cardOf(ci.value, q()); };
+        app.querySelectorAll('[data-jcq]').forEach(b => b.onclick = () => { app.querySelectorAll('[data-jcq]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); ch.value = cardOf(ci.value, b.dataset.jcq); }); } }
     if (jf){
       const val = document.getElementById('hrsVal');
       document.getElementById('minus').onclick = () => { state._hrs = Math.max(0, Math.ceil(state._hrs * 4 - 1e-6) / 4 - 0.25); /* 15 min steps, onto the quarter hour */ val.textContent = fmtHM(state._hrs); };
