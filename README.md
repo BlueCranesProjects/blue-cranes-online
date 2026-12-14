@@ -197,6 +197,12 @@ Everything for a person is under `users/{uid}/items/`:
 - A job is still quoted when it has an order nr, whatever N/Q says (the hint under the box says so). An existing job opens split into its number and N/Q; a typed C is not doubled.
 - The technician's **Unplanned job** form on the phone has the same C + N/Q box (14 Dec 2026). Office (planned) jobs keep their job card read-only on the phone; internal jobs have no job card. The box always shows the whole number. Test: tests/browser/tech-card.test.js.
 
+## Remove a day (rule)
+- Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
+
+## Time sheet days on the schedule (rule)
+- A day with a filled-in time sheet always shows on the schedule (14 Dec 2026). Admin → Jobs: internal jobs (Workshop, Office …) are read-only rows marked **Internal · time sheet** with ⬇ Time sheet (day), and a sheet without jobs shows **Time sheet – no jobs** (no sign-off line, no time card, not in the customer list or inventory jobs). Phone → Schedule: the sheet's jobs that are not on the schedule (internal ones too) show under that day; tapping opens the day's time sheet. Test: tests/browser/dayfix.test.js.
+
 ## Public holidays (rule)
 - South African public holidays (`BC.holidays` / `BC.holidayName` in shared/app.js; a holiday on a Sunday moves to the Monday) show with 🎉 and their name on Admin's schedule day rows and on the phone's Schedule week (14 Dec 2026).
 - Runs until: the hint warns when a holiday falls inside the job.
