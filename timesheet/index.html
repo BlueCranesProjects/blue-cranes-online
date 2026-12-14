@@ -251,7 +251,7 @@
     if (!list) return;
     const seen = {};
     list.forEach(j => { const id = 'A_' + j.id; seen[id] = 1; const old = state.schedule[id] || {};
-      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, sign:!!(j.sign && j.task === 'Inspection'), skipHol:j.skipHol === true, days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
+      const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, sign:!!(j.sign && j.task === 'Inspection'), skipHol:j.skipHol === true, skip:Array.isArray(j.skip) ? j.skip : [], days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
       if (old._sent == null) x._sent = j.status || 'planned';
       // a job continued on another phone / tablet: the days worked and the pause come from the office copy
       if (Array.isArray(j.parts) && j.parts.length){ x.parts = [...new Set([...(old.parts || []), ...j.parts])].sort(); }
@@ -1076,7 +1076,11 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
       <div class="weekfit">
       ${days.map(k => { const items = schedFor(k); const isT = k === tk; const past = k < tk; const open = dayOpen(k, tk);
         const nDone = items.filter(x => x.done).length;
-        const sum = items.length ? items.length + (items.length === 1 ? ' job' : ' jobs') + (nDone ? ' · ' + nDone + ' done' : '') + ' – ' + items.map(x => x.customer || x.card).filter(Boolean).join(', ') : 'Nothing planned';
+        // a filled-in time sheet always shows on its day (rule: README "Time sheet days on the schedule"): its jobs that are not on the schedule, internal ones too
+        const tsx = (() => { const sh = state.sheets[k]; if (!sh || !(sh.firstOdo || sh.clockIn || (sh.jobs || []).length)) return null; const ids = new Set(items.map(x => x.id));
+          const jobs = (sh.jobs || []).filter(j => !(j.sched && ids.has(j.sched))); return { jobs, none:!(sh.jobs || []).length }; })();
+        const nx = tsx ? Math.max(tsx.jobs.length, tsx.none ? 1 : 0) : 0;
+        const sum = items.length || nx ? [items.length ? items.length + (items.length === 1 ? ' job' : ' jobs') + (nDone ? ' · ' + nDone + ' done' : '') : '', nx ? (tsx.none ? 'time sheet' : tsx.jobs.length + ' on time sheet') : ''].filter(Boolean).join(' · ') + ' – ' + items.map(x => x.customer || x.card).concat(tsx ? tsx.jobs.map(j => j.customer || j.desc || j.card) : []).filter(Boolean).join(', ') : 'Nothing planned';
         return `<section class="card ${open ? 'open' : 'shut'}" style="display:flex;flex-direction:column;gap:6px;padding:4px 6px 4px 10px;${isT ? 'border:2px solid var(--navy);' : ''}${past && !isT ? 'opacity:.7;' : ''}${open && items.length ? 'padding-bottom:8px;' : ''}">
           <div style="display:flex;align-items:center;gap:6px">
             <button type="button" data-day="${k}" aria-expanded="${open}" style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;font:inherit;text-align:left;cursor:pointer;color:inherit;min-height:44px">
@@ -1091,8 +1095,12 @@ ${NO_INV.includes(j.task) ? '' : `<button class="tile light" data-fl="${state.jo
               ${x.contact ? `<span class="hint" style="color:var(--label)">Contact: ${esc(x.contact)}</span>` : ''}
               ${x.notes ? `<span class="hint">${esc(x.notes)}</span>` : ''}${x.todo ? `<span class="hint" style="color:var(--navyDeep)"><b>What to do:</b> ${esc(String(x.todo).split('\n')[0])}${String(x.todo).includes('\n') ? ' …' : ''}</span>` : ''}
               ${daysText(x) ? `<span class="hint" style="color:var(--navy);font-weight:700">${esc(daysText(x))}</span>` : ''}</span>
-              ${x.done ? '<span class="pill ok">✓ Completed</span>' : x.addedTo ? '<span class="pill warn">On sheet</span>' : x.cont ? '<span class="pill warn">Continue</span>' : x.assigned ? '<span class="pill" style="background:#E3EAF5;color:#0B3575">From office</span>' : ''}</button>`).join('')
-            : '<span class="hint" style="padding:0 0 6px 18px">Nothing planned</span>'}
+              ${x.done ? '<span class="pill ok">✓ Completed</span>' : x.addedTo ? '<span class="pill warn">On sheet</span>' : x.cont ? '<span class="pill warn">Continue</span>' : x.assigned ? '<span class="pill" style="background:#E3EAF5;color:#0B3575">From office</span>' : ''}</button>`).join('') : ''}
+          ${!open || !nx ? '' : (tsx.none ? [{ customer:'Time sheet – no jobs', internal:true, only:true }] : tsx.jobs).map(j => `<button class="job" data-detail="${esc(k)}" style="padding:10px 12px">
+              <span class="num-badge" style="width:auto;min-width:52px;padding:0 6px;font-size:13px;background:#566070">${j.startedAt ? esc(new Date(j.startedAt).toTimeString().slice(0, 5)) : '–'}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">${esc([j.internal ? '' : j.card, j.customer || j.desc].filter(Boolean).join(' · ') || 'Job')}</span></span>
+              <span class="pill" style="background:#E3EAF5;color:#0B3575">${j.only ? 'Time sheet' : j.internal ? 'Internal' : j.done ? '✓ Time sheet' : 'Time sheet'}</span></button>`).join('')}
+          ${open && !items.length && !nx ? '<span class="hint" style="padding:0 0 6px 18px">Nothing planned</span>' : ''}
         </section>`; }).join('')}
       </div>
       <div class="hint" style="text-align:center;flex:none">Jobs are scheduled by the office. Unplanned jobs: <b>+ Unplanned job</b> on the Jobs tab.</div>

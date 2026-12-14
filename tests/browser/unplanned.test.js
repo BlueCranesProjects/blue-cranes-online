@@ -27,7 +27,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const rows = await a.evaluate(() => [...document.querySelectorAll('tr[data-dayrow]')].map(tr => ({ who:(tr.querySelector('b') || {}).textContent, text:tr.innerText, btn:[...tr.querySelectorAll('button')].map(x => x.textContent.trim()), sel:!!tr.querySelector('[data-sel]') })));
   const u = rows.filter(r => r.who === 'BREAKDOWN FARM'), pl = rows.filter(r => r.who === 'PLANNED CO');
   check('the unplanned job shows once, marked Unplanned, with its job no and status Done', u.length === 1 && /Unplanned/.test(u[0].text) && /U701/.test(u[0].text) && /Done/.test(u[0].text), JSON.stringify(u));
-  check('the planned job is not shown twice; the workshop (internal) job is left out', pl.length === 1 && !rows.some(r => /Workshop/i.test(r.who || '')), rows.map(r => r.who).join(' | '));
+  check('the planned job is not shown twice; the workshop (internal) job shows once, marked Internal (since 14 Dec)', pl.length === 1 && rows.filter(r => /Workshop/i.test(r.who || '')).length === 1 && /Internal/.test(rows.find(r => /Workshop/i.test(r.who || '')).text), rows.map(r => r.who).join(' | '));
   check('unplanned: no select box and no Edit / Import / Remove buttons (read-only)', u[0] && !u[0].sel && !u[0].btn.some(t => /Edit|Import|Remove/.test(t)), u[0] && u[0].btn.join(' | '));
   check('unplanned: the job PDF / time card download is there', u[0] && u[0].btn.some(t => /Job PDF|Time card|Time sheet|All files/.test(t)), u[0] && u[0].btn.join(' | '));
   // Admin → Email: the unplanned job's waiting email can be sent, without creating an office job
