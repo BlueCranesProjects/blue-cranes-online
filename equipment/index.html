@@ -595,7 +595,7 @@
   const taskOf = l => { const t = (l && (l.task || ((!l.paper && schedOf(l)) || {}).task)) || ''; return t === 'Repairs' ? 'Installation / repairs' : t; };   // Repairs = before 9 Dec
   // an inspection that signs the client's existing certificates (rule: README "Inspection – sign existing certificates"): no new certificates
   const isSignOnly = l => !!(l && !l.paper && taskOf(l) === 'Inspection' && (l.sign || ((schedOf(l) || {}).sign)));
-  const noCerts = l => !!(l && !l.paper && (NO_CERT_TASKS.includes(taskOf(l)) || isSignOnly(l)));
+  const noCerts = l => !!(l && !l.paper && (BC.taskAllIn(taskOf(l), NO_CERT_TASKS) || isSignOnly(l)));
   // a new item found on a sign-existing inspection (rule: README "Inspection – sign existing certificates"): added on site, or marked
   // "New item" by the technician, and no certificate of its own to sign → a new inspection certificate (lifting machinery too, noted "to be load tested")
   const newOnSign = (l, r) => isSignOnly(l) && !!r && !r.sign && (!!r.newCert || !r.office);
@@ -1072,7 +1072,7 @@
       rq.onsuccess = () => { try { const g = rq.result.transaction('reports', 'readonly').objectStore('reports').getAll(); g.onsuccess = () => res(g.result || []); g.onerror = () => res([]); } catch(e){ res([]); } }; rq.onerror = () => res([]); } catch(e){ res([]); } });
   const okEmail = v => { const l = BC.mailList(v); return l.length > 0 && l.every(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)); };
   // ---------- client sign-off: the Technician's Report and Time Card (same as the paper card) ----------
-  const CARD_TYPES = ['Inspection', 'Service', 'Load test', 'Installation / repairs', 'Breakdown', 'Delivery / supply', 'N/A'];  // the job's task from Admin is filled in; N/A: other work
+  const CARD_TYPES = ['Inspection', 'Service', 'Load test', 'Installation / repairs', 'Breakdown', 'Delivery / supply', 'Inspection + Load test', 'Service + Load test', 'Installation / repairs + Load test', 'Breakdown + Load test', 'N/A'];  // the job's task from Admin is filled in; N/A: other work
   const hm = h => { const t = Math.round((Number(h) || 0) * 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const hmIn = v => { const m = /^\s*(\d{1,2})(?:[:h.,](\d{1,2}))?\s*$/.exec(String(v || '')); if (!m) return null; const mm = Number(m[2] || 0); return Number(m[1]) + (m[2] && m[2].length === 1 && /[.,]/.test(v) ? mm / 10 : mm / 60); };
   function schedOf(l){ try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); const sid = l.sched || (S.active && S.active.sched); return (sid && ts && ts.schedule && ts.schedule[sid]) || null; } catch(e){ return null; } }
@@ -1109,13 +1109,13 @@
   // any other job is quoted – no hours – when it has an order number or its job number ends in Q
   const DELIV = 'Delivery / supply';
   const quotedWhy = (l, order) => String(order || '').trim() ? 'order no ' + String(order).trim() : /q\s*$/i.test(String((l && l.job) || '')) ? 'job no ' + String(l.job).trim() + ' ends in Q' : '';
-  const autoTime = (l, type, order) => type === DELIV ? false : type === 'Breakdown' ? true : !quotedWhy(l, order);
+  const autoTime = (l, type, order) => type === DELIV ? false : BC.taskParts(type).includes('Breakdown') ? true : !quotedWhy(l, order);
   function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
     if (type === 'N/A') return '';
     // inspection, load test, service (rule: README "Job card – task and work done"): the task's heading first, then the equipment done
-    const hd = TASK_HEAD[type], eq = rows.length ? cardEquip(l) : '';
+    const hd = BC.taskParts(type).map(t => TASK_HEAD[t]).filter(Boolean).join(' + '), eq = rows.length ? cardEquip(l) : '';
     if (!rows.length) return hd || '';
-    const verb = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', 'Installation / repairs':'Installed / repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[type] || 'Inspected';
+    const verb = BC.taskParts(type).map((t, k) => { const v = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', 'Installation / repairs':'Installed / repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[t] || 'Inspected'; return k ? v.toLowerCase() : v; }).join(' and ') || 'Inspected';
     const n = st => done.filter(r => r.status === st).length, safe = n('SAFE'), uns = n('UNSAFE'), rf = n('REFURB');
     const byType = rs => { const m = new Map(); rs.forEach(r => { const g = gname(l, groupOf(r)); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, k]) => g + ': ' + k).join(', '); };
     const out = [verb + ' ' + done.length + (done.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf + nf.length ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : '', nf.length ? nf.length + ' not found' : ''].filter(Boolean).join(', ') + '.' : '.')];
@@ -1157,7 +1157,7 @@
         <div class="field"><label for="soType">Type of work</label><select id="soType">${CARD_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
         ${TASK_HEAD[d.type] ? '' : `<div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div>`}</section>
       <section class="card"><h2>${DN ? 'Items delivered / supplied' : 'Work done'}</h2><textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">${DN ? 'List what was delivered, e.g. 2 × 5T shackles.' : 'Filled in for you – change or add anything.'}</span></section>
-      ${NO_MATS.includes(d.type) || DN ? '' : `<section class="card"><h2>Materials used</h2>
+      ${BC.taskAllIn(d.type, NO_MATS) || DN ? '' : `<section class="card"><h2>Materials used</h2>
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
         <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>`}
       ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>
@@ -1175,7 +1175,7 @@
           ${d.sig ? '' : '<span class="hint" id="soPh" style="position:absolute;left:12px;top:62px;pointer-events:none">Sign here</span>'}</div>
           <div class="row" style="gap:8px"><button type="button" class="btn secondary small" id="soClr">Clear</button></div></div>
         <div class="field"><label for="soEmail">Email the ${DN ? 'delivery note' : 'reports'} to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}"><div class="hint">More than one person: put a comma between the addresses.</div>
-          <span class="hint">${DN ? 'The signed delivery note goes' : NO_CERT_TASKS.includes(d.type) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. Admin can fill it in on the job.</span></div>
+          <span class="hint">${DN ? 'The signed delivery note goes' : BC.taskAllIn(d.type, NO_CERT_TASKS) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. Admin can fill it in on the job.</span></div>
         <div class="hint" id="soReps"></div></section>
       <button class="btn primary" id="soSign" style="height:58px;font-size:18px">✓ ${SIGN_FIN ? 'Sign &amp; finish job' : 'Save sign-off'}</button>
       ${SIGN_FIN ? '<button class="btn secondary" id="soSkip">Skip – client not here</button>' : ''}
@@ -1189,7 +1189,7 @@
     $('soOrder').oninput = e => { d.order = e.target.value; keep(); };
     $('soOrder').onchange = () => { if (d.timeAuto && autoTime(l, d.type, d.order) !== !!d.timeOn) render(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; if ($('soEq')) $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
     $('soWork').oninput = e => { d.work = e.target.value; d.workAuto = false; keep(); };
-    $('soType').onchange = e => { const was = NO_MATS.includes(d.type); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); render(); };   // the boxes shown depend on the type (materials, equipment, delivery note, time record)
+    $('soType').onchange = e => { const was = BC.taskAllIn(d.type, NO_MATS); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); render(); };   // the boxes shown depend on the type (materials, equipment, delivery note, time record)
     app.querySelectorAll('[data-mat]').forEach(x => x.oninput = () => { d.mat[Number(x.dataset.mat)] = x.value; keep(); });
     app.querySelectorAll('[data-matx]').forEach(x => x.onclick = () => { d.mat.splice(Number(x.dataset.matx), 1); keep(); render(); });
     if ($('soMatAdd')) $('soMatAdd').onclick = () => { d.mat.push(''); keep(); render(); const ins = app.querySelectorAll('[data-mat]'); if (ins.length) ins[ins.length - 1].focus(); };
@@ -1217,7 +1217,7 @@
       if (!d.sig){ toast('The client still has to sign'); return; }
       if (d.email && !okEmail(d.email)){ toast('That email address doesn\'t look right'); $('soEmail').focus(); return; }
       const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
-        materials:NO_MATS.includes(d.type) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV ? '' : d.fileUpd, newFile:d.type === DELIV ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
+        materials:BC.taskAllIn(d.type, NO_MATS) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV ? '' : d.fileUpd, newFile:d.type === DELIV ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
         site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
       const so = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
       const done = () => { l.signoff = so; saveList(l, true); S.soDraft = null; try { localStorage.removeItem('bco-so-draft:' + l.id); } catch(e){} toast('Signed by ' + so.name); };
@@ -1243,7 +1243,7 @@
     // a breakdown sends only the signed time card, a delivery / supply only the delivery note – no inventory list – going by the type of work
     // picked on the sign-off or the office's task; other jobs send the inventory list when the job has items
     const ty = (l.signoff && l.signoff.card && l.signoff.card.type) || '', tk = taskOf(l);
-    const noInv = !l.paper && (['Breakdown', DELIV].includes(ty) || ['Breakdown', DELIV].includes(tk) || (NO_CERT_TASKS.includes(tk) && !(l.rows || []).length));
+    const noInv = !l.paper && (['Breakdown', DELIV].includes(ty) || ['Breakdown', DELIV].includes(tk) || (BC.taskAllIn(tk, NO_CERT_TASKS) && !(l.rows || []).length));
     const files = noInv ? [] : [await listDoc(l)];
     if (l.signoff && l.signoff.card){ try { say && say('Report & time card…'); files.push(await timeCardDoc(l)); } catch(e){ console.error(e); } }
     const core = j => norm(j).replace(/\s+/g, '').replace(/^C(?=\d)/, '');
@@ -1260,9 +1260,9 @@
   }
   function mailText(l, files){
     const so = l.signoff || {}, c = so.card || {}, first = String(so.name || '').trim().split(/\s+/)[0] || '', tech = c.tech || l.tech || (S.profile && S.profile.name) || '';
-    const what = { 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Installation / repairs':'installation / repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[c.type] || 'work';
-    const sub = `Blue Cranes – ${c.type === DELIV ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (['Repairs', 'Installation / repairs', 'Breakdown'].includes(c.type) ? 'job card' : 'reports')} – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
-    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${c.type === DELIV ? 'signed delivery note' : ['Repairs', 'Installation / repairs', 'Breakdown'].includes(c.type) ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
+    const what = BC.taskParts(c.type).map(t => ({ 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Installation / repairs':'installation / repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[t] || 'work')).join(' and ') || 'work';
+    const sub = `Blue Cranes – ${c.type === DELIV ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (['Repairs', 'Installation / repairs', 'Breakdown'].includes(BC.taskParts(c.type)[0]) ? 'job card' : 'reports')} – Job ${l.job || ''} – ${l.customer || ''}`.replace(/\s+–\s*$/, '');
+    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${c.type === DELIV ? 'signed delivery note' : ['Repairs', 'Installation / repairs', 'Breakdown'].includes(BC.taskParts(c.type)[0]) ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(l.date)}${l.location ? ' at ' + l.location : ''} (job ${l.job || ''}).`, '',
       'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', tech, 'Blue Cranes – Material Handling & Lifting Equipment'].filter(x => x !== undefined);
     const html = lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('');
     return { subject:sub, text:lines.join('\n'), html:`<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">${html}</div>` };
@@ -1348,7 +1348,7 @@
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(...VAL); doc.text(U(so.name), L + 132, y + 23.2); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold');
     y += ch;
     // time record (Mon–Sun) and materials used – or only the materials on a quoted job
-    const mats = c.materials || [], noMats = NO_MATS.includes(c.type) && !mats.length;   // inspection / load test: no Materials used box
+    const mats = c.materials || [], noMats = BC.taskAllIn(c.type, NO_MATS) && !mats.length;   // inspection / load test: no Materials used box
     if (DN){ /* a delivery note: no time record, no materials */
     } else if (c.timeOn){
       const tw = noMats ? W : 136, sc = tw / 136, cols = [['DAY', 18], ['DATE', 20], ['TRAVELING\nTIME', 25], ['SITE\nHOURS', 24], ['WORK\nHOURS', 24], ['TOTAL\nHOURS', 25]].map(([t, w]) => [t, w * sc]), rH = 7;

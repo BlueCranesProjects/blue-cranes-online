@@ -12,6 +12,11 @@
   // Christmas look (rule: README "Christmas look"): 1 Dec – 6 Jan every year, on every page (phone and Admin). Only the screen
   // changes – a Santa hat, trees, snowflakes and lights on the top bar, a greetings banner and snow on Home (navy and yellow stay); PDFs, reports and certificates never change.
   // ?xmas=1 / ?xmas=0 in the address forces it on / off (for checking).
+  // a job's task can be a combination, e.g. "Installation / repairs + Load test" (rule: README "Combined tasks"): the parts, and whether any part
+  // has the client's inventory and certificates (Inspection or Load test)
+  BC.taskParts = t => String(t || '').split(' + ').map(x => x.trim()).filter(Boolean);
+  BC.taskHasInv = t => BC.taskParts(t).some(x => x === 'Inspection' || x === 'Load test');
+  BC.taskAllIn = (t, list) => { const p = BC.taskParts(t); return !!p.length && p.every(x => list.includes(x)); };
   // South African public holidays (a holiday on a Sunday moves to the Monday) – used by the schedule (rule: README "Public holidays")
   const _hol = {}; const _p2 = n => String(n).padStart(2, '0');
   BC.holidays = y => { if (_hol[y]) return _hol[y];
