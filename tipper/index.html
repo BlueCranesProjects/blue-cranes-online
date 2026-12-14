@@ -168,7 +168,7 @@
   .part b{color:var(--navy)}
   .sech{display:flex;align-items:center;gap:8px;width:100%;font:inherit;font-size:13px;font-weight:800;color:var(--navy);text-transform:uppercase;letter-spacing:.6px;margin:10px 0 0;padding:12px 12px;border:1px solid var(--line);border-left:4px solid var(--yellow);background:#f4f6fb;border-radius:10px;cursor:pointer;text-align:left}
   .sech:first-child{margin-top:0}
-  .sech .sc{margin-left:auto;font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;padding:3px 9px;border-radius:999px;background:#fff;color:#4a5370;border:1px solid var(--line)}
+  .sech .sc{white-space:nowrap;flex-shrink:0;margin-left:auto;font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;padding:3px 9px;border-radius:999px;background:#fff;color:#4a5370;border:1px solid var(--line)}
   .sech .sc.full{background:var(--ok);border-color:var(--ok);color:#fff}
   .sech .chev{font-size:14px;transition:transform .2s}
   .sech.open .chev{transform:rotate(180deg)}
@@ -234,6 +234,8 @@
     #items{column-count:2;column-gap:22px}
     .secw{break-inside:avoid;padding-bottom:2px}
   }
+  /* small phones (rule: README "Small phones"): no logo in the report header, so the report's name fits */
+  @media (max-width:380px){ #logoImg{display:none} .hrow{gap:8px;padding:10px 12px} }
 </style>
 </head>
 <body>

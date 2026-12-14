@@ -1262,8 +1262,8 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     const row = (k, v) => v ? `<div style="display:flex;gap:10px;font-size:14px;line-height:1.35"><span style="flex:0 0 92px;color:var(--muted)">${k}</span><span style="min-width:0;word-break:break-word;font-weight:600;color:var(--label)">${v}</span></div>` : '';
     const when = esc(niceDate(x.date)) + (x.time ? ' · ' + esc(x.time) : '') + ((x.days || 1) > 1 ? ' · ' + esc(daysText(x)) : '');
     return `<section class="card" style="display:flex;flex-direction:column;gap:10px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div style="font-size:20px;font-weight:800;color:var(--navyDeep);word-break:break-word">${esc(x.customer || 'Customer')}</div>
-        <div class="hint" style="margin-top:2px">Job ${esc(x.card || '–')}${x.order ? ' · Order ' + esc(x.order) : ''}</div></div>${x.task ? `<span class="pill prog" style="flex-shrink:0">${esc(x.task)}</span>` : ''}</div>
+      <div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0">${x.task ? `<span class="pill prog" style="max-width:100%;white-space:normal;text-align:left">${esc(x.task)}</span>` : ''}<div style="font-size:20px;font-weight:800;color:var(--navyDeep);overflow-wrap:break-word;word-break:normal;max-width:100%">${esc(x.customer || 'Customer')}</div>
+        <div class="hint">Job ${esc(x.card || '–')}${x.order ? ' · Order ' + esc(x.order) : ''}</div></div>
       ${row('When', when)}${row('Site', esc(x.site || ''))}${row('Contact', esc(x.contact || ''))}
       ${x.todo ? todoBox(x.todo) : ''}
       ${x.notes ? row('Notes', esc(x.notes).replace(/\n/g, '<br>')) : ''}

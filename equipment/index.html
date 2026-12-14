@@ -59,6 +59,7 @@
   .empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:14px}
   .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
   .modal{background:#fff;border-radius:16px 16px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:560px;display:flex;flex-direction:column;gap:12px}
+  .modal{max-height:100vh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}   /* small phones with the keyboard open: the pop-up scrolls instead of losing its top */
   .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--navyDeep);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;z-index:30;max-width:90%}
   .st{flex:1;height:46px;border-radius:10px;border:2px solid var(--field);background:#fff;color:var(--muted);font-weight:800;font-size:15px;font-family:inherit;cursor:pointer}
   .st.on-safe{background:var(--ok);border-color:var(--ok);color:#fff}
@@ -232,6 +233,8 @@
     addB.onclick = add; inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); const hit = matches(), q = inp.value.trim(); if (q && hit.length && !ls.some(x => locKey(x) === locKey(q))) close(hit[0]); else add(); } };
     const nn = m.querySelector('#mNone'); if (nn) nn.onclick = () => close('');
     m.querySelector('#mNo').onclick = () => close(null);
+    // with the keyboard open the screen is short: keep the search box at the top of the pop-up
+    inp.onfocus = () => setTimeout(() => { const mm = m.querySelector('.modal'); if (mm) mm.scrollTop = 0; }, 300);
     setTimeout(() => inp.focus(), 50);
   }
   // rows in location order, with a heading row per location (for the PDF)
