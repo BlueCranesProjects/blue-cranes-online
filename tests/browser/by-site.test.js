@@ -69,6 +69,7 @@ const rows = [
   await T.p.evaluate(([id, today, rows]) => { localStorage.setItem('bco-active-job', JSON.stringify({ date:today, card:'V400', customer:'Other Client', edit:true }));
     localStorage.setItem('bco-equipment', JSON.stringify({ [id]:{ id, date:today, job:'V400', customer:'Other Client', location:'Hermanus', tech:'Tiaan van Tonder', task:'Inspection', rows, savedAt:1 } })); }, [id, today, rows]);
   await T.p.goto(B + 'equipment/'); await T.p.waitForTimeout(2500);
+  if (await T.p.locator('#dlTog[aria-expanded="false"]').count()) { await T.p.click('#dlTog'); await T.p.waitForTimeout(300); }   // downloads are folded (14 Dec)
   check('inventory page: standard by default for other clients', await T.p.getAttribute('[data-lay="type"]', 'aria-pressed') === 'true');
   await T.p.click('[data-lay="site"]'); await T.p.waitForTimeout(500);
   const saved = await T.p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id].layout, id);

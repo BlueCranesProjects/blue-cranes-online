@@ -62,6 +62,7 @@ const L1rows = [
   const sg = Object.fromEntries(saved.rows.map(r => [r.serial, r.sign ? r.sign.label + ' @ ' + r.sign.no : '-']));
   check('the list is a sign-existing job', saved.sign === true && saved.task === 'Inspection', JSON.stringify({ sign:saved.sign, task:saved.task }));
   check('each marked item remembers its line', /^THOROUGH INSPECTION @ C7001\//.test(sg['CB-01']) && /^THOROUGH INSPECTION @ C7001\//.test(sg['LH-01']) && /^1ST INSPECTION @ C7001\//.test(sg['WS-01']) && sg['SH-09'] === '-' && sg['CB-09'] === '-' && sg['WS-02'] === '-', JSON.stringify(sg));
+  if (await p.locator('#dlTog[aria-expanded="false"]').count()) { await p.click('#dlTog'); await p.waitForTimeout(300); }   // downloads are folded (14 Dec)
   check('phone: Certificates PDF button for the new items', await p.locator('#certOnly').count() === 1);
   await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path:SHOTS + '/so-phone.png', fullPage:true });
   if (process.env.SHOT_DIR) { await p.locator('[data-f="reason"]').first().evaluate(e => e.scrollIntoView({ block:'center' })); await p.waitForTimeout(200); await p.screenshot({ path:SHOTS + '/p4-unsafe.png' });
