@@ -207,21 +207,32 @@
   // ---- locations inside a site (Workshop, Cellar 2, Yard…) ----
   function locsOf(l){ const out = []; (l.locs || []).concat((l.rows || []).map(r => r.loc)).forEach(v => { v = String(v || '').trim(); if (v && !out.includes(v)) out.push(v); }); return out; }
   function addLoc(l, v){ v = String(v || '').trim(); if (!v) return ''; const hit = locsOf(l).find(x => x.toLowerCase() === v.toLowerCase()); if (hit) return hit; l.locs = (l.locs || []).concat(v); return v; }
+  // pick a location: type to search (rule: README "Inventory – location type search"): the list shrinks to the locations that match
+  // (start of the name first, then anywhere; spaces, dots and dashes ignored, so "amill5" finds "A-MIL.L 5TH FLOOR"), or add the typed one as new
+  const locKey = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   function askLocation(l, title, done){
     const ls = locsOf(l);
     const m = modal(`<div style="font-size:16px;font-weight:700">${esc(title)}</div>
-      ${ls.length ? `<div class="chips">${ls.map(x => `<button type="button" class="lc" data-pickloc="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
-      <div class="field"><label for="newLoc">New location</label><input id="newLoc" placeholder="e.g. Workshop, Cellar 2, Yard"></div>
+      <div class="field"><label for="newLoc">${ls.length ? 'Find or add a location' : 'New location'}</label><input id="newLoc" autocomplete="off" placeholder="${ls.length ? 'Type to search – e.g. 5th floor, packing' : 'e.g. Workshop, Cellar 2, Yard'}"></div>
+      ${ls.length ? `<div class="chips" id="locChips" style="max-height:42vh;overflow:auto"></div><span class="hint" id="locNone" hidden>No location matches – add it as new below.</span>` : ''}
       <button class="btn primary" id="mAdd">Use new location</button>
       ${ls.length ? '<button class="btn secondary" id="mNone">No location</button>' : ''}
       <button class="btn secondary" id="mNo">Cancel</button>`);
     const close = v => { m.remove(); if (v !== null) done(v); };
-    m.querySelectorAll('[data-pickloc]').forEach(b => b.onclick = () => close(b.dataset.pickloc));
-    const inp = m.querySelector('#newLoc'); const add = () => { const v = addLoc(l, inp.value); if (!v){ inp.focus(); return; } close(v); };
-    m.querySelector('#mAdd').onclick = add; inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); add(); } };
+    const inp = m.querySelector('#newLoc'), box = m.querySelector('#locChips'), none = m.querySelector('#locNone'), addB = m.querySelector('#mAdd');
+    const matches = () => { const q = locKey(inp.value); if (!q) return ls; const a = ls.filter(x => locKey(x).startsWith(q)), b = ls.filter(x => !locKey(x).startsWith(q) && locKey(x).includes(q)); return a.concat(b); };
+    const show = () => { const hit = matches(), q = inp.value.trim(), exact = ls.find(x => locKey(x) === locKey(q));
+      if (box){ box.innerHTML = hit.map(x => `<button type="button" class="lc" data-pickloc="${esc(x)}">${esc(x)}</button>`).join('');
+        box.querySelectorAll('[data-pickloc]').forEach(b => b.onclick = () => close(b.dataset.pickloc)); if (none) none.hidden = !(q && !hit.length); }
+      addB.textContent = !q ? 'Use new location' : exact ? 'Use ' + exact : '＋ Add "' + q + '" as new'; };
+    const add = () => { const q = inp.value.trim(); if (!q){ inp.focus(); return; }
+      const exact = ls.find(x => locKey(x) === locKey(q)); if (exact) return close(exact);
+      const v = addLoc(l, q.replace(/\s+/g, ' ')); if (!v){ inp.focus(); return; } close(v); };
+    inp.oninput = show; show();
+    addB.onclick = add; inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); const hit = matches(), q = inp.value.trim(); if (q && hit.length && !ls.some(x => locKey(x) === locKey(q))) close(hit[0]); else add(); } };
     const nn = m.querySelector('#mNone'); if (nn) nn.onclick = () => close('');
     m.querySelector('#mNo').onclick = () => close(null);
-    if (!ls.length) setTimeout(() => inp.focus(), 50);
+    setTimeout(() => inp.focus(), 50);
   }
   // rows in location order, with a heading row per location (for the PDF)
   function grouped(rows, order){
