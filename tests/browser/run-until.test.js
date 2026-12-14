@@ -22,7 +22,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     check(w + ' px: move the start a day later → still 5 days, last day moves to Wed 16 Dec', await p.inputValue('#edDays') === '2026-12-16' && /^5 working days/.test(await p.innerText('#edDaysH')));
     if (w === 390) await p.screenshot({ path:(process.env.SHOT_DIR || '/tmp') + '/until-phone.png' });
     const box = await p.$eval('#edDays', e => e.getBoundingClientRect().right); check(w + ' px: fits the screen', box <= w && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await p.click('#edSave'); await p.waitForTimeout(1500);
+    await p.click('#edSave'); await p.waitForTimeout(300); if (await p.locator('#holAsk').count()) await p.click('#holNo'); await p.waitForTimeout(1200);   // 16 Dec is a public holiday: keep the days as they are
     const saved = await p.evaluate(() => window.__fakeDb ? window.__fakeDb['jobs/J-C700'] : null);
     check(w + ' px: saved job runs 5 days (shown on the list)', /5 days \(/.test(await p.innerText('main')) || (saved && saved.days === 5), saved ? JSON.stringify({ days:saved.days, date:saved.date }) : '');
     // New job: 1 day by default, pick a last day
