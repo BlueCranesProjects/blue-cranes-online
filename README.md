@@ -232,6 +232,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Supply – numbers (rule)
 - Supply items (15 Dec 2026) show **🔢 Auto no.** even when a number is filled in: the next free number for the client in their own style (also counting the office list's numbers, `l.supNos`). The supply form's job number has the C + N / Q box; `supKey` treats 7002, C7002N and C7002Q as the same job. Test: tests/browser/supply.test.js.
 
+## Client inventories – reports (rule)
+- Admin → Client inventories (15 Dec 2026): an item whose report number is F… / S… (forklift / stacker), CR… (crane / hoist), MC… (man cage), MS… (manual stacker), PT… (pallet truck) or TP… (tipper) has **⬇ Report**. `regReport` finds the newest saved report with that doc no among the technicians' items (`listKindOf`, cached in `S._repc`, looked up again once when not found) and builds its PDF with the report page's own `buildPdf` (hidden tool). Not found → a message that the phone may not have sent it yet. Test: tests/browser/reg-report.test.js.
+
 ## Remove a day (rule)
 - Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
 
