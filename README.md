@@ -217,6 +217,12 @@ Everything for a person is under `users/{uid}/items/`:
 - **Schedule – day numbers:** the phone's Schedule week shows each day of a job with its own number (`daysTextOn`); a job already started is not shown on past days it was not worked. Test: tests/browser/dayfix.test.js.
 - **Save badge on weak signal:** when changes are still on their way after 20 s while the phone is online, the badge says "Weak signal · n waiting" and its note says they are kept on the phone (since when) and go by themselves. Test: tests/browser/save-badge.test.js.
 
+## Job number box everywhere (rule)
+- Every job number box has the C + number + N / Q box (15 Dec 2026): Admin's New job and the phone's Unplanned job (own code), and through `BC.cardBox(input)` in shared/app.js: Admin's Schedule a job with this inventory (`njCard`) and New paper job (`pjJob`), the phone's own schedule entry (`sCard`) and the Job no of the six report pages (crane, forklift, man cage, manual stacker, pallet truck, tipper). `BC.cardBox` hides the original input, which keeps the whole value (e.g. C125301N) so each page's own code works as before; the visible box is `<id>No`. `BC.cardParts` / `BC.cardOf` split and join. Paper jobs' certificates then read C7101N/1, like normal jobs. Test: tests/browser/card-caps.test.js.
+
+## Inventory – capitals (rule)
+- On the client's inventory every item's text is in capitals (15 Dec 2026): typing (item no, description, manufacturer, attachment serial / SWL) and new locations (`addLoc` → `UP`) are saved in capitals; old entries typed in small letters show in capitals on the screen (CSS text-transform, item headings, the client inventory table) and in the inventory PDF / Excel, by-site lists, quote list and certificates (`upL(l)` copies the list in capitals; nothing saved is changed). Unsafe reasons and remarks stay as typed. Test: tests/browser/card-caps.test.js.
+
 ## Remove a day (rule)
 - Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
 
