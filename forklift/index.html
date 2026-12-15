@@ -1110,5 +1110,6 @@ if(ACTIVE&&!EMBED&&!state.f.site&&siteForJob()){state.f.site=siteForJob();applyS
 if(HANDOFF){try{localStorage.removeItem("bco-open-report");}catch(e){}if(ACTIVE&&!EMBED){$("repPanel").classList.remove("show");if(HANDOFF.draft){if(state._did!==HANDOFF.id)continueDraft(HANDOFF.id);}else RDB.all().then(a=>{const r=(a||[]).find(x=>x&&x.id===HANDOFF.id);if(!r||state._rid===r.id)return;keepDraft();state=Object.assign(blank(),JSON.parse(JSON.stringify(r.state)));state._rid=r.id;state._did=null;state._saved=stSig(state);applyState();save();window.scrollTo(0,0);toast("Opened "+(state.f.docno||"report"));});}}
 BC.requireUser().then(w=>{if(w.profile&&w.profile.name){PROFILE=w.profile;checkSession();save();}if(window.Cloud)window.Cloud.onError=()=>toast("Cloud save failed – kept on this phone");window.BCF_READY=syncReports().then(renumberOld);});
 </script>
+<script>/* job no: C + number + N / Q (rule: README "Job card number") */ (function cb(){ const j = document.getElementById('jobno'); if (window.BC && BC.cardBox && j) BC.cardBox(j); else setTimeout(cb, 100); })();</script>
 </body>
 </html>

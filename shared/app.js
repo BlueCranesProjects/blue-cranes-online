@@ -12,6 +12,25 @@
   // Christmas look (rule: README "Christmas look"): 1 Dec – 6 Jan every year, on every page (phone and Admin). Only the screen
   // changes – a Santa hat, trees, snowflakes and lights on the top bar, a greetings banner and snow on Home (navy and yellow stay); PDFs, reports and certificates never change.
   // ?xmas=1 / ?xmas=0 in the address forces it on / off (for checking).
+  // job card number: C + number + N (not quoted) or Q (quoted) (rule: README "Job card number"). BC.cardBox(input) turns any job number box
+  // into that box: the original input stays (hidden) and keeps the whole value, so the page's own code (reading, filling, saving) works as before
+  BC.cardParts = v => { const m = /^\s*C?\s*(.*?)\s*([NQ])?\s*$/i.exec(String(v || '')) || []; return { no:String(m[1] || '').toUpperCase().replace(/\s+/g, ''), q:String(m[2] || 'N').toUpperCase() }; };
+  BC.cardOf = (no, q) => { no = String(no || '').toUpperCase().replace(/^C/, '').replace(/[NQ]$/, '').replace(/\s+/g, ''); return no ? 'C' + no + (q === 'Q' ? 'Q' : 'N') : ''; };
+  BC.cardBox = inp => { if (!inp || inp.dataset.cardbox) return; inp.dataset.cardbox = '1';
+    if (!document.getElementById('bcCardCss')){ const st = document.createElement('style'); st.id = 'bcCardCss'; st.textContent = `.bcjc{display:flex;align-items:stretch;border:1.5px solid #D9E0EA;border-radius:12px;background:#fff;overflow:hidden;min-width:0}.bcjc:focus-within{border-color:#FBD220;box-shadow:0 0 0 3px rgba(251,210,32,.35)}
+      .bcjc .pre{display:flex;align-items:center;padding:0 4px 0 12px;font-weight:800;font-size:17px;color:#0B3575}.bcjc input{flex:1;min-width:8ch;border:0 !important;box-shadow:none !important;outline:0;padding:10px 2px;font:inherit;font-weight:700;letter-spacing:.02em;background:transparent;height:auto}
+      .bcjc .jq{display:flex;gap:4px;padding:5px}.bcjc .jq button{min-width:40px;border:1.5px solid #D9E0EA;border-radius:9px;background:#fff;font:inherit;font-weight:800;color:#566070;cursor:pointer}.bcjc .jq button[aria-pressed="true"]{background:#0B3575;border-color:#0B3575;color:#fff}.bcjc .jq button:disabled{opacity:.5;cursor:default}`; document.head.appendChild(st); }
+    const id = (inp.id || 'job') + 'No', box = document.createElement('div'); box.className = 'bcjc';
+    box.innerHTML = `<span class="pre" aria-hidden="true">C</span><input id="${id}" inputmode="numeric" autocomplete="off" aria-label="Job card number after the C" placeholder="125260"><div class="jq" role="group" aria-label="Quoted?"><button type="button" data-q="N" title="Not quoted – hours are billed">N</button><button type="button" data-q="Q" title="Quoted – no hours billed">Q</button></div>`;
+    inp.parentNode.insertBefore(box, inp); inp.style.display = 'none';
+    const lab = inp.id && document.querySelector('label[for="' + inp.id + '"]'); if (lab) lab.htmlFor = id;
+    const num = box.querySelector('input'), bs = [...box.querySelectorAll('[data-q]')]; let q = 'N';
+    const push = () => { const v = BC.cardOf(num.value, q); if (inp.value !== v){ inp.value = v; inp.dispatchEvent(new Event('input', { bubbles:true })); inp.dispatchEvent(new Event('change', { bubbles:true })); } };
+    const show = () => { const c = BC.cardParts(inp.value); if (document.activeElement !== num && num.value !== c.no) num.value = c.no; if (inp.value) q = c.q;
+      bs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === q))); const ro = inp.readOnly || inp.disabled; num.readOnly = ro; bs.forEach(b => b.disabled = ro); };
+    num.oninput = () => { if (/^c/i.test(num.value)) num.value = num.value.replace(/^c\s*/i, ''); push(); };
+    bs.forEach(b => b.onclick = () => { q = b.dataset.q; bs.forEach(x => x.setAttribute('aria-pressed', String(x === b))); push(); });
+    show(); const iv = setInterval(() => { if (!document.body.contains(box)){ clearInterval(iv); return; } show(); }, 600); };
   // a job's task can be a combination, e.g. "Installation / repairs + Load test" (rule: README "Combined tasks"): the parts, and whether any part
   // has the client's inventory and certificates (Inspection or Load test)
   BC.taskParts = t => String(t || '').split(' + ').map(x => x.trim()).filter(Boolean);

@@ -59,6 +59,9 @@
   .empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:14px}
   .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
   .modal{background:#fff;border-radius:16px 16px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:560px;display:flex;flex-direction:column;gap:12px}
+  /* inventory items in capitals on screen, old entries too (rule: README "Inventory – capitals") */
+  .item input[data-f="serial"], .item input[data-f="desc"], .item [data-mk], .item [data-ds], .item input[data-f="fas"], .item input[data-f="faswl"], #locChips .lc{text-transform:uppercase}
+  .item input::placeholder{text-transform:none}
   .modal{max-height:100vh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}   /* small phones with the keyboard open: the pop-up scrolls instead of losing its top */
   .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--navyDeep);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;z-index:30;max-width:90%}
   .st{flex:1;height:46px;border-radius:10px;border:2px solid var(--field);background:#fff;color:var(--muted);font-weight:800;font-size:15px;font-family:inherit;cursor:pointer}
@@ -207,7 +210,7 @@
   const repText = r => r && r.report && r.report.no ? r.report.no : '';
   // ---- locations inside a site (Workshop, Cellar 2, Yard…) ----
   function locsOf(l){ const out = []; (l.locs || []).concat((l.rows || []).map(r => r.loc)).forEach(v => { v = String(v || '').trim(); if (v && !out.includes(v)) out.push(v); }); return out; }
-  function addLoc(l, v){ v = String(v || '').trim(); if (!v) return ''; const hit = locsOf(l).find(x => x.toLowerCase() === v.toLowerCase()); if (hit) return hit; l.locs = (l.locs || []).concat(v); return v; }
+  function addLoc(l, v){ v = UP(v); if (!v) return ''; const hit = locsOf(l).find(x => x.toLowerCase() === v.toLowerCase()); if (hit) return hit; l.locs = (l.locs || []).concat(v); return v; }
   // pick a location: type to search (rule: README "Inventory – location type search"): the list shrinks to the locations that match
   // (start of the name first, then anywhere; spaces, dots and dashes ignored, so "amill5" finds "A-MIL.L 5TH FLOOR"), or add the typed one as new
   const locKey = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -568,6 +571,9 @@
   const isHarness = r => isFP(r);   // every fall protection item (FP-01 … FP-08) follows the safety harness rules
   const isCertItem = r => !isForklift(r) && !!(r.desc || r.serial) && (isInspCert(r) || isShelving(r) || MACHINE.test(r.desc || ''));
   // certificate numbers follow the item's place on the inventory (item 1 → C<job>/1); once given, a number stays with its item
+  // inventory text in capitals (rule: README "Inventory – capitals"): a copy of the list for the PDFs and Excel, old entries included
+  const upL = l => !l || !Array.isArray(l.rows) ? l : Object.assign({}, l, { rows:l.rows.map(r => { if (!r) return r; const o = Object.assign({}, r);
+    ['serial', 'desc', 'make', 'loc', 'size', 'fas', 'faswl', 'model'].forEach(k => { if (typeof o[k] === 'string') o[k] = UP(o[k]); }); return o; }) });
   const jobCore = j => String(j || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '');
   // report numbers run per kind within the job: CR<job>.1, .2, .3… for cranes / hoists, F<job>.1… for forklifts, S<job>.1… for stackers.
   // (the certificate number C<job>/<n> stays the item's own number, so certificates still run in item order)
@@ -819,7 +825,7 @@
   function paperFlState(l, r, i, opts){ opts = opts || {}; const tech = opts.tech || S.profile || {}, tl = String(tech.lmi || techLmiOf(l) || '').trim(), u = tl ? {} : utFull(l), d = r.at || l.date, unsafe = r.status === 'UNSAFE';
     const val = []; val[34] = r.fat || '';
     return { type:'LOAD TEST', machine:isStacker(r) ? 'STACKER' : 'FORKLIFT', status:r.status, wr:{ insp:unsafe, load:unsafe }, val, res:[], note:[], photo:{},
-      f:{ certNoText:certNoOf(l, i), customer:l.customer, site:l.location, location:r.loc || '', serial:r.serial || '', swl:String(r.swl || '').replace(/\s/g, ''), lc:r.flc || '', aserial:r.fas || '', aswl:r.faswl || '', alc:'',
+      f:{ certNoText:certNoOf(l, i), customer:l.customer, site:l.location, location:UP(r.loc), serial:UP(r.serial), swl:String(r.swl || '').replace(/\s/g, ''), lc:r.flc || '', aserial:r.fas || '', aswl:r.faswl || '', alc:'',
         make:/^unknown$/i.test(r.make || '') ? '' : (r.make || ''), model:'', date:d, nextLoad:addMonths(d, 12), nextInsp:addMonths(d, 6), prevLoad:prevTestOf(l, r).toUpperCase(), docno:r.report && r.report.no ? String(r.report.no).toUpperCase() : '', engName:tech.name || l.tech || '', engLmi:tl, utName:u.name || '', utLmi:u.lmi || '', jobno:l.job },
       sig:{ sigEng:tech.signature || null, sigUt:u.sig || null }, freq:Number(l.freq) === 3 ? 3 : 6, signs:signsFor(l, r) }; }
   function activeJob(){
@@ -975,7 +981,7 @@
           ${dupes[k] > 1 ? '<span class="warn">This serial nr is on the list more than once.</span>' : ''}
           ${isSup(l) && supClash(l, r) != null ? `<span class="warn">Item no ${esc(r.serial)} is already on ${esc(l.customer)}'s inventory${supClash(l, r) ? ' (' + esc(supClash(l, r)) + ')' : ''}. Keep it only if this new item replaces that one – otherwise use ${esc(supNextNo(l))}.</span>` : ''}
           ${seen ? `<span class="hint" style="color:var(--ok)">Already in ${esc(l.customer)}'s inventory (job ${esc(known[k].job)}, ${esc(niceDate(known[k].date))}).</span>` : ''}
-          <div class="field"><label>Location</label><button type="button" class="btn secondary small" data-setloc="${i}" style="width:100%;justify-content:space-between;height:44px;font-size:15px;padding:0 12px"><span>${r.loc ? '📍 ' + esc(r.loc) : '📍 Choose location'}</span><span>›</span></button></div>
+          <div class="field"><label>Location</label><button type="button" class="btn secondary small" data-setloc="${i}" style="width:100%;justify-content:space-between;height:44px;font-size:15px;padding:0 12px"><span>${r.loc ? '📍 ' + esc(UP(r.loc)) : '📍 Choose location'}</span><span>›</span></button></div>
           <div class="field" style="position:relative"><label for="d${i}">Description</label><input id="d${i}" data-f="desc" data-ds="${i}" value="${esc(UP(r.desc))}" placeholder="Start typing, e.g. CHAIN BLOCK" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase" ${ro}><div class="mkSug" id="dss${i}" role="listbox" aria-label="Descriptions"></div></div>
           ${isEyeBolt(r) ? sizeBox(r, i) : ''}
           <div class="grid2">
@@ -1470,7 +1476,7 @@
       if (!String(r.desc || '').trim()){ toast('Fill in the description first – the number depends on the type of item'); const d = document.getElementById('d' + i) || app.querySelector('.item[data-i="' + i + '"] [data-ds], .item[data-i="' + i + '"] [data-f="desc"]'); if (d) d.focus(); return; }
       r.serial = autoNo(l, r); r.autoNo = true; saveList(l); render(); toast('Item number ' + r.serial); });
     app.querySelectorAll('.item [data-f]').forEach(inp => {
-      inp.oninput = () => { const i = Number(inp.closest('.item').dataset.i); let v = inp.value; if (inp.dataset.f === 'serial' || inp.dataset.f === 'desc') v = v.toUpperCase();
+      inp.oninput = () => { const i = Number(inp.closest('.item').dataset.i); let v = inp.value; if (['serial', 'desc', 'fas', 'faswl'].includes(inp.dataset.f)){ const up = v.toUpperCase(); if (up !== v){ const c = inp.selectionStart; v = up; inp.value = up; try { inp.setSelectionRange(c, c); } catch(e){} } }
         if (inp.dataset.f === 'swl' || inp.dataset.f === 'len' || inp.dataset.f === 'hol'){ const c = v.replace(/[^\d.,]/g, '').replace(',', '.'); if (c !== v){ v = c; inp.value = c; } }
         l.rows[i][inp.dataset.f] = v; saveList(l); };
       // a description that makes it a sling (or no longer one) shows / hides the length box
@@ -1756,7 +1762,7 @@
         len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(p[2] || '').toUpperCase(), report:rn || (r.status === 'REFURB' ? 'REFURBISH' : ''),
         find:r.status === 'UNSAFE' ? [why || (rn ? '' : 'UNSAFE'), rn ? 'SEE REPORT ' + rn : ''].filter(Boolean).join(' – ') : r.status === 'REFURB' ? 'TO BE REFURBISHED' : '' }; })) })) }));
   }
-  async function listDoc(l){
+  async function listDoc(l){ l = upL(l);
     await layoutsP(); if (layoutOf(l) === 'site') return siteDoc(l);
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const L = 15, W = [22, 40, 30, 19, 16, 30, 23], X = W.map((w, k) => L + W.slice(0, k).reduce((a, b) => a + b, 0)), R = L + 180, INK = [0, 0, 0], RED = [220, 0, 0], PH = 287;
@@ -1801,7 +1807,7 @@
     return { blob: doc.output('blob'), name: `Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf` };
   }
   // the client's own layout (VEOLIA style): town heading, site heading, then the items; findings in red bold in the description
-  async function siteDoc(l){
+  async function siteDoc(l){ l = upL(l);
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const L = 15, W = [24, 52, 26, 18, 14, 26, 20], X = W.map((w, k) => L + W.slice(0, k).reduce((a, b) => a + b, 0)), R = L + 180, INK = [0, 0, 0], RED = [200, 0, 0], NV = [11, 53, 117], PH = 287;
     let y = 18; const LOGO = await logoWide();
@@ -1836,7 +1842,7 @@
     return { blob: doc.output('blob'), name: `Inventory_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf` };
   }
   // by site as Excel: a tab per town, the site headings and items under it, findings in red bold in the description
-  async function siteXlsx(l){
+  async function siteXlsx(l){ l = upL(l);
     const EX = await excelJS(); const wb = new EX.Workbook(); wb.creator = 'Blue Cranes Online';
     const red = { argb:'FFC80000' }, line = { style:'thin', color:{ argb:'FF000000' } }, box = { top:line, left:line, bottom:line, right:line }, used = new Set();
     censusBySite(l).forEach(t => { let nm = String(t.name || l.customer || 'SITE').toUpperCase().replace(/[\[\]:*?\/\\]/g, ' ').trim().slice(0, 28) || 'SITE', n = 2; const base = nm; while (used.has(nm)) nm = base.slice(0, 25) + ' ' + n++; used.add(nm);
@@ -1856,7 +1862,7 @@
   // the same layout as an Excel file (red text for unsafe items)
   let exReady = null;
   function excelJS(){ return exReady = exReady || new Promise((res, rej) => { if (window.ExcelJS) return res(window.ExcelJS); const sc = document.createElement('script'); sc.src = '../vendor/exceljs.min.js'; sc.onload = () => res(window.ExcelJS); sc.onerror = () => { exReady = null; rej(new Error('Excel tool not loaded')); }; document.head.appendChild(sc); }); }
-  async function listXlsx(l){
+  async function listXlsx(l){ l = upL(l);
     await layoutsP(); if (layoutOf(l) === 'site') return siteXlsx(l);
     const EX = await excelJS(); const wb = new EX.Workbook(); wb.creator = 'Blue Cranes Online';
     const ws = wb.addWorksheet(String(l.customer || 'Inventory').toUpperCase().replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 28) || 'INVENTORY', { pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0 } });
@@ -1892,7 +1898,7 @@
     return { replace, repair:rows.filter(r => r.status === 'UNSAFE' && !isCondemned(r)).map(one), refurb:rows.filter(r => r.status === 'REFURB').map(one) };
   }
   const hasQuote = l => { const q = quoteItems(l); return q.replace.length + q.repair.length + q.refurb.length > 0; };
-  async function quoteDoc(l, opts){ opts = opts || {};
+  async function quoteDoc(l, opts){ opts = opts || {}; l = upL(l);
     const q = quoteItems(l); if (!q.replace.length && !q.repair.length && !q.refurb.length) return null;
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const L = 15, R = 195, INK = [0, 0, 0], NV = [11, 53, 117], RED = [200, 0, 0], PH = 287; let y = 18;
@@ -2037,7 +2043,7 @@
     else block('THOROUGH INSPECTION', 14);
     certFoot(doc, L);
   }
-  async function certDoc(l, idx, opts){ opts = opts || {};
+  async function certDoc(l, idx, opts){ opts = opts || {}; l = upL(l);
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 15 + 5, R = 190, U = s => String(s || '').toUpperCase();
     let tech = opts.tech || S.profile || {}; let techLmi = String((opts.tech ? opts.tech.lmi : techLmiOf(l)) || '').trim(); let ut = {}; try { if (!PAPER) ut = JSON.parse(localStorage.getItem('bc-forklift-understudy') || '{}') || {}; } catch(e){}

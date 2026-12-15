@@ -1039,5 +1039,6 @@ if(HANDOFF){try{localStorage.removeItem("bco-open-report");}catch(e){}if(ACTIVE&
 BC.requireUser().then(w=>{if(w.profile&&w.profile.name){PROFILE=w.profile;checkSession();save();}if(window.Cloud)window.Cloud.onError=()=>toast("Cloud save failed – kept on this phone");window.BCM_READY=syncReports();});
 
 </script>
+<script>/* job no: C + number + N / Q (rule: README "Job card number") */ (function cb(){ const j = document.getElementById('jobno'); if (window.BC && BC.cardBox && j) BC.cardBox(j); else setTimeout(cb, 100); })();</script>
 </body>
 </html>
