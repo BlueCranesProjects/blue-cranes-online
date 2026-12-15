@@ -22,11 +22,11 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   check('…the office copy now has it', !!DB['office/eq-paper-P100-old']);
   check('…and A\'s own old copy is kept, not deleted', !!DB['users/u-abccoza/items/eq-paper-P100-old']);
   // A makes a new paper job
-  await A.p.click('#pjNewOpen').catch(() => {}); await A.p.waitForTimeout(300); await A.p.fill('#pjJob', 'P200'); await A.p.fill('#pjCust', 'Shared Farm'); await A.p.locator('#pjJob').dispatchEvent('input');
+  await A.p.click('#pjNewOpen').catch(() => {}); await A.p.waitForTimeout(300); await A.p.fill('#pjJobNo', 'P200'); await A.p.dispatchEvent('#pjJobNo', 'input'); await A.p.fill('#pjCust', 'Shared Farm'); await A.p.locator('#pjJobNo').dispatchEvent('input');
   await A.p.locator('#pjTech').selectOption({ index:1 }); await A.p.locator('#pjTech').dispatchEvent('change');
   // Inspection / Load test is chosen on the paper job page now
   await A.p.fill('#pjDate', '2026-11-30').catch(()=>{}); for (const id of ['#pjJob','#pjCust','#pjDate']) await A.p.locator(id).dispatchEvent('input'); await A.p.locator('#pjTech').dispatchEvent('change'); await A.p.waitForTimeout(300); console.log('form:', await A.p.evaluate(()=>JSON.stringify([...document.querySelectorAll('[data-pj]')].map(e=>[e.id,e.value])))); await A.p.click('#pjGo'); await A.p.waitForTimeout(3000);
-  const newId = Object.keys(DB).find(k => /^office\/eq-paper-P200-/.test(k));
+  const newId = Object.keys(DB).find(k => /^office\/eq-paper-CP200N-/.test(k));
   check('A\'s new paper job is saved in the office copy', !!newId, newId);
   // A adds an item on that paper job (inventory page, paper mode)
   if (newId){ const pid = DB[newId].id; await A.p.goto(B + 'equipment/?paper=' + encodeURIComponent(pid)); await A.p.waitForTimeout(3000);

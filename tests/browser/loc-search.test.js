@@ -40,7 +40,7 @@ const LOCS = ['BRAN SILO 4TH FLOOR', 'ON FRAME A MILL 5TH FLOOR', 'A-MLL-6TH FLO
   if (SH) await p.screenshot({ path:SH + '/new.png' });
   await p.click('#mAdd'); await p.waitForTimeout(500);
   saved = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id].rows[0].loc, id);
-  check('the new location is used', saved === 'Roof crane bay', saved);
+  check('the new location is used', saved === 'ROOF CRANE BAY', saved);   // new locations are saved in capitals (15 Dec)
   await p.evaluate(() => document.querySelector('[data-setloc]').click()); await p.waitForTimeout(400);
   await p.fill('#newLoc', 'packaging'); await p.waitForTimeout(150);
   check('typing an existing name (other case): the button uses it, no copy', /^Use PACKAGING$/.test(await p.innerText('#mAdd')));
