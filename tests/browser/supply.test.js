@@ -61,7 +61,7 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   check('job number of a scheduled inspection is refused', /already used by a scheduled job/.test(w) && await p.$eval('#suGo', e => e.disabled), w);
   await typ('#suJobNo', '7001'); w = await p.innerText('#suJobWarn');
   check("job number already on the client's inventory is refused", /already used by a job on Spier Wines/.test(w), w);
-  await typ('#suJobNo', '7003'); w = await p.isVisible('#suJobWarn');
+  await typ('#suJobNo', '7003'); if (process.env.SHOT_DIR) await p.locator('.bcjc').first().locator('xpath=../..').screenshot({ path:process.env.SHOT_DIR + '/sup-job.png' }); w = await p.isVisible('#suJobWarn');
   check('the scheduled Delivery / supply job\'s own number may be used', !w);
   await p.locator('#suTech').selectOption('rec:t2'); await p.waitForTimeout(300);
   await p.click('[data-sutype="LOAD TEST"]'); await p.waitForTimeout(200); await p.click('[data-sufreq="3"]'); await p.waitForTimeout(200);
@@ -103,6 +103,7 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
     check('supply items have 🔢 Auto no. even with a number filled in', await p.locator(`[data-autono="${ri}"]`).count() === 1);
     await p.click(`[data-autono="${ri}"]`); await p.waitForTimeout(800);
     if (!(await p.$(sel))){ await p.click(`[data-tog="${rid}"]`); await p.waitForTimeout(500); }
+    if (process.env.SHOT_DIR) await p.locator(`.item[data-i="${ri}"]`).screenshot({ path:process.env.SHOT_DIR + '/sup-item.png' });
     const mine = await p.inputValue(sel), nos = (DB[id].rows || []).map((r, k) => k === ri ? mine : r.serial);
     check('Auto no.: a new number, used nowhere at the client (not SW-001…SW-006)', !!mine && !['SW-001', 'SW-002', 'SW-003', 'SW-004', 'SW-005', 'SW-006'].includes(mine) && nos.filter(n => n === mine).length === 1, mine);
     if (!(await p.$(sel))){ await p.click(`[data-tog="${rid}"]`); await p.waitForTimeout(500); }
