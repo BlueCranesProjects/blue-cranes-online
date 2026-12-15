@@ -955,10 +955,10 @@
       ${(() => { const one = (r, i) => { const k = norm(r.serial); if (r.make && !MK.includes(UP(r.make))) MK.push(UP(r.make)); const seen = k && known[k] && known[k].job !== l.job;
         const ro = r.auto ? 'readonly' : ''; const rep = r.report && r.report.no ? r.report : null;
         const on = sel && sel.has(r.id); const isOpen = !sel && OPEN.has(r.id);
-        const sub = [r.serial ? UP(withSize(r)) : sizeOf(r), isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? UP(r.make) : '', r.loc ? '📍 ' + r.loc : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
+        const sub = [r.serial ? UP(withSize(r)) : sizeOf(r), isSling(r) && r.len ? String(r.len).replace('.', ',') + ' m' : '', isFallArrest(r) && r.hol ? 'HOL ' + String(r.hol).replace('.', ',') + ' m' : '', r.make && !/^unknown$/i.test(r.make) ? UP(r.make) : '', r.loc ? '📍 ' + UP(r.loc) : '', rep ? '📄 ' + rep.no : ''].filter(Boolean).join(' · ');
         const chip = r.status === 'SAFE' ? '<span class="pill ok">✓ Safe</span>' : r.status === 'UNSAFE' ? '<span class="pill bad">✕ Unsafe</span>' : r.status === 'REFURB' ? '<span class="pill rf">♻ Refurbish</span>' : '<span class="pill todo">Not done</span>';
         const summary = `<button type="button" class="isum" data-tog="${esc(r.id)}" aria-expanded="${isOpen}"><span class="num">${i+1}</span>
-            <span class="it"><b>${esc(r.serial || r.desc || 'New item')}</b><span class="hint">${esc(sub) || 'Tap to fill in'}</span></span>${chip}${sel ? '' : '<span class="chev" aria-hidden="true">▾</span>'}</button>`;
+            <span class="it"><b>${esc(UP(r.serial || r.desc) || 'New item')}</b><span class="hint">${esc(sub) || 'Tap to fill in'}</span></span>${chip}${sel ? '' : '<span class="chev" aria-hidden="true">▾</span>'}</button>`;
         if (!isOpen) return `<div class="item shut${r.status === 'UNSAFE' ? ' unsafe' : ''}${r.nf && !r.status ? ' nfprev' : ''}${on ? ' sel' : ''}" data-i="${i}">
           ${sel ? `<label class="pick"><input type="checkbox" data-pick="${i}" ${on ? 'checked' : ''}> Select item ${i + 1}${r.desc ? ' – ' + esc(r.desc) : ''}</label>` : ''}${summary}</div>`;
         return `<div class="item${r.status === 'UNSAFE' ? ' unsafe' : ''}${r.nf && !r.status ? ' nfprev' : ''}" data-i="${i}">
