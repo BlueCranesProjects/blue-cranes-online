@@ -1082,7 +1082,7 @@
     return head('Inventory', c.name, `<button class="ib" id="toInv" aria-label="Back to inventory">${ICON.back}</button>`) + `<main>
       <section class="card" style="gap:6px;padding:10px 12px">
         <table class="inv"><thead><tr><th>Serial nr</th><th>Description</th><th>Make</th><th>SWL</th></tr></thead><tbody>
-          ${items.map(r => `<tr><td style="font-weight:700">${esc(r.serial) || '–'}</td><td>${esc(r.desc)}${r.location ? `<div class="hint">${esc(r.location)}</div>` : ''}${repText(r) ? `<div class="hint">Report ${esc(repText(r))}</div>` : ''}${r.shared && r.job ? `<div class="hint">Job ${esc(r.job)}${r.tech ? ' · ' + esc(r.tech) : ''}</div>` : ''}</td><td>${esc(r.make)}</td><td style="white-space:nowrap">${esc(swlText(r.swl))}${r.status ? `<div><span class="pill ${r.status === 'SAFE' ? 'ok' : 'bad'}">${r.status === 'SAFE' ? 'Safe' : 'Unsafe'}</span></div>` : ''}</td></tr>
+          ${items.map(r => `<tr><td style="font-weight:700">${esc(UP(r.serial)) || '–'}</td><td>${esc(UP(r.desc))}${r.location ? `<div class="hint">${esc(UP(r.location))}</div>` : ''}${repText(r) ? `<div class="hint">Report ${esc(repText(r))}</div>` : ''}${r.shared && r.job ? `<div class="hint">Job ${esc(r.job)}${r.tech ? ' · ' + esc(r.tech) : ''}</div>` : ''}</td><td>${esc(UP(r.make))}</td><td style="white-space:nowrap">${esc(swlText(r.swl))}${r.status ? `<div><span class="pill ${r.status === 'SAFE' ? 'ok' : 'bad'}">${r.status === 'SAFE' ? 'Safe' : 'Unsafe'}</span></div>` : ''}</td></tr>
             ${r.status === 'UNSAFE' && r.reason ? `<tr><td colspan="4" style="color:var(--bad);font-size:12.5px;padding-top:0">Unsafe: ${esc(r.reason)}</td></tr>` : ''}`).join('')}
         </tbody></table>
       </section>
