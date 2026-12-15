@@ -223,6 +223,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Inventory – capitals (rule)
 - On the client's inventory every item's text is in capitals (15 Dec 2026): typing (item no, description, manufacturer, attachment serial / SWL) and new locations (`addLoc` → `UP`) are saved in capitals; old entries typed in small letters show in capitals on the screen (CSS text-transform, item headings, the client inventory table) and in the inventory PDF / Excel, by-site lists, quote list and certificates (`upL(l)` copies the list in capitals; nothing saved is changed). Unsafe reasons and remarks stay as typed. Test: tests/browser/card-caps.test.js.
 
+## Office backup – own window (rule)
+- print/bc-backup.ps1 (15 Dec 2026) opens Admin's backup with `--new-window`, so it never lands as a tab in a window someone is working in. It notes every visible window before it starts (`BcWin.All`) and only minimises / closes a window that was not there before and whose title starts with "BC Backup"; a backup tab inside an existing window is left open (noted in the log). Before, closing "the BC Backup window" closed the office's own Chrome window with all its tabs. Keep .ps1 / .bat / READ ME files with Windows (CRLF) line endings.
+
 ## Remove a day (rule)
 - Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
 
