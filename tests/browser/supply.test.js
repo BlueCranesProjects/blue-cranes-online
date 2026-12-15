@@ -57,11 +57,11 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   check("site ▾ lists the client's sites", (await p.locator('#suSiteList .comboOpt').allInnerTexts()).join() === 'Stellenbosch'); await p.keyboard.press('Escape');
   const hint = await p.innerText('#suCustHint');
   check('client found on Client inventories, next item no worked out from their own numbers (SW-004)', /On Client inventories – 3 items/.test(hint) && /next item no SW-004/.test(hint), hint);
-  await typ('#suJob', '7002'); let w = await p.innerText('#suJobWarn');
+  await typ('#suJobNo', '7002'); let w = await p.innerText('#suJobWarn');
   check('job number of a scheduled inspection is refused', /already used by a scheduled job/.test(w) && await p.$eval('#suGo', e => e.disabled), w);
-  await typ('#suJob', '7001'); w = await p.innerText('#suJobWarn');
+  await typ('#suJobNo', '7001'); w = await p.innerText('#suJobWarn');
   check("job number already on the client's inventory is refused", /already used by a job on Spier Wines/.test(w), w);
-  await typ('#suJob', '7003'); w = await p.isVisible('#suJobWarn');
+  await typ('#suJobNo', '7003'); if (process.env.SHOT_DIR) await p.locator('.bcjc').first().locator('xpath=../..').screenshot({ path:process.env.SHOT_DIR + '/sup-job.png' }); w = await p.isVisible('#suJobWarn');
   check('the scheduled Delivery / supply job\'s own number may be used', !w);
   await p.locator('#suTech').selectOption('rec:t2'); await p.waitForTimeout(300);
   await p.click('[data-sutype="LOAD TEST"]'); await p.waitForTimeout(200); await p.click('[data-sufreq="3"]'); await p.waitForTimeout(200);
@@ -70,7 +70,7 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   await p.screenshot({ path:path.join(SHOTS, 'supply-1-new.png'), fullPage:true });
   check('"Start supply" is ready', !(await p.$eval('#suGo', e => e.disabled)), await p.innerText('#suGo'));
   await p.click('#suGo'); await p.waitForURL(/equipment\/\?paper=/, { timeout:15000 }); await p.waitForTimeout(2500);
-  const id = Object.keys(DB).find(k => /^office\/eq-paper-7003-/.test(k));
+  const id = Object.keys(DB).find(k => /^office\/eq-paper-C7003N-/.test(k));
   check('the supply is saved in the office\'s shared copy, flagged as a supply, signer and LMI on it', !!id && DB[id].supply === true && DB[id].tech === 'Office Admin' && DB[id].techLmi === 'LMI-0420' && DB[id].paperType === 'LOAD TEST' && Number(DB[id].freq) === 3, id);
   // ---- the inventory page in supply mode ----
   let t = (await p.innerText('main')).replace(/\s+/g, ' ');
@@ -97,18 +97,29 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
     check('an item no already on the client\'s inventory is warned about (with what it is, and the next free number)', /Item no SW-002 is already on SPIER WINES \(PTY\) LTD's inventory \(Web sling · 2000 kg · Stellenbosch\)\. Keep it only if this new item replaces that one – otherwise use SW-007/.test(tx), (tx.match(/Item no SW-002[^.]*\.[^.]*\./) || [''])[0]);
     await setNo('SW-005');
     check('…set back: the three items are SW-004, SW-005, SW-006 again', (DB[id].rows || []).map(r => r.serial).join() === 'SW-004,SW-005,SW-006', (DB[id].rows || []).map(r => r.serial).join()); }
+  // 🔢 Auto no. on a supply item (15 Dec): the next free number for the client (their numbers, this supply's, the office list) – then set back
+  { const ri = (DB[id].rows || []).findIndex(r => /sling/i.test(r.desc)), rid = DB[id].rows[ri].id, sel = '#s' + ri;
+    if (!(await p.$(sel))){ await p.click(`[data-tog="${rid}"]`); await p.waitForTimeout(500); }
+    check('supply items have 🔢 Auto no. even with a number filled in', await p.locator(`[data-autono="${ri}"]`).count() === 1);
+    await p.click(`[data-autono="${ri}"]`); await p.waitForTimeout(800);
+    if (!(await p.$(sel))){ await p.click(`[data-tog="${rid}"]`); await p.waitForTimeout(500); }
+    if (process.env.SHOT_DIR) await p.locator(`.item[data-i="${ri}"]`).screenshot({ path:process.env.SHOT_DIR + '/sup-item.png' });
+    const mine = await p.inputValue(sel), nos = (DB[id].rows || []).map((r, k) => k === ri ? mine : r.serial);
+    check('Auto no.: a new number, used nowhere at the client (not SW-001…SW-006)', !!mine && !['SW-001', 'SW-002', 'SW-003', 'SW-004', 'SW-005', 'SW-006'].includes(mine) && nos.filter(n => n === mine).length === 1, mine);
+    if (!(await p.$(sel))){ await p.click(`[data-tog="${rid}"]`); await p.waitForTimeout(500); }
+    await p.fill(sel, 'SW-005'); await p.locator(sel).dispatchEvent('input'); await p.locator(sel).dispatchEvent('change'); await p.waitForTimeout(1000); }
   check('no report number or previous test fields on a supply', !(await p.$('[data-rep]')) && !(await p.$('[data-prev]')));
   await p.screenshot({ path:path.join(SHOTS, 'supply-2-items.png'), fullPage:true });
   // ---- certificates from Admin → Supply equipment ----
   await p.goto(B + 'admin/'); await p.waitForTimeout(1800); await p.click('[data-tab="supply"]'); await p.waitForTimeout(2500);
   t = (await p.innerText('main')).replace(/\s+/g, ' ');
-  check('the supply is listed: client, job 7003, signed by, Load test · 3 monthly, 3 items', /SPIER WINES \(PTY\) LTD · Job 7003/.test(t) && /signed by Office Admin · Load test · 3 monthly/.test(t) && /3 items/.test(t), t.slice(t.indexOf('Supplies'), t.indexOf('Supplies') + 220));
+  check('the supply is listed: client, job C7003N, signed by, Load test · 3 monthly, 3 items', /SPIER WINES \(PTY\) LTD · Job C7003N/.test(t) && /signed by Office Admin · Load test · 3 monthly/.test(t) && /3 items/.test(t), t.slice(t.indexOf('Supplies'), t.indexOf('Supplies') + 220));
   await p.click('[data-sumore]'); await p.waitForTimeout(300);
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout:60000 }), p.click('[data-sudl][data-w="certs"]')]);
   const pdf = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(pdf);
   const txt = execFileSync('pdftotext', ['-layout', pdf, '-']).toString(), flat = txt.replace(/\s+/g, ' ');
   const pages = txt.split('\f').filter(x => x.trim());
-  check('certificates PDF: 3 certificates, numbered C7003/1 … C7003/3 (this supply only)', pages.length === 3 && ['C7003/1', 'C7003/2', 'C7003/3'].every(c => flat.includes(c)), pages.length + ' pages; ' + (flat.match(/C7003\/\d/g) || []).join(','));
+  check('certificates PDF: 3 certificates, numbered C7003N/1 … C7003N/3 (this supply only)', pages.length === 3 && ['C7003N/1', 'C7003N/2', 'C7003N/3'].every(c => flat.includes(c)), pages.length + ' pages; ' + (flat.match(/C7003\/\d/g) || []).join(','));
   check('chain block: load test certificate, 3 monthly (INSPECTION, THOROUGH INSPECTION, INSPECTION), signer\'s LMI, no understudy', /LOAD TEST/i.test(flat) && /THOROUGH INSPECTION/.test(flat) && /LMI-0420/.test(flat) && !/UNDERSTUDY/i.test(flat), (flat.match(/.{60}THOROUGH INSPECTION.{60}/) || [''])[0]);
   check('shackle and sling: lifting tackle inspection certificates', (flat.match(/LIFTING TACKLE/gi) || []).length >= 2, (flat.match(/LIFTING TACKLE/gi) || []).length + 'x');
   check('signed in the name of Office Admin, client and items on the certificates', /OFFICE ADMIN/i.test(flat) && /SPIER WINES/.test(flat) && /SW-004/.test(flat) && /SW-005/.test(flat) && /SW-006/.test(flat), ['OFFICE ADMIN', 'SPIER WINES', 'SW-004', 'SW-005', 'SW-006'].map(x => x + ':' + new RegExp(x, 'i').test(flat)).join(' ') + ' | rows ' + rows.map(r => r.serial + '/' + r.desc).join(', '));
@@ -132,12 +143,12 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   await p.click('[data-tab="paper"]'); await p.waitForTimeout(1500); await p.click('[data-tab="supply"]'); await p.waitForTimeout(2000);
   await p.click('#suRegUpd'); await p.waitForTimeout(3000);
   await p.click('[data-tab="paper"]'); await p.waitForTimeout(2500); t = (await p.innerText('main')).replace(/\s+/g, ' ');
-  check('the supply is not listed under Paper jobs', !/Job 7003/.test(t));
+  check('the supply is not listed under Paper jobs', !/Job C7003N/.test(t));
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(5000);
   const reg = await p.evaluate(async () => (await window.Cloud.listRegister()).map(c => ({ name:c.name, items:c.items })));
   const sp = reg.find(c => /spier/i.test(c.name)) || { items:[] }, by = s => sp.items.find(x => x.serial === s) || {};
   check('Client inventories: one Spier Wines list with 6 items (3 old + 3 supplied)', reg.filter(c => /spier/i.test(c.name)).length === 1 && sp.items.length === 6, sp.items.map(x => x.serial).join());
-  check('supplied items: Safe, job 7003', ['SW-004', 'SW-005', 'SW-006'].every(s => by(s).status === 'SAFE' && by(s).job === '7003'));
+  check('supplied items: Safe, job C7003N', ['SW-004', 'SW-005', 'SW-006'].every(s => by(s).status === 'SAFE' && by(s).job === 'C7003N'));
   check('items already on the list unchanged (results, job 7001), none marked not found', by('SW-001').status === 'SAFE' && by('SW-002').status === 'UNSAFE' && by('SW-002').reason === 'Cut in the webbing' && by('SW-003').job === '7001' && sp.items.every(x => !x.nf), JSON.stringify(by('SW-002')));
   check("the technician's own job is not touched", JSON.stringify(DB['users/u-tiaanbccoza/items/eq-2026-06-01_7001']) === before);
   check('the scheduled jobs are not touched', DB['jobs/J-7003'].task === 'Delivery / supply' && !DB['jobs/J-7003'].inv && DB['jobs/J-7002'].task === 'Inspection');

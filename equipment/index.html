@@ -454,6 +454,7 @@
     const g = groupOf(r), same = [], used = new Set();
     const add = (it, mine) => { const sn = String((it && it.serial) || '').trim(); if (!sn) return; used.add(noKey(sn)); if (!mine && (groupOf(it) === g || groupAuto(it) === g)) same.push(sn); };
     (l.rows || []).forEach(x => add(x, x === r));
+    (l.supNos || []).forEach(n => { const k = noKey(n); if (k) used.add(k); });   // supply: the client's numbers on the office's list
     // the client's whole inventory: my other jobs and the office's register
     try { const by = inventory(), ck = BC.custKey(l.customer || ''); Object.values(by).filter(c => BC.custKey(c.name || '') === ck).forEach(c => Object.values(c.items || {}).forEach(it => add(it))); } catch(e){}
     let next = same.length ? BC.supNext(same) : '';
@@ -976,7 +977,7 @@
           ${!PAPER && isCrane(r) ? `<div class="flbar"><span>🏗 Crane / hoist – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-cropen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-cropen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${r.auto && rep ? `<div class="from">${FL}<span>Added from <b>${esc(rep.type)}</b> ${esc(rep.no)}${rep.cert ? ' · Cert ' + esc(certNoOf(l, i)) : ''}</span></div>` : ''}
           <div class="top"><div class="field" style="flex:1"><label for="s${i}">Serial nr</label><input id="s${i}" data-f="serial" value="${esc(r.serial)}" autocapitalize="characters" ${ro}></div>
-            ${!ro && !String(r.serial || '').trim() ? `<button type="button" class="btn secondary small" data-autono="${i}" title="Give this item the next free number for this client" style="margin-top:20px;width:auto;padding:0 10px;white-space:nowrap">🔢 Auto no.</button>` : ''}
+            ${!ro && (!String(r.serial || '').trim() || isSup(l)) ? `<button type="button" class="btn secondary small" data-autono="${i}" title="Give this item the next free number for this client" style="margin-top:20px;width:auto;padding:0 10px;white-space:nowrap">🔢 Auto no.</button>` : ''}
             <button class="btn secondary small" data-del="${i}" aria-label="Remove item ${i+1}" style="color:var(--bad);border-color:var(--bad);margin-top:20px">✕</button></div>
           ${dupes[k] > 1 ? '<span class="warn">This serial nr is on the list more than once.</span>' : ''}
           ${isSup(l) && supClash(l, r) != null ? `<span class="warn">Item no ${esc(r.serial)} is already on ${esc(l.customer)}'s inventory${supClash(l, r) ? ' (' + esc(supClash(l, r)) + ')' : ''}. Keep it only if this new item replaces that one – otherwise use ${esc(supNextNo(l))}.</span>` : ''}
