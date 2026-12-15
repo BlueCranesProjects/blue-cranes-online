@@ -235,6 +235,17 @@ Everything for a person is under `users/{uid}/items/`:
 ## Client inventories – reports (rule)
 - Admin → Client inventories (15 Dec 2026): an item whose report number is F… / S… (forklift / stacker), CR… (crane / hoist), MC… (man cage), MS… (manual stacker), PT… (pallet truck) or TP… (tipper) has **⬇ Report**. `regReport` finds the newest saved report with that doc no among the technicians' items (`listKindOf`, cached in `S._repc`, looked up again once when not found) and builds its PDF with the report page's own `buildPdf` (hidden tool). Not found → a message that the phone may not have sent it yet. Test: tests/browser/reg-report.test.js.
 
+## Admin – needs attention (rule)
+- The Jobs tab starts with a Needs attention box for the last 30 days (not unplanned or internal jobs): jobs with reports but no Load test task, finished jobs not signed by the client, emails waiting, finished jobs not printed yet, and a due backup.
+- Tapping a job opens it in the list and flashes it; the other lines open the Email, Print run or Export page. With nothing open it shows "✓ Nothing needs attention".
+
+## Admin – search (rule)
+- One search box under the tabs finds jobs (job card with or without C and N/Q, customer, order no, site, technician), clients in the client inventories, and items by serial, report no or description. Tapping a result opens it.
+
+## Admin – schedule the next one (rule)
+- 📅 Next on finished Load test, Inspection and Service jobs books the next one: Load test 12 months, Inspection 3 months (6 when the job is 6 monthly), Service 6 months; weekends and public holidays move to the next work day.
+- It opens the job form filled in (client, site, technician, task, contact), with the job card and order number left empty; Load test / Inspection jobs carry the client's inventory list.
+
 ## Remove a day (rule)
 - Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
 
