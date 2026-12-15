@@ -1807,6 +1807,8 @@
       S.busy = false; render(); };
     app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeJobs([b.dataset.del]));
     // change the task of a finished job (rule: README "Combined tasks"): e.g. Installation / repairs → Installation / repairs + Load test, so its certificates can be made
+    // every job number box gets the C + number + N / Q box (rule: README "Job card number")
+    ['njCard', 'pjJob'].forEach(id => BC.cardBox(document.getElementById(id)));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
       const t = normTask(BC.taskParts(j.task)[0] || '') + ' + Load test';
       if (!TASKS.includes(t)){ const c = app.querySelector('[data-chtask="' + j.id + '"]'); if (c) c.click(); else toast('Use ✎ Edit to change the task'); return; }

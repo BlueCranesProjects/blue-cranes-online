@@ -2068,6 +2068,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       };
     };
 
+    BC.cardBox(document.getElementById('sCard'));   // the technician's own schedule entry: C + number + N / Q too
     const jf = document.getElementById('jobForm');
     { const ci = document.getElementById('cardNo'), ch = document.getElementById('card');
       if (ci && ch){ const q = () => (app.querySelector('[data-jcq][aria-pressed="true"]') || {}).dataset?.jcq || 'N';

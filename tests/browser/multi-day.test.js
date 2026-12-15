@@ -59,7 +59,7 @@ const sheet = (date, odo) => ({ kind:'sheet', date, tech:'Tiaan van Tonder', fir
   check('time sheet: no page errors', !errs.length, errs.join(' | '));
   // ---- Admin ----
   const actx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1100, height:900 } }); await fake(actx, DB); await actx.route(/fonts\.g/, r => r.abort());
-  const a = await actx.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e)));
+  const a = await actx.newPage(); const aerr = []; a.on('pageerror', e => aerr.push(String(e))); await a.clock.install({ time:new Date(D3 + 'T12:00:00+02:00') });   // Admin shows a week back: keep the test on its own dates
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.signIn && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(1500);
   await a.goto(B + 'admin/'); await a.waitForTimeout(2500); await a.evaluate(() => { document.querySelectorAll('[data-day]').forEach(r => { if (r.getAttribute('aria-expanded') === 'false') r.click(); }); }); await a.waitForTimeout(400);
   t = (await a.innerText('body')).replace(/\s+/g, ' ');

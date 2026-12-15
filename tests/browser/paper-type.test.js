@@ -10,7 +10,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await p.waitForTimeout(800);
   await p.goto(B + 'admin/'); await p.waitForTimeout(1500); await p.click('[data-tab="paper"]'); await p.waitForTimeout(1500); await p.click('#pjNewOpen'); await p.waitForTimeout(400);
   check('New paper job form: no Inspection / Load test or 6 / 3 monthly buttons', !(await p.$('[data-pjtype]')) && !(await p.$('[data-pjfreq]')));
-  await p.selectOption('#pjTech', { index:1 }); await p.fill('#pjJob', '7101'); await p.fill('#pjCust', 'TEST CO'); await p.fill('#pjDate', '2026-12-09');
+  await p.selectOption('#pjTech', { index:1 }); await p.fill('#pjJobNo', '7101'); await p.dispatchEvent('#pjJobNo', 'input'); await p.fill('#pjCust', 'TEST CO'); await p.fill('#pjDate', '2026-12-09');   // job number box: C + number + N / Q (15 Dec)
   for (const id of ['#pjJob', '#pjCust', '#pjDate']) await p.locator(id).dispatchEvent('input'); await p.locator('#pjTech').dispatchEvent('change'); await p.waitForTimeout(300);
   check('Start paper job is ready without choosing the type', !(await p.$eval('#pjGo', b => b.disabled)), await p.innerText('#pjGo'));
   await Promise.all([p.waitForNavigation({ timeout:15000 }).catch(() => {}), p.click('#pjGo')]); await p.waitForTimeout(2500);
