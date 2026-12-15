@@ -25,3 +25,5 @@ Google Drive > My Drive > Blue Cranes backups (if Google Drive is not
 found: C:\BlueCranes\Backups). Admin > Settings > Export shows when it last ran.
 Chrome must be signed in to Admin and allowed to download several files
 (Chrome asks once - click Allow). Logs: C:\BlueCranes\Logs\backup-<date>.txt
+The backup opens Admin in its own Chrome window and closes only that window
+when it is done - Chrome windows and tabs you have open are left alone.

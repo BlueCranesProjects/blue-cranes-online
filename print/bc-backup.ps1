@@ -1,6 +1,7 @@
 # Blue Cranes - daily backup (runs at 05:45, before the 6am print run)
 # Every Friday (or when the last one is a week old) Admin also makes the FULL backup: BC-FULL-BACKUP_<date>.zip = all the app's data.
-# The Admin window opens minimised and is closed again when the backup is done (only that window - its title starts with "BC Backup").
+# The Admin window opens minimised in its OWN Chrome window and is closed again when the backup is done. Only a window that was not open before the
+# backup started, and whose title starts with "BC Backup", is ever minimised or closed - the office's own Chrome windows and tabs are never touched (15 Dec 2026).
 # Opens Admin with ?backup=auto. Admin saves the jobs since the last daily backup (normally yesterday's; can be switched off in Admin) as
 #   BC-BACKUP_<from>_to_<to>.zip  (or "... part 1.zip", "... part 2.zip" when there are many jobs)
 #   BC-BACKUP_DONE_<date>.txt     (written last, also when there were no jobs)
@@ -43,6 +44,11 @@ public static class BcWin {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static IntPtr[] All() {
+    List<IntPtr> found = new List<IntPtr>();
+    EnumWindows(delegate (IntPtr h, IntPtr p) { if (IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
+    return found.ToArray();
+  }
   public static IntPtr[] Find(string start) {
     List<IntPtr> found = new List<IntPtr>();
     EnumWindows(delegate (IntPtr h, IntPtr p) { if (IsWindowVisible(h)) { StringBuilder sb = new StringBuilder(512); GetWindowText(h, sb, 512);
@@ -55,24 +61,31 @@ public static class BcWin {
   if (-not $NoChrome) {
     Write-Host 'Opening Admin (backup) in Chrome, minimised'
     # keep working at full speed while minimised (these only count when Chrome was not open yet)
-    $chromeArgs = @('--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows')
+    # --new-window: the backup gets its own window (without it Chrome adds a tab to the window someone is working in)
+    $chromeArgs = @('--new-window', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows')
     if ($ChromeProfile) { $chromeArgs += "--profile-directory=`"$ChromeProfile`"" }
     $chromeArgs += $AdminUrl
+    # every window open before the backup starts: these are never minimised or closed
+    $before = @(); try { $before = @([BcWin]::All() | ForEach-Object { $_.ToInt64() }) } catch {}
+    $ours = { param($h) $before -notcontains $h.ToInt64() }
     Start-Process 'chrome.exe' -ArgumentList $chromeArgs
     $deadline = $Start.AddMinutes($WaitMinutes)
     $minimised = $false
     do {
       for ($i = 0; $i -lt 10; $i++) {
         Start-Sleep -Seconds 1
-        if (-not $minimised) { try { foreach ($h in [BcWin]::Find('BC Backup')) { [BcWin]::ShowWindowAsync($h, 7) | Out-Null; $minimised = $true } } catch {} }
+        if (-not $minimised) { try { foreach ($h in [BcWin]::Find('BC Backup')) { if (& $ours $h) { [BcWin]::ShowWindowAsync($h, 7) | Out-Null; $minimised = $true } } } catch {} }
       }
       $done = Get-ChildItem -Path $Downloads -Filter 'BC-BACKUP_DONE_*.txt' -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $Start.AddMinutes(-1) }
     } until ($done -or (Get-Date) -gt $deadline)
     if (-not $done) { Write-Host "Admin did not finish within $WaitMinutes minutes (is Chrome signed in to Admin?). Moving what is there." }
     Start-Sleep -Seconds 5
-    # close the backup window (only the one whose title starts with "BC Backup")
-    try { foreach ($h in [BcWin]::Find('BC Backup')) { [BcWin]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Write-Host 'Closed the backup window' } } catch { Write-Host "Could not close the backup window: $_" }
+    # close the backup window: only a NEW window whose title starts with "BC Backup" (a backup tab inside a window that was already open is left open)
+    try { foreach ($h in [BcWin]::Find('BC Backup')) {
+        if (& $ours $h) { [BcWin]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Write-Host 'Closed the backup window' }
+        else { Write-Host 'The backup opened as a tab in a window that was already open - left it open (close that tab by hand)' } } }
+    catch { Write-Host "Could not close the backup window: $_" }
   }
 
   # move the zips (and the note) - a zip can still be locked for a moment, so try again for up to a minute
