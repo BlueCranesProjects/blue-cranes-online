@@ -38,6 +38,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await open(); await a.locator('[data-move="J-B"]').first().click(); await a.waitForTimeout(300);
   check('started job: says 1 day worked, only the 2 days to come move, no technician choice', /1 day worked/.test(await a.innerText('#mvJob')) && /2 of 3/.test(await a.innerText('#mvJob')) && await a.locator('#mvTech').count() === 0, await a.innerText('#mvJob'));
   await a.fill('#mvDate', '2026-12-17'); await a.dispatchEvent('#mvDate', 'input');
+  if (SH) await a.locator('#mvJob > div').screenshot({ path:SH + '/move-rest.png' });
   check('summary: runs Mon 14, Thu 17, Fri 18 Dec', /14 Dec.*17 Dec.*18 Dec/.test(await a.innerText('#mvSum')), await a.innerText('#mvSum'));
   await a.click('#mvSave'); await a.waitForTimeout(1500);
   check('saved: 14 Dec stays, 15–16 Dec left out, days 14, 17, 18', DB['jobs/J-B'].date === '2026-12-14' && await a.evaluate(j => BC.jobDays(j).join(','), DB['jobs/J-B']) === '2026-12-14,2026-12-17,2026-12-18', JSON.stringify(DB['jobs/J-B'].skip));
