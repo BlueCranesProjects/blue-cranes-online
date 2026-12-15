@@ -37,6 +37,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /Open all/.test(x.textContent)); if (b) b.click(); }); await p.evaluate(() => document.querySelectorAll('[data-fold][aria-expanded="false"]').forEach(g => g.click())); await p.waitForTimeout(400);
   const tt = await p.evaluate(() => getComputedStyle(document.querySelector('.item input[data-f="serial"]')).textTransform);
   check('old item text shows in capitals on screen', tt === 'uppercase', tt);
+  if (SH) { await p.locator('.item').first().scrollIntoViewIfNeeded(); await p.screenshot({ path:SH + '/inv.png' }); }
   await p.evaluate(() => { const x = document.querySelector('[data-setloc="1"]'); if (x) x.click(); }); await p.waitForTimeout(300);
   await p.fill('#newLoc', 'cellar 2'); await p.click('#mAdd'); await p.waitForTimeout(400);
   const loc = await p.evaluate(id => JSON.parse(localStorage.getItem('bco-equipment'))[id].rows[1].loc, id);
