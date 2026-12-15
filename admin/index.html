@@ -1808,7 +1808,7 @@
     app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeJobs([b.dataset.del]));
     // change the task of a finished job (rule: README "Combined tasks"): e.g. Installation / repairs → Installation / repairs + Load test, so its certificates can be made
     // every job number box gets the C + number + N / Q box (rule: README "Job card number")
-    ['njCard', 'pjJob'].forEach(id => BC.cardBox(document.getElementById(id)));
+    ['njCard', 'pjJob', 'suJob'].forEach(id => BC.cardBox(document.getElementById(id)));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
       const t = normTask(BC.taskParts(j.task)[0] || '') + ' + Load test';
       if (!TASKS.includes(t)){ const c = app.querySelector('[data-chtask="' + j.id + '"]'); if (c) c.click(); else toast('Use ✎ Edit to change the task'); return; }
@@ -2280,7 +2280,8 @@
   // and the same certificate rules – with its own job number. Only the supplied items are on it: they start as Safe, are
   // numbered on from the client's own item numbers, and join the client's inventory (Client inventories) as new items.
   // Not in the print run or the exports – downloaded here, like paper jobs.
-  const supKey = v => String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '');
+  // the same job number with or without the C and N / Q (C7002N = 7002 = C7002Q) counts as the same job
+  const supKey = v => String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '').replace(/^C(?=\d)/, '').replace(/(\d)[NQ]$/, '$1');
   function supplyPrep(){ if (!S.reg && !S.regBusy){ buildReg(true).then(() => { if (S.tab === 'supply') render(); }); setTimeout(() => { if (S.tab === 'supply') render(); }, 0); } if (!S.jobs.length) refreshJobs().then(() => { if (S.tab === 'supply') render(); }); }
   // a job number may only be used once: not by a job with an inventory, a paper job or another supply
   // (a scheduled "Delivery / supply" job has no certificates, so its number can be used for its supply)
