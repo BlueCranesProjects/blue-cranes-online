@@ -13,6 +13,9 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     'jobs/J-OLD':{ card:'C120001N', customer:'Old Mill', tech:'tiaan@bc.co.za', date:'2026-11-30', status:'done', sheetDate:'2026-11-30', task:'Service', printedAt:'2026-12-01T05:00:00.000Z' },
     [U + '/items/eq-' + D + '_C125308N']:{ kind:'equipment', id:D + '_C125308N', sched:'A_J-DH', date:D, job:'C125308N', customer:'Durbanville Hills', location:'Durbanville', tech:'Tiaan van Tonder', task:'Installation / repairs', savedAt:1,
       rows:[{ id:'r1', serial:'DH 1', desc:'OVERHEAD CRANE', make:'DEMAG', swl:'2000', status:'SAFE', t:1 }] },
+    'jobs/J-LT':{ card:'C125400N', customer:'Load Co', site:'Paarl', contact:'Sam 082', email:'sam@load.example', tech:'tiaan@bc.co.za', date:D, status:'done', sheetDate:D, task:'Load test', printedAt:D + 'T15:00:00.000Z' },
+    [U + '/items/eq-' + D + '_C125400N']:{ kind:'equipment', id:D + '_C125400N', sched:'A_J-LT', date:D, job:'C125400N', customer:'Load Co', location:'Paarl', tech:'Tiaan van Tonder', task:'Load test', savedAt:1,
+      rows:[{ id:'l1', serial:'CB 1', desc:'CHAIN BLOCK', make:'KITO', swl:'1000', status:'SAFE', t:1 }, { id:'l2', serial:'CB 2', desc:'CHAIN BLOCK', make:'KITO', swl:'2000', status:'SAFE', t:1 }] },
     [U + '/items/crane-DH1']:{ kind:'crane', job:'C125308N', state:{ type:'LOAD TEST', f:{ jobno:'C125308N', serial:'DH 1', customer:'Durbanville Hills' } } } };
   const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
   const a = await ctx.newPage(); const errs = []; a.on('pageerror', e => errs.push(String(e))); a.on('dialog', d => d.accept());
@@ -21,7 +24,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.goto(B + 'admin/'); await a.waitForTimeout(5000);
   const att = await a.innerText('#attCard').catch(() => '');
   check('Needs attention: reports but no Load test (Durbanville Hills)', /1 job has reports but no Load test/.test(att) && /Durbanville Hills · C125308N/.test(att), att);
-  check('… not signed by the client (2 jobs, the old one too)', /2 not signed by the client/.test(att), att);
+  check('… not signed by the client (3 jobs, the old one too)', /3 not signed by the client/.test(att), att);
   check('… not printed yet (only the one not printed)', /1 finished job not printed yet/.test(att), att);
   check('… a backup is due', /A backup is due/.test(att));
   if (SH) await a.locator('#attCard').screenshot({ path:SH + '/att.png' });
@@ -45,6 +48,23 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('tap the item: the client\'s page opens, searched for it', await a.inputValue('#regIQ') === 'DH 1' && /Durbanville Hills/i.test(await a.innerText('main')) && await a.inputValue('#gq') === '');
   await a.fill('#gq', 'zzzz'); await a.dispatchEvent('#gq', 'input'); await a.waitForTimeout(300);
   check('nothing found: says so', /Nothing found/.test(await a.innerText('#gres')));
+  // 📅 Next
+  await a.fill('#gq', ''); await a.dispatchEvent('#gq', 'input'); await a.click('[data-tab="jobs"]'); await a.waitForTimeout(600);
+  await a.evaluate(() => document.querySelectorAll('tr.dayh[aria-expanded="false"]').forEach(r => r.click())); await a.waitForTimeout(300);
+  check('📅 Next on finished load test / service jobs, not on a repairs job', await a.locator('[data-nextjob="J-LT"]').count() === 1 && await a.locator('[data-nextjob="J-OLD"]').count() === 1 && await a.locator('[data-nextjob="J-DH"]').count() === 0);
+  await a.click('[data-nextjob="J-LT"]'); await a.waitForTimeout(300);
+  check('load test: 12 months on, on a working day (Sun 12 Dec 2027 → Mon 13 Dec)', await a.inputValue('#nxDate') === '2027-12-13' && await a.inputValue('#nxTask') === 'Load test', await a.inputValue('#nxDate'));
+  if (SH) await a.locator('#nxJob > div').screenshot({ path:SH + '/next.png' });
+  await a.click('#nxGo'); await a.waitForTimeout(4000);
+  const nj = await a.evaluate(() => ({ date:(document.querySelector('[data-nj="date"]') || {}).value, task:(document.querySelector('[data-nj="task"]') || {}).value, cust:(document.querySelector('[data-nj="customer"]') || {}).value, site:(document.querySelector('[data-nj="site"]') || {}).value, email:(document.querySelector('[data-nj="email"]') || {}).value, card:(document.querySelector('[data-nj="card"]') || {}).value }));
+  check('the job form opens filled in: date, Load test, client, site, email – card empty', nj.date === '2027-12-13' && nj.task === 'Load test' && nj.cust === 'Load Co' && nj.site === 'Paarl' && nj.email === 'sam@load.example' && !nj.card, JSON.stringify(nj));
+  check('… with the client\'s inventory (2 chain blocks) ready to add', /2 items/.test(await a.innerText('main')), (await a.innerText('main')).slice(0, 200));
+  await a.click('[data-tab="jobs"]'); await a.waitForTimeout(600); await a.evaluate(() => document.querySelectorAll('tr.dayh[aria-expanded="false"]').forEach(r => r.click())); await a.waitForTimeout(300);
+  await a.click('[data-nextjob="J-OLD"]'); await a.waitForTimeout(300);
+  check('service: 6 months on (Sun 30 May 2027 → Mon 31 May)', await a.inputValue('#nxDate') === '2027-05-31' && await a.inputValue('#nxTask') === 'Service', await a.inputValue('#nxDate'));
+  await a.click('[data-nxm="3"]'); check('3 months picks 1 Mar 2027 (Sun 28 Feb → Mon 1 Mar)', await a.inputValue('#nxDate') === '2027-03-01', await a.inputValue('#nxDate'));
+  await a.click('#nxGo'); await a.waitForTimeout(800);
+  check('service: the New job form opens filled in', await a.inputValue('[data-ed="date"]') === '2027-03-01' && await a.inputValue('[data-ed="customer"]') === 'Old Mill');
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
