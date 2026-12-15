@@ -226,6 +226,12 @@ Everything for a person is under `users/{uid}/items/`:
 ## Office backup – own window (rule)
 - print/bc-backup.ps1 (15 Dec 2026) opens Admin's backup with `--new-window`, so it never lands as a tab in a window someone is working in. It notes every visible window before it starts (`BcWin.All`) and only minimises / closes a window that was not there before and whose title starts with "BC Backup"; a backup tab inside an existing window is left open (noted in the log). Before, closing "the BC Backup window" closed the office's own Chrome window with all its tabs. Keep .ps1 / .bat / READ ME files with Windows (CRLF) line endings.
 
+## Move a job (rule)
+- Admin → Jobs (15 Dec 2026): **⇄ Move** next to ✎ Edit on planned jobs and on started jobs over several days (not done, unplanned or internal). A planned job gets a new start date (removed days and the holiday answer are cleared; the holiday question is asked again for jobs over several days) and optionally another technician. **→ Next working day** skips weekends and public holidays. A started job keeps its date, worked days and technician; only the days still to come move: the work days between the last day worked and the new date go into `job.skip` (`moveRest`). `movedFrom` keeps the old date. Test: tests/browser/move-job.test.js.
+
+## Supply – numbers (rule)
+- Supply items (15 Dec 2026) show **🔢 Auto no.** even when a number is filled in: the next free number for the client in their own style (also counting the office list's numbers, `l.supNos`). The supply form's job number has the C + N / Q box; `supKey` treats 7002, C7002N and C7002Q as the same job. Test: tests/browser/supply.test.js.
+
 ## Remove a day (rule)
 - Admin → Jobs (14 Dec 2026): every day row of a job over several days has **✕ Remove day** (not on a day already worked, the day it is busy on, a done job or a one-day job). After a confirm the job gets one day shorter and its other days stay: the first day → the job starts on its next day; the last day → `days` − 1; a day in between → `days` − 1 and the date goes in `job.skip`. `BC.jobDays` leaves out `skip` dates (Admin, the Runs until hint and the phone's schedule). Test: tests/browser/dayfix.test.js.
 
