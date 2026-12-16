@@ -1560,10 +1560,10 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       const lf = (label, value, x, y, x2, ls) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.text(label, x, y); doc.setLineWidth(0.3); doc.line(ls, y + 1, x2, y + 1);
         doc.setFont('helvetica', 'bold'); doc.text(cut(value, x2 - ls - 2), ls + 2, y - 0.5); };
       lf('Technician:', c.tech, L, 34, 120, 42); lf('Date:', niceDate(c.date, true), 125, 34, R, 137);
-      lf('Customer:', c.customer, L, 42, 120, 42); lf('Job no:', c.card, 125, 42, R, 143);
-      lf('Site:', c.site, L, 50, 120, 42); lf('Order nr:', c.order, 125, 50, R, 143);
-      lf('Contact:', c.contact, L, 58, 120, 42); lf('Vehicle:', c.reg, 125, 58, R, 143);
-      lf('Assistant:', c.assistant || '–', L, 66, 120, 42);
+      lf('Assistant:', c.assistant || '–', L, 42, 120, 42); lf('Vehicle:', c.reg, 125, 42, R, 143);
+      lf('Customer:', c.customer, L, 50, 120, 42); lf('Job no:', c.card, 125, 50, R, 143);
+      lf('Site:', c.site, L, 58, 120, 42); lf('Order nr:', c.order, 125, 58, R, 143);
+      lf('Contact:', c.contact, L, 66, 120, 42);
       // times and odometer
       let y = 74; const cols = [L, L + 62, L + 100, L + 140], hdr = ['', 'TIME', 'ODOMETER (km)', ''];
       doc.setLineWidth(0.5); doc.setFillColor(215); doc.rect(L, y, W, 8, 'F'); doc.rect(L, y, W, 8); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
