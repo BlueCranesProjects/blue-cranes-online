@@ -685,7 +685,7 @@
     if (!state._editCond || state._editCondKey !== ck){ state._editCond = Object.assign({}, (sh && sh.condition) || {}); state._editCondKey = ck; }
     const reg = sh && sh.reg ? sh.reg : s.reg;
     const prevKeys = Object.keys(state.sheets).filter(x => x < key).sort(); const prev = prevKeys.length ? state.sheets[prevKeys[prevKeys.length-1]] : null;
-    const coK = coOdo(reg, key), sugg = sh && sh.firstOdo !== '' && sh.firstOdo != null ? sh.firstOdo : (Math.max(prev && prev.lastOdo ? Number(prev.lastOdo) : 0, coK || 0) || '');
+    const sugg = sh && sh.firstOdo !== '' && sh.firstOdo != null ? sh.firstOdo : (prev && prev.lastOdo ? prev.lastOdo : '');
     const tn = techName(sh);
     return headerSteps(niceDate(key,true), 'Vehicle', sh) + `<main>${dayLine()}
       ${coBanner()}${key === todayKey() ? todaysJobs() : ''}
@@ -1138,7 +1138,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       return { total:rows.length, open:rows.filter(r => !(r.status === 'SAFE' || r.status === 'REFURB' || (r.status === 'UNSAFE' && String(r.reason || '').trim()))).length, so:(l && l.signoff && l.signoff.sig) ? l.signoff : null, loc:(l && l.location) || '' }; } catch(e){ return {}; } }
   // opening an inventory or report remembers where you were (e.g. a day in History), so coming back opens there again
   const PLACE = 'bco-ts-place';
-  function keepPlace(){ try { sessionStorage.setItem(PLACE, JSON.stringify({ view:state.view, detailKey:state.detailKey, jobIdx:state.jobIdx, schedId:state.schedId, schedDate:state.schedDate, schedWeek:state.schedWeek, activeDate:state.activeDate, _schedBack:state._schedBack, pjKey:state.pjKey, pjIdx:state.pjIdx, histTab:state.histTab, y:window.scrollY, at:Date.now() })); } catch(e){} }
+  function keepPlace(){ try { sessionStorage.setItem(PLACE, JSON.stringify({ view:state.view, detailKey:state.detailKey, jobIdx:state.jobIdx, schedId:state.schedId, schedDate:state.schedDate, schedWeek:state.schedWeek, activeDate:state.activeDate, _schedBack:state._schedBack, pjKey:state.pjKey, pjIdx:state.pjIdx, histTab:state.histTab, coId:state.coId, _coBack:state._coBack, y:window.scrollY, at:Date.now() })); } catch(e){} }
   // read the remembered place before the page is first drawn, so the time sheet opens straight on it (no flash of Today)
   function takePlace(){
     let p = null; try { p = JSON.parse(sessionStorage.getItem(PLACE) || 'null'); sessionStorage.removeItem(PLACE); } catch(e){}
@@ -1146,13 +1146,13 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     let ref = ''; try { ref = new URL(document.referrer).pathname; } catch(e){}
     let nav = ''; try { nav = performance.getEntriesByType('navigation')[0].type; } catch(e){}
     if (nav !== 'back_forward' && !/\/(equipment|forklift|crane)\/?/.test(ref) && !(nav === '' && Date.now() - (p.at || 0) < 10 * 60e3)) return null;   // some phones don't say how the page was reached
-    if (!['today', 'jobs', 'history', 'detail', 'schedjob', 'schedule', 'jobpage', 'pastjob'].includes(p.view)) return null;
+    if (!['today', 'jobs', 'history', 'detail', 'schedjob', 'schedule', 'jobpage', 'pastjob', 'callout'].includes(p.view)) return null;
     const y = p.y || 0; delete p.y; delete p.at; Object.assign(state, p); return { y };
   }
   // once everything is loaded: check the page still exists and scroll back to where you were
   function settlePlace(pl){
     if (!pl) return;
-    if ((state.view === 'pastjob' && !(state.pjKey && state.sheets[state.pjKey] && (state.sheets[state.pjKey].jobs || [])[state.pjIdx])) || (state.view === 'detail' && !(state.detailKey && state.sheets[state.detailKey])) || (state.view === 'schedjob' && !(state.schedId && state.schedule[state.schedId]))){ state.view = 'today'; render(); return; }
+    if ((state.view === 'pastjob' && !(state.pjKey && state.sheets[state.pjKey] && (state.sheets[state.pjKey].jobs || [])[state.pjIdx])) || (state.view === 'detail' && !(state.detailKey && state.sheets[state.detailKey])) || (state.view === 'schedjob' && !(state.schedId && state.schedule[state.schedId])) || (state.view === 'callout' && !(state.callouts || {})[state.coId])){ state.view = 'today'; render(); return; }
     setTimeout(() => window.scrollTo(0, pl.y), 30);
   }
   // THIS JOB on a job page: ⏳ In progress (unfinished reports + the inventory while items are left) and ✓ Completed (submitted reports)
@@ -1438,13 +1438,16 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     let add = 0, prev = null; const m = t.map(v => { if (v == null) return null; if (prev != null && v + add < prev) add += 1440; prev = v + add; return v + add; });
     const span = (a, b) => m[a] != null && m[b] != null ? m[b] - m[a] : null;
     const km = c && c.startKm !== '' && c.endKm !== '' && c.startKm != null && c.endKm != null && !isNaN(c.startKm) && !isNaN(c.endKm) ? Number(c.endKm) - Number(c.startKm) : null;
-    const quoted = /Q$/i.test(String(c.card || '').trim()) || !!String(c.order || '').trim();
     const to = span(0, 1), site = span(1, 2), back = span(2, 3), total = span(0, 3);
-    return { to, site, back, total, km, quoted,
+    const bt = to == null ? 0 : Math.ceil(to * 2 / 60), bs = site == null ? 0 : Math.ceil(site / 60);
+    return { to, site, back, total, km, billTravel:bt, billSite:bs, billed:Math.max(4, bt + bs),
       pay: m[0] != null && m[3] != null ? payHours({ clockIn:c.homeOut, clockOut:c.homeIn }, c.date) : { normal:0, ot:0, dbl:0 },
-      // billed on the job card (rule: README "Billed hours"): travel one way × 2 rounded up to the next hour, site hours rounded up; quoted jobs: none
-      billTravel: quoted || to == null ? 0 : Math.ceil(to * 2 / 60), billSite: quoted || site == null ? 0 : Math.ceil(site / 60) }; }
+    }; }   // the client pays at least 4 hours for a callout; more only when travel (one way × 2, rounded up) + site (rounded up) go over 4
   const mHM = m => m == null ? '–' : fmtHM(m / 60);
+  function coSigned(c){ try { const all = JSON.parse(localStorage.getItem('bco-equipment') || '{}') || {}; const l = Object.values(all).find(v => v && v.callout === c.id);
+      const so = l && l.signoff && l.signoff.sig ? l.signoff : null;
+      if (so && (c.sig !== so.sig || c.signName !== so.name)){ c.sig = so.sig; c.signName = so.name || ''; c.signedAt = so.at || ''; saveCallout(c.id); }
+      return so || (c.sig ? { name:c.signName, sig:c.sig } : null); } catch(e){ return null; } }
   // the bakkie's newest odometer from a callout (fills in the next day's first reading)
   function coOdo(reg, beforeKey){ const r = String(reg || '').toUpperCase(); let best = null;
     coList().forEach(c => { if (String(c.reg || '').toUpperCase() !== r || !(Number(c.endKm) > 0)) return; if (beforeKey && c.date > beforeKey) return; if (!best || Number(c.endKm) > Number(best.endKm)) best = c; });
@@ -1461,7 +1464,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
   const coButton = () => coBusy() ? '' : `<button type="button" data-conew style="border:1.5px dashed var(--navy);background:#fff;color:var(--navy);font-weight:800;font-size:16px;font-family:inherit;padding:12px;border-radius:12px;cursor:pointer">📞 Standby callout</button>`;
   function viewCallout(){
     const c = state.callouts && state.callouts[state.coId]; if (!c) return viewToday();
-    const z = coCalc(c), done = c.status === 'done', cp = cardParts(c.card);
+    const z = coCalc(c), done = c.status === 'done', so = coSigned(c);
     const tf = (id, lab) => `<div class="field"><label for="co_${id}">${lab}</label><div style="display:flex;gap:6px"><input id="co_${id}" data-cof="${id}" type="time" value="${esc(c[id] || '')}" style="flex:1;min-width:0"><button type="button" class="pastbtn" data-conow="${id}" style="flex:none;min-width:84px">Now</button></div></div>`;
     const step = !c.siteIn ? 1 : !c.siteOut ? 2 : !c.homeIn ? 3 : 4;
     const st = (n, t) => `<div class="s ${step > n || done ? 'ok' : step === n ? 'on' : ''}"><span class="d">${step > n || done ? '✓' : n}</span>${t}</div>`;
@@ -1473,10 +1476,10 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         ${tf('homeOut', 'Left home')}
         <div class="field"><label for="co_startKm">Odometer at home (km)</label><input id="co_startKm" data-cof="startKm" class="num" inputmode="numeric" value="${esc(c.startKm)}"></div></section>
       <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>2. THE JOB</h2>
-        <div class="field"><label for="coNo">Job card</label><div class="jcard"><span class="pre" aria-hidden="true">C</span><input id="coNo" value="${esc(cp.no)}" inputmode="numeric" autocomplete="off" placeholder="125260" aria-label="Job card number after the C">
-          <div class="jq" role="group" aria-label="Quoted?"><button type="button" data-coq="N" aria-pressed="${cp.q === 'N'}">N</button><button type="button" data-coq="Q" aria-pressed="${cp.q === 'Q'}">Q</button></div></div>
-          <span class="hint">N = not quoted (hours billed) · Q = quoted</span></div>
         <div class="field"><label for="co_customer">Customer</label><input id="co_customer" data-cof="customer" autocomplete="organization" value="${esc(c.customer)}"></div>
+        <div class="field"><label for="co_card">Job no.</label><div style="display:flex;gap:6px"><input id="co_card" data-cof="card" autocomplete="off" placeholder="e.g. C125260N or DISTELL 01" value="${esc(c.card)}" style="flex:1;min-width:0;text-transform:uppercase">
+          <button type="button" class="pastbtn" id="coName" style="flex:none">Client name 01</button></div>
+          <span class="hint">No job card number at night or on a holiday? Use the client's name and a number – filled in for you when you arrive on site.</span></div>
         <div class="grid2" style="gap:10px"><div class="field"><label for="co_site">Site</label><input id="co_site" data-cof="site" autocomplete="off" value="${esc(c.site)}"></div>
           <div class="field"><label for="co_order">Order nr</label><input id="co_order" data-cof="order" autocomplete="off" value="${esc(c.order)}"></div></div>
         <div class="field"><label for="co_contact">Who called / contact</label><input id="co_contact" data-cof="contact" autocomplete="name" value="${esc(c.contact)}"></div>
@@ -1485,11 +1488,10 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         ${tf('siteIn', 'Arrived on site')}${tf('siteOut', 'Left site')}
         <div class="field"><label for="co_work">Work done</label><textarea id="co_work" data-cof="work" rows="4" placeholder="What you found and did">${esc(c.work)}</textarea></div></section>
       </div><div class="col">
-      <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>4. CLIENT SIGNS</h2>
-        <div class="field"><label for="co_signName">Client's name</label><input id="co_signName" data-cof="signName" autocomplete="name" value="${esc(c.signName)}"></div>
-        <div class="field"><label>Client's signature</label><div style="position:relative;border:1.5px dashed var(--line);border-radius:10px;background:#fff;height:150px"><canvas id="coPad" style="width:100%;height:100%;touch-action:none;display:block"></canvas>
-          ${c.sig ? '' : '<span id="coPh" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none">Client signs here</span>'}</div>
-          <button type="button" id="coClr" style="align-self:flex-end;border:0;background:none;color:var(--navy);font-weight:700;font-family:inherit;padding:6px;cursor:pointer">Clear signature</button></div></section>
+      <section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>4. CLIENT SIGNS</h2>
+        ${so ? `<div class="okbox"><span class="pill ok" style="align-self:flex-start">✓ Signed by ${esc(so.name || '')}</span><span class="hint">${so.email ? (so.mail === 'sent' ? 'Emailed to ' : 'To be emailed to ') + esc(so.email) : 'No email address'}</span></div>` : ''}
+        <button class="btn ${so ? 'secondary' : 'primary'}" type="button" id="coSign">✍ ${so ? 'Open the job card' : 'Client signs – job card'}</button>
+        <span class="hint">The normal sign-off page, on the breakdown job card: the problem and work done are filled in, and the client pays 4 hours minimum.</span></section>
       <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>5. HOME AGAIN</h2>
         ${tf('homeIn', 'Home')}
         <div class="field"><label for="co_endKm">Odometer at home (km)</label><input id="co_endKm" data-cof="endKm" class="num" inputmode="numeric" value="${esc(c.endKm)}"></div></section>
@@ -1498,7 +1500,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       ${done ? `<button class="btn primary" type="button" id="coPdf">${ICON.pdf} Callout sheet (PDF)</button>
         <button class="btn secondary" type="button" id="coReopen">✎ Make changes</button>`
         : `<button class="btn primary" type="button" id="coNext" style="height:60px;font-size:18px">${step === 1 ? '📍 Arrived on site' : step === 2 ? '🚚 Leaving site' : '🏠 Home – finish callout'}</button>
-        <span class="hint" style="text-align:center">${step === 1 ? 'Fills in the time now. Everything saves as you type.' : step === 2 ? 'Fills in the time now. Let the client sign before you leave.' : 'Fill in the odometer at home, then finish. You get the callout sheet PDF.'}</span>
+        <span class="hint" style="text-align:center">${step === 1 ? 'Fills in the time now. Everything saves as you type.' : step === 2 ? 'Fills in the time now. Let the client sign the job card before you leave.' : 'Fill in the odometer at home, then finish. You get the callout sheet PDF.'}</span>
         <button class="btn secondary" type="button" id="coPdf">${ICON.pdf} Callout sheet (PDF) so far</button>`}
       <button class="btn ghost" type="button" id="coDel">Delete this callout</button>
       </div><div class="span">${storeLine()}</div></main>`;
@@ -1509,7 +1511,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       <div><div class="k">Travel home</div><div class="big" style="font-size:20px">${mHM(z.back)}</div></div>
       <div><div class="k">Km</div><div class="big" style="font-size:20px">${z.km == null ? '–' : fmtKm(z.km)}</div></div>
       <div style="grid-column:1/-1;font-size:14px;color:#E6ECF7">${z.total != null ? '<b>Callout ' + esc(mHM(z.total)) + '</b>' + (payLine(z.pay) ? ' · ' + esc(payLine(z.pay)) : '') : 'Hours show once you are home.'}${holidayName(c.date) ? ' · ' + esc(holidayName(c.date)) : ''}</div>
-      <div style="grid-column:1/-1;font-size:13px;color:#C9D5EA">Job card: ${z.quoted ? 'quoted – no hours billed' : 'travel ' + z.billTravel + ' h · on site ' + z.billSite + ' h (whole hours)'}</div>`; }
+      <div style="grid-column:1/-1;font-size:13px;color:#C9D5EA">Client pays <b style="color:#fff">${z.billed} h</b> – ${z.billTravel + z.billSite > 4 ? 'travel ' + z.billTravel + ' h + site ' + z.billSite + ' h' : 'callout minimum 4 h'}</div>`; }
   function wireCallout(){
     const c = state.callouts && state.callouts[state.coId]; if (!c || state.view !== 'callout') return;
     const $ = id => document.getElementById(id), err = $('coErr');
@@ -1517,27 +1519,24 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     app.querySelectorAll('[data-cof]').forEach(inp => inp.oninput = inp.onchange = () => { let v = inp.value; if (inp.dataset.cof === 'reg') v = v.toUpperCase(); if (/Km$/.test(inp.dataset.cof)) v = v.replace(/[^\d]/g, '');
       c[inp.dataset.cof] = v; keep(); });
     app.querySelectorAll('[data-conow]').forEach(b => b.onclick = () => { const f = b.dataset.conow; c[f] = nowHM(); const i = $('co_' + f); if (i) i.value = c[f]; keep(); });
-    const no = $('coNo'); const setCard = q => { c.card = cardOf(no.value, q || cardParts(c.card).q); keep(); };
-    if (no) no.oninput = () => { if (/^c/i.test(no.value)) no.value = no.value.replace(/^c\s*/i, ''); setCard(); };
-    app.querySelectorAll('[data-coq]').forEach(b => b.onclick = () => { app.querySelectorAll('[data-coq]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); setCard(b.dataset.coq); });
-    // signature pad
-    const pc = $('coPad'); if (pc){ const x = pc.getContext('2d'), r0 = pc.getBoundingClientRect(), dp = window.devicePixelRatio || 1; pc.width = r0.width * dp; pc.height = r0.height * dp;
-      x.setTransform(dp, 0, 0, dp, 0, 0); x.lineWidth = 2.4; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#13224F';
-      if (c.sig){ const im = new Image(); im.onload = () => { const k = Math.min(r0.width / im.width, r0.height / im.height) * 0.9, w = im.width * k, h = im.height * k; x.drawImage(im, (r0.width - w) / 2, (r0.height - h) / 2, w, h); }; im.src = c.sig; }
-      let on = false; const pt = e => { const r = pc.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-      pc.onpointerdown = e => { on = true; try { pc.setPointerCapture(e.pointerId); } catch(_){} const [a, b] = pt(e); x.beginPath(); x.moveTo(a, b); const ph = $('coPh'); if (ph) ph.remove(); };
-      pc.onpointermove = e => { if (!on) return; const [a, b] = pt(e); x.lineTo(a, b); x.stroke(); };
-      pc.onpointerup = pc.onpointercancel = () => { if (!on) return; on = false; c.sig = pc.toDataURL('image/png'); keep(); }; }
-    if ($('coClr')) $('coClr').onclick = () => { c.sig = ''; saveCallout(c.id); render(); };
+    const autoNo = () => { const base = String(c.customer || '').trim().toUpperCase().split(/\s+/)[0] || ''; if (!base) return '';
+      const used = coList().filter(x => x.id !== c.id && String(x.card || '').toUpperCase().startsWith(base + ' ')).length; return base + ' ' + String(used + 1).padStart(2, '0'); };
+    if ($('coName')) $('coName').onclick = () => { const v = autoNo(); if (!v){ err.textContent = 'Fill in the customer first.'; return; } c.card = v; $('co_card').value = v; keep(); };
+    if ($('coSign')) $('coSign').onclick = () => { err.textContent = '';
+      if (!String(c.customer || '').trim()){ err.textContent = 'Fill in the customer first.'; $('co_customer').focus(); return; }
+      if (!String(c.card || '').trim()) c.card = autoNo();
+      saveCallout(c.id); keepPlace();
+      try { localStorage.setItem('bco-active-job', JSON.stringify({ date:c.date, callout:c.id, card:c.card, customer:c.customer, contact:c.contact || '', order:c.order || '', site:c.site || '', at:new Date().toISOString() })); } catch(e){}
+      location.href = '../equipment/?signoff=1'; };
     if ($('coNext')) $('coNext').onclick = () => { err.textContent = '';
-      if (!c.siteIn){ if (!String(c.customer || '').trim()){ err.textContent = 'Fill in the customer first.'; $('co_customer').focus(); return; } c.siteIn = nowHM(); saveCallout(c.id); render(); toast('Arrived on site ' + c.siteIn); return; }
-      if (!c.siteOut){ c.siteOut = nowHM(); saveCallout(c.id); render(); toast('Left site ' + c.siteOut + (c.sig ? '' : ' – no client signature yet')); return; }
+      if (!c.siteIn){ if (!String(c.customer || '').trim()){ err.textContent = 'Fill in the customer first.'; $('co_customer').focus(); return; } c.siteIn = nowHM(); if (!String(c.card || '').trim()) c.card = autoNo(); saveCallout(c.id); render(); toast('Arrived on site ' + c.siteIn); return; }
+      if (!c.siteOut){ c.siteOut = nowHM(); saveCallout(c.id); render(); toast('Left site ' + c.siteOut + (coSigned(c) ? '' : ' – the client has not signed yet')); return; }
       if (!c.homeIn){ c.homeIn = nowHM(); const i = $('co_homeIn'); if (i) i.value = c.homeIn; }
       const z = coCalc(c);
       if (!(Number(c.endKm) > 0)){ err.textContent = 'Fill in the odometer at home.'; $('co_endKm').focus(); saveCallout(c.id); return; }
       if (c.startKm !== '' && Number(c.endKm) < Number(c.startKm)){ err.textContent = 'The odometer at home is lower than when you left.'; $('co_endKm').focus(); return; }
       if (z.total == null){ err.textContent = 'Fill in all four times.'; return; }
-      if (!c.sig && !confirm('The client has not signed. Finish anyway?')) return;
+      if (!coSigned(c) && !confirm('The client has not signed the job card. Finish anyway?')) return;
       c.status = 'done'; c.doneAt = Date.now();
       if (c.reg){ state.settings.reg = c.reg; }
       saveCallout(c.id); render(); toast('✓ Callout saved – ' + mHM(z.total)); };
@@ -1570,7 +1569,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       [1, 2, 3].forEach(k => doc.line(cols[k], y, cols[k], y + 40));
       y += 40; doc.setFillColor(238, 242, 247); doc.rect(L, y, W, 9, 'F'); doc.rect(L, y, W, 9); doc.setFont('helvetica', 'bold');
       doc.text('TOTAL ' + mHM(z.total) + (z.km != null ? '   ·   ' + fmtKm(z.km) + ' km' : ''), L + 2, y + 6);
-      doc.text(z.quoted ? 'JOB CARD: QUOTED – NO HOURS' : 'JOB CARD: TRAVEL ' + z.billTravel + ' h · SITE ' + z.billSite + ' h', R - 2, y + 6, { align:'right' });
+      doc.text('CLIENT PAYS ' + z.billed + ' h' + (z.billTravel + z.billSite > 4 ? ' (TRAVEL ' + z.billTravel + ' + SITE ' + z.billSite + ')' : ' (CALLOUT MINIMUM)'), R - 2, y + 6, { align:'right' });
       // fault and work done
       const box = (title, text, y0, h) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setFillColor(215); doc.rect(L, y0, W, 7, 'F'); doc.rect(L, y0, W, 7 + h); doc.text(title, L + 2, y0 + 5);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); const lines = doc.splitTextToSize(String(text || ''), W - 4); doc.text(lines.slice(0, Math.floor((h - 2) / 5)), L + 2, y0 + 12); };
@@ -1581,7 +1580,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         if (sig){ try { doc.addImage(sig, 'PNG', x + 6, y + 7, w - 12, 18); } catch(_){} } };
       sigBox(L, W / 2 - 3, 'TECHNICIAN', c.tech, techSig !== undefined ? techSig : state.profile && state.profile.signature);
       sigBox(L + W / 2 + 3, W / 2 - 3, "CLIENT'S NAME AND SIGNATURE", c.signName, c.sig);
-      doc.setFontSize(8); doc.setTextColor(110); doc.text('Times are from the technician\'s home and back. Job card hours: travel one way × 2 rounded up to the next hour, site time rounded up.', 105, 290, { align:'center' });
+      doc.setFontSize(8); doc.setTextColor(110); doc.text('Times are from the technician\'s home and back. The client pays 4 hours minimum for a callout; more only when travel (one way × 2) and site time, rounded up, go over 4 hours.', 105, 290, { align:'center' });
       const name = 'Callout ' + c.date + (c.card ? ' ' + c.card : '') + (c.customer ? ' ' + String(c.customer).slice(0, 30) : '') + '.pdf';
       const blob = doc.output('blob');
       if (asBlob) return { blob, name, type:'application/pdf' };
@@ -1875,7 +1874,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     finally { if (btn){ btn.disabled = false; btn.innerHTML = old; } }
   }
   // for the job pack in the inventory tool: the day's time sheet as a PDF file
-  window.BCT = { calloutPdfOf: (c, prof) => c ? coPdf(c, null, true, (prof && prof.signature) || '') : null, sheetPdf: k => state.sheets[k] ? makePdf(k, null, true) : null, hasSheet: k => !!state.sheets[k],
+  window.BCT = { _coCalc: c => coCalc(c), calloutPdfOf: (c, prof) => c ? coPdf(c, null, true, (prof && prof.signature) || '') : null, sheetPdf: k => state.sheets[k] ? makePdf(k, null, true) : null, hasSheet: k => !!state.sheets[k],
     // Admin: another technician's sheet (from the cloud) as a PDF, without touching this page's own data
     sheetPdfOf: async (sheet, profile, settings) => { const k = sheet && sheet.date; if (!k) return null;
       const keep = { s:state.sheets[k], p:state.profile, st:state.settings };

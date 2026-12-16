@@ -830,8 +830,10 @@
         make:/^unknown$/i.test(r.make || '') ? '' : (r.make || ''), model:'', date:d, nextLoad:addMonths(d, 12), nextInsp:addMonths(d, 6), prevLoad:prevTestOf(l, r).toUpperCase(), docno:r.report && r.report.no ? String(r.report.no).toUpperCase() : '', engName:tech.name || l.tech || '', engLmi:tl, utName:u.name || '', utLmi:u.lmi || '', jobno:l.job },
       sig:{ sigEng:tech.signature || null, sigUt:u.sig || null }, freq:Number(l.freq) === 3 ? 3 : 6, signs:signsFor(l, r) }; }
   function activeJob(){
-    try { const a = JSON.parse(localStorage.getItem('bco-active-job') || 'null'); if (!a || (!a.sched && !a.edit && a.date !== today())) return null;
+    try { const a = JSON.parse(localStorage.getItem('bco-active-job') || 'null'); if (!a) return null;
       const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null');
+      if (a.callout){ const c = ts && ts.callouts && ts.callouts[a.callout]; return !ts || (c && !c.del) ? a : null; }   // a standby callout (rule: README "Standby callout")
+      if (!a.sched && !a.edit && a.date !== today()) return null;
       if (a.sched){   // opened from a scheduled job of today (before or without starting it)
         const x = ts && ts.schedule && ts.schedule[a.sched]; if (ts && (!x || x.date !== a.date)) return null;
         const done = ts && Object.values(ts.sheets || {}).some(sh => (sh.jobs || []).some(j => j.sched === a.sched && j.done && !j.cont)); return done ? null : a; }
@@ -1112,7 +1114,18 @@
   // total of a time record line; older cards (no ws) had WORK = a copy of the site hours, so it was not added
   const tmTotal = t => (Number(t.travel) || 0) + (Number(t.site) || 0) + (t.ws ? Number(t.work) || 0 : 0);
   const billHrs = h => { const m = Math.round((Number(h) || 0) * 60); return m > 0 ? Math.ceil(m / 60) : 0; };
+  function calloutOf(l){ if (!l || !l.callout) return null; try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); return (ts && ts.callouts && ts.callouts[l.callout]) || null; } catch(e){ return null; } }
+  // a standby callout (rule: README "Standby callout"): times from home and back; the client pays at least 4 hours – more only when travel + site go over 4
+  function calloutTimes(c){ const t = ['homeOut', 'siteIn', 'siteOut', 'homeIn'].map(k => { const m = /^(\d{1,2}):(\d{2})/.exec(c[k] || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; });
+    let add = 0, prev = null; const m = t.map(v => { if (v == null) return null; if (prev != null && v + add < prev) add += 1440; prev = v + add; return v + add; });
+    // still on site (the client signs before you leave): the site time up to now, in 15-minute steps
+    const now = (() => { if (m[1] == null || m[2] != null) return null; const d = new Date(), n = d.getHours() * 60 + d.getMinutes(); let v = n; while (v < m[1]) v += 1440; return Math.ceil((v - m[1]) / 15) * 15 + m[1]; })();
+    const tr = m[0] != null && m[1] != null ? (m[1] - m[0]) / 60 : 0, site = m[1] != null && (m[2] != null || now != null) ? ((m[2] != null ? m[2] : now) - m[1]) / 60 : 0;
+    const bt = billHrs(tr * 2); let bs = billHrs(site); if (bt + bs < CALLOUT_MIN) bs = CALLOUT_MIN - bt;
+    return [{ date:c.date, travel:bt, site:bs, work:0, ws:true, callout:true, real:{ travel:Math.round(tr * 60) / 60, site } }]; }
+  const CALLOUT_MIN = 4;
   function cardTimes(l, sheets){   // sheets: the technician's day sheets by date (Admin reads them from the cloud); on the phone, this phone's time sheet
+    { const c = calloutOf(l); if (c) return calloutTimes(c); }
     let ts = null; if (sheets) ts = { sheets }; else try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
     const jc = jobCore(l.job), mins = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
     const at = (iso, k) => { const t = Date.parse(iso || ''); if (isNaN(t)) return null; const d = new Date(t); const kk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return kk === k ? d.getHours() * 60 + d.getMinutes() : null; };
@@ -1169,7 +1182,10 @@
       equip:c0.equipment || cardEquip(l), work:c0.work || '', workAuto:!c0.work, mat:(c0.materials || []).slice(), fileUpd:c0.fileUpd || '', newFile:c0.newFile || '',
       timeOn:c0.timeOn, timeAuto:c0.timeOn == null,   // worked out from the type, the order no and the job no until the technician flips the switch
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
-    if (d.workAuto && !d.work) d.work = cardWork(l, d.type);
+    const co = calloutOf(l);
+    if (d.workAuto && !d.work) d.work = co ? ['Standby callout' + (co.homeOut ? ' – left home ' + co.homeOut : '') + '.', co.fault ? 'Problem: ' + co.fault : '', co.work ? 'Work done: ' + co.work : ''].filter(Boolean).join('\n') : cardWork(l, d.type);
+    if (co && !d.reportTo && co.contact) d.reportTo = co.contact;
+    if (co && !d.order && co.order) d.order = co.order;
     if (d.timeAuto) d.timeOn = autoTime(l, d.type, d.order);
     const DN = d.type === DELIV, qw = quotedWhy(l, d.order);
     if (!d.mat.length) d.mat.push('');
@@ -1199,7 +1215,7 @@
           ${d.time.map((t, i) => `<tr><td><b>${esc(day(t.date))}</b></td><td>${esc(new Date(t.date + 'T12:00:00').toLocaleDateString('en-ZA', { day:'numeric', month:'short' }))}</td>
             ${['travel', 'site', 'work'].map(k => `<td><input data-tm="${i}" data-k="${k}" value="${hm(t[k])}" inputmode="decimal" aria-label="${k} hours"></td>`).join('')}<td><b id="tt${i}">${hm(tmTotal(t))}</b></td></tr>`).join('')}</table>
           <span class="hint">From your time sheet, in whole hours for the client: travel × 2 (to site and back) and site hours, rounded up to the next hour. Work = workshop hours – fill in extra work done at the workshop.${d.time.some(t => t.real) ? ' Real times: ' + d.time.filter(t => t.real).map(t => esc(day(t.date)) + ' ' + hm(t.real.travel) + ' travel one way, ' + hm(t.real.site) + ' on site').join('; ') + '.' : ''} Tap a time to change it.</span>` : '<span class="hint">No times on the time sheet for this job yet.</span>')
-          : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
+          : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${d.timeOn && co ? '<span class="hint"><b>Callout:</b> 4 hours minimum for the client – more only when travel and site time go over 4 hours. Times from your callout sheet.</span>' : d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
       <section class="card"><h2>Customer's certificate</h2>
         <div class="socert">${DN ? 'I confirm that the above items were delivered and received in good order.' : 'The above work has been completed / progressed. I have read and confirm this report and time sheet and certify that the work has been done to my satisfaction.'}</div>
         <div class="field"><label for="soName">Print name</label><input id="soName" autocomplete="off" value="${esc(d.name)}"></div>
@@ -2291,6 +2307,7 @@
         const sx = ts && S.active.sched && ts.schedule && ts.schedule[S.active.sched];
         const src = tj || sx; if (src){ if (src.card) S.active.card = src.card; if (src.customer && !S.active.customer) S.active.customer = src.customer; if (src.site && !S.active.site) S.active.site = src.site; if (src.order && !S.active.order) S.active.order = src.order; } } catch(e){}
       let id = listIdFor(S.active); if (!S.lists[id] && S.lists[idOld]) id = idOld;
+      if (S.active.callout){ const cl = Object.values(S.lists).find(v => v && v.callout === S.active.callout); if (cl) id = cl.id; }
       // the same scheduled job keeps one inventory, whether opened from the schedule or after starting it (even on another day)
       const sid = S.active.sched || (() => { try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); const tj = ts.sheets[S.active.date].jobs[S.active.idx]; return tj.sched || ''; } catch(e){ return ''; } })();
       if (sid && !S.lists[id]){ const linked = Object.values(S.lists).find(v => v && v.sched === sid); if (linked) id = linked.id; }
@@ -2302,6 +2319,7 @@
       if (!S.cur.rows.length && !S.lists[id]){ S.cur.rows.push({ id:rowId(), serial:'', desc:'', make:'', swl:'', status:'' }); }
       S.cur.rows.forEach(r => { if (!r.id) r.id = rowId(); });
       if (sid && !S.cur.sched) S.cur.sched = sid;
+      if (S.active.callout){ S.cur.callout = S.active.callout; S.cur.task = 'Breakdown'; if (!S.cur.rows.some(r => r.serial || r.desc)) S.cur.rows = []; }   // a callout is on the breakdown paper: no inventory
       if (S.active.card && S.cur.job !== S.active.card) S.cur.job = S.active.card;
       if (S.active.customer && !S.cur.customer) S.cur.customer = S.active.customer;
       if (S.active.site && !S.cur.location) S.cur.location = S.active.site;   // the site the office put on the job fills the inventory's Site

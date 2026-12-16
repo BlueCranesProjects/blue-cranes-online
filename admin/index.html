@@ -1920,6 +1920,7 @@
     app.querySelectorAll('[data-nextjob]').forEach(b => b.onclick = () => { const j = S.jobs.find(x => x.id === b.dataset.nextjob); if (j) nextJob(j); });
     app.querySelectorAll('[data-gojob]').forEach(b => b.onclick = () => { S.gq = ''; goJob(b.dataset.gojob); });
     app.querySelectorAll('[data-copdf]').forEach(b => b.onclick = () => calloutPdf(b.dataset.copdf, b));
+    app.querySelectorAll('[data-cocard]').forEach(b => b.onclick = () => calloutCardPdf(b.dataset.cocard, b));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
       const t = normTask(BC.taskParts(j.task)[0] || '') + ' + Load test';
       if (!TASKS.includes(t)){ const c = app.querySelector('[data-chtask="' + j.id + '"]'); if (c) c.click(); else toast('Use ✎ Edit to change the task'); return; }
@@ -2045,7 +2046,13 @@
         return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:240px"><b>${esc(c.customer || 'No client yet')}</b> · ${esc(c.card || '–')} · ${esc(shortDay(c.date))}
           <span class="hint" style="display:block">${esc(c.techName)} · left home ${esc(c.homeOut || '–')} · site ${esc(c.siteIn || '–')}–${esc(c.siteOut || '–')} · home ${esc(c.homeIn || '–')}${m[0] != null && m[3] != null ? ' · ' + coHM(m[3] - m[0]) + ' h' : ''}${km != null ? ' · ' + km + ' km' : ''}</span></span>
           ${c.status === 'done' ? (c.sig ? '<span class="pill ok">Signed</span>' : '<span class="pill" style="background:#FFF4C2;color:#7A5A00">Not signed</span>') : '<span class="pill" style="background:#DCE8FB;color:#0B3575">Busy</span>'}
-          <button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-copdf="${esc(c.uid + '|' + c.id)}">⬇ Callout sheet</button></div>`; }).join('')}</section>`; }
+          ${c.sig ? `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-cocard="${esc(c.uid + '|' + c.id)}">⬇ Job card</button>` : ''}<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-copdf="${esc(c.uid + '|' + c.id)}">⬇ Callout sheet</button></div>`; }).join('')}</section>`; }
+  // the signed breakdown job card of a callout (the client's copy, 4 hours minimum)
+  async function calloutCardPdf(key, btn){ const [u, id] = String(key).split('|'); const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making…';
+    try { const l = ((await window.Cloud.listKindOf(u, 'equipment')).map(d => d.data || {})).find(x => x.callout === id); if (!l || !(l.signoff && l.signoff.card)) return toast('The client has not signed the job card yet');
+      const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
+      try { const f = await t.api.timeCard(JSON.parse(JSON.stringify(l))); if (f) BC.saveFile(new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), f.name, 'application/pdf', f.name); } finally { t.done(); } }
+    catch(e){ console.error(e); toast('Could not make the job card'); } finally { btn.disabled = false; btn.innerHTML = old; } }
   async function calloutPdf(key, btn){ const [u, id] = String(key).split('|'), c = (S.callouts || []).find(x => x.uid === u && x.id === id); if (!c) return;
     const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making…';
     try { const prof = await profOf(u); const t = await hiddenTool('../timesheet/?embed=1', w => w.BCT && w.BCT.calloutPdfOf && w.BCT);
