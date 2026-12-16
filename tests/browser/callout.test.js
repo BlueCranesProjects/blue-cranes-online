@@ -31,9 +31,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const work = await p.inputValue('#soWork').catch(() => ''), type = await p.inputValue('#soType').catch(() => '');
   check('sign-off: Breakdown job card, job DISTELL 01', type === 'Breakdown' && /DISTELL 01/.test(await p.innerText('body')), type);
   check('sign-off: the problem and work done filled in', /Standby callout – left home 21:40/.test(work) && /Problem: Overhead crane hoist trips/.test(work) && /Work done: Replaced hoist contactor/.test(work), work);
-  const tr = await p.evaluate(() => [...document.querySelectorAll('table.sot input')].map(x => x.value).join(' ') + ' = ' + (document.getElementById('tt0') || {}).textContent);
-  check('time record: 4 hours minimum (travel 1:00 + site 3:00 = 4:00)', tr === '1:00 3:00 0:00 = 4:00', tr);
-  check('the 4-hour callout note is shown', /4 hours minimum for the client/.test(await p.innerText('main')));
+  check('no hours on the sign-off: time record off, the card says CALLOUT – 4 HOURS', !(await p.isChecked('#soTimeOn')) && !(await p.locator('table.sot').count()) && /CALLOUT – 4 HOURS/.test(await p.innerText('main')));
   if (SH) await p.screenshot({ path:SH + '/co-signoff.png', fullPage:true });
   await p.fill('#soName', 'Johan Smit');
   await p.locator('#soPad').scrollIntoViewIfNeeded(); const box = await p.locator('#soPad').boundingBox(); await p.mouse.move(box.x + 30, box.y + 80); await p.mouse.down(); await p.mouse.move(box.x + 120, box.y + 40, { steps:6 }); await p.mouse.move(box.x + 220, box.y + 100, { steps:6 }); await p.mouse.up();
@@ -64,7 +62,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await p.click('#coSign'); await p.waitForURL(/equipment/); await p.waitForTimeout(2500);
   const [cdl] = await Promise.all([p.waitForEvent('download', { timeout:20000 }).catch(() => null), p.click('#soPdf')]);
   let ctxt = ''; if (cdl){ const o3 = os.tmpdir() + '/callout-card.pdf'; await cdl.saveAs(o3); ctxt = cp.execSync('pdftotext -layout ' + o3 + ' -').toString(); if (SH) fs.copyFileSync(o3, SH + '/card.pdf'); }
-  check('job card PDF: breakdown card with the problem, work done and 4:00 hours', /BREAKDOWN|Breakdown/.test(ctxt) && /Problem: Overhead crane/.test(ctxt) && /4:00/.test(ctxt) && /Johan Smit/i.test(ctxt), cdl && cdl.suggestedFilename());
+  check('job card PDF: breakdown card with the problem and CALLOUT – 4 HOURS on Wednesday (no hours)', /BREAKDOWN/.test(ctxt) && /Problem: Overhead crane/.test(ctxt) && /WED\s+16\/12\s+CALLOUT – 4 HOURS/.test(ctxt) && !/\d:\d\d\s+\d:\d\d/.test(ctxt.split('TIME RECORD')[1] || '') && /Johan Smit/i.test(ctxt), (ctxt.match(/WED.*$/m) || [''])[0]);
   await p.goBack(); await p.waitForTimeout(2000);
   // a long callout: more than 4 hours is billed as it is
   const big = await p.evaluate(() => { const c = { date:'2026-12-18', homeOut:'20:00', siteIn:'21:10', siteOut:'23:30', homeIn:'00:40' }; return window.BCT && window.BCT._coCalc ? window.BCT._coCalc(c) : null; });
