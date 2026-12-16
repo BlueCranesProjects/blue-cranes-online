@@ -12,6 +12,7 @@
 <script src="../shared/firebase-config.js"></script>
 <script type="module" src="../shared/cloud.js"></script>
 <script src="../shared/app.js"></script>
+<script src="../shared/news.js"></script>
 <script src="../shared/tech-emails.js"></script>
 <style>
   :root{--ink:#2B2C30;--ground:#EEF2F7;--card:#fff;--line:#D9E0EA;--field:#AEB8C7;--navy:#21457F;--navyDeep:#0B3575;--yellow:#FBD220;--yellowDark:#F5B826;--muted:#566070;--label:#343A44;--ok:#15703D;--bad:#A12A1F;--warn:#8A5A00}
@@ -763,7 +764,7 @@
 
   // ---------- views ----------
   function head(){ return `<header><img src="../icons/logo.png" alt="Blue Cranes" style="width:44px;height:44px;border-radius:50%;background:#fff;object-fit:contain">
-      <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><a href="../?home=1" style="border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
+      <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><button type="button" id="newsBtn" title="What's new in the app" aria-label="What's new" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:6px 10px;font-size:18px;line-height:1;font-weight:700;font-family:inherit;margin-right:8px;cursor:pointer">🆕</button><a href="../?home=1" style="border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px;white-space:nowrap">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
       <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs'],['supply','Supply equipment']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
         <button data-tab="${backupDue() && !SETTINGS.includes(S.tab) ? 'export' : 'techs'}" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings${backupDue() ? ' – backup due' : ''}" title="${backupDue() ? 'Backup due – open Settings → Export to back up' : 'Settings'}">⚙<span class="gtxt"> Settings</span>${backupDue() ? ' <span class="dot"></span><span class="gtxt" style="color:var(--bad);font-size:12px;font-weight:800">Backup due</span>' : ''}</button></nav>
       ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],['print','Print run'],['export','Export'],...(S.owner ? [['admins','Admins']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : ''}${gSearch()}`; }
@@ -1785,7 +1786,21 @@
       else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; S.editJob = j.id; } else S.editJob = null; }
       if ((S.tab === 'jobs' || S.tab === 'inv') && !(S.jobs || []).length) refreshJobs().then(() => render()).catch(() => {}); },
     render: () => render() });
-  function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); }
+  // What's new (rule: README "What's new"): once after an update, the changes since this computer last looked
+  function showNews(all){ const list = window.BC_NEWS || []; if (!list.length || (window.__noNews && !all)) return; let seen = null; try { seen = localStorage.getItem('bco-news-seen'); } catch(e){}
+    let items = all ? list.slice(0, 8) : (() => { const i = list.findIndex(n => n.v === seen); return i < 0 ? list.slice(0, seen ? 5 : 1) : list.slice(0, i); })();
+    if (!items.length || document.getElementById('newsBox')) return;
+    const ov = document.createElement('div'); ov.id = 'newsBox'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', "What's new");
+    ov.style.cssText = 'position:fixed;inset:0;z-index:320;background:rgba(11,53,117,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)">
+      <div style="display:flex;align-items:center;gap:10px"><span style="font-size:26px">🆕</span><div><div style="font-weight:800;font-size:19px;color:var(--navyDeep)">What's new</div><div class="hint">The app was updated – App version ${esc(list[0].v)}</div></div></div>
+      ${items.map(n => `<div style="border-top:1px solid var(--line);padding-top:10px"><div style="font-weight:800;color:var(--navyDeep);margin-bottom:4px">${esc(n.v)}</div>
+        <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;line-height:1.4">${(n.office || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('')}
+      <button class="btn primary" type="button" id="newsOk">Got it</button></div>`;
+    document.body.appendChild(ov);
+    const close = () => { try { localStorage.setItem('bco-news-seen', list[0].v); } catch(e){} ov.remove(); };
+    ov.querySelector('#newsOk').onclick = close; ov.onclick = e => { if (e.target === ov) close(); }; ov.querySelector('#newsOk').focus(); }
+  function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); setTimeout(() => { if (!S.noAdmin) showNews(); }, 900); }
     app.innerHTML = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad()); wire(); if (NAVON) NAV.note(); }
   function wire(){
     const $ = id => document.getElementById(id);
@@ -1920,6 +1935,7 @@
     app.querySelectorAll('[data-nextjob]').forEach(b => b.onclick = () => { const j = S.jobs.find(x => x.id === b.dataset.nextjob); if (j) nextJob(j); });
     app.querySelectorAll('[data-gojob]').forEach(b => b.onclick = () => { S.gq = ''; goJob(b.dataset.gojob); });
     app.querySelectorAll('[data-copdf]').forEach(b => b.onclick = () => calloutPdf(b.dataset.copdf, b));
+    if ($('newsBtn')) $('newsBtn').onclick = () => showNews(true);
     app.querySelectorAll('[data-cocard]').forEach(b => b.onclick = () => calloutCardPdf(b.dataset.cocard, b));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
       const t = normTask(BC.taskParts(j.task)[0] || '') + ' + Load test';
