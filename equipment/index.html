@@ -1208,7 +1208,7 @@
       ${BC.taskAllIn(d.type, NO_MATS) || DN ? '' : `<section class="card"><h2>Materials used</h2>
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
         <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>`}
-      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>
+      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `${co ? '' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>`}
       <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Time record</h2>
         <label class="sw"><input type="checkbox" id="soTimeOn" ${d.timeOn ? 'checked' : ''}><span></span> Add time record</label></div>
         ${d.timeOn ? (d.time.length ? `<table class="sot"><tr><th>Day</th><th>Date</th><th>Travel</th><th>Site</th><th>Work</th><th>Total</th></tr>
@@ -1386,7 +1386,9 @@
     // file updated / new file needed / technician's signature
     const fh = 15, box = (x, yy, on) => { doc.setLineWidth(0.3); doc.rect(x, yy - 3.2, 3.6, 3.6); if (on){ doc.setLineWidth(0.5); doc.line(x + 0.6, yy - 1.4, x + 1.5, yy - 0.2); doc.line(x + 1.5, yy - 0.2, x + 3.1, yy - 2.8); } };
     doc.rect(L, y, 60, fh); doc.rect(L + 60, y, 60, fh); doc.rect(L + 120, y, W - 120, fh); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
-    if (DN){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('ITEMS ABOVE DELIVERED / SUPPLIED BY BLUE CRANES', L + 2, y + 9); } else [['FILE UPDATED:', c.fileUpd, L], ['NEW FILE NEEDED:', c.newFile, L + 60]].forEach(([t, v, x]) => { doc.text(t, x + 14, y + 4.5); box(x + 10, y + 11, v === 'yes'); doc.text('YES', x + 15, y + 11); box(x + 32, y + 11, v === 'no'); doc.text('NO', x + 37, y + 11); });
+    if (DN){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('ITEMS ABOVE DELIVERED / SUPPLIED BY BLUE CRANES', L + 2, y + 9); }
+    else if (c.callout){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('STANDBY CALLOUT', L + 2, y + 9); }   // a callout: no file updated / new file needed
+    else [['FILE UPDATED:', c.fileUpd, L], ['NEW FILE NEEDED:', c.newFile, L + 60]].forEach(([t, v, x]) => { doc.text(t, x + 14, y + 4.5); box(x + 10, y + 11, v === 'yes'); doc.text('YES', x + 15, y + 11); box(x + 32, y + 11, v === 'no'); doc.text('NO', x + 37, y + 11); });
     doc.text("TECHNICIAN'S SIGNATURE:", L + 123, y + 4.5); if (c.techSig) try { doc.addImage(c.techSig, 'PNG', L + 126, y + 5.5, 34, 9, undefined, 'FAST'); } catch(e){}
     y += fh;
     // the customer's certificate and signature

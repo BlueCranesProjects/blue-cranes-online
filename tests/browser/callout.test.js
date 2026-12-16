@@ -31,6 +31,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const work = await p.inputValue('#soWork').catch(() => ''), type = await p.inputValue('#soType').catch(() => '');
   check('sign-off: Breakdown job card, job DISTELL 01', type === 'Breakdown' && /DISTELL 01/.test(await p.innerText('body')), type);
   check('sign-off: the problem and work done filled in', /Standby callout – left home 21:40/.test(work) && /Problem: Overhead crane hoist trips/.test(work) && /Work done: Replaced hoist contactor/.test(work), work);
+  check('no File updated / New file needed on a callout sign-off', !/File updated/.test(await p.innerText('main')));
   check('no hours on the sign-off: time record off, the card says CALLOUT – 4 HOURS', !(await p.isChecked('#soTimeOn')) && !(await p.locator('table.sot').count()) && /CALLOUT – 4 HOURS/.test(await p.innerText('main')));
   if (SH) await p.screenshot({ path:SH + '/co-signoff.png', fullPage:true });
   await p.fill('#soName', 'Johan Smit');
@@ -62,7 +63,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await p.click('#coSign'); await p.waitForURL(/equipment/); await p.waitForTimeout(2500);
   const [cdl] = await Promise.all([p.waitForEvent('download', { timeout:20000 }).catch(() => null), p.click('#soPdf')]);
   let ctxt = ''; if (cdl){ const o3 = os.tmpdir() + '/callout-card.pdf'; await cdl.saveAs(o3); ctxt = cp.execSync('pdftotext -layout ' + o3 + ' -').toString(); if (SH) fs.copyFileSync(o3, SH + '/card.pdf'); }
-  check('job card PDF: breakdown card with the problem and CALLOUT – 4 HOURS on Wednesday (no hours)', /BREAKDOWN/.test(ctxt) && /Problem: Overhead crane/.test(ctxt) && /WED\s+16\/12\s+CALLOUT – 4 HOURS/.test(ctxt) && !/\d:\d\d\s+\d:\d\d/.test(ctxt.split('TIME RECORD')[1] || '') && /Johan Smit/i.test(ctxt), (ctxt.match(/WED.*$/m) || [''])[0]);
+  check('job card PDF: breakdown card with the problem and CALLOUT – 4 HOURS on Wednesday (no hours)', /BREAKDOWN/.test(ctxt) && /Problem: Overhead crane/.test(ctxt) && /WED\s+16\/12\s+CALLOUT – 4 HOURS/.test(ctxt) && !/\d:\d\d\s+\d:\d\d/.test(ctxt.split('TIME RECORD')[1] || '') && /Johan Smit/i.test(ctxt) && !/FILE UPDATED|NEW FILE NEEDED/.test(ctxt) && /STANDBY CALLOUT/.test(ctxt), (ctxt.match(/WED.*$/m) || [''])[0]);
   await p.goBack(); await p.waitForTimeout(2000);
   // a long callout: more than 4 hours is billed as it is
   const big = await p.evaluate(() => { const c = { date:'2026-12-18', homeOut:'20:00', siteIn:'21:10', siteOut:'23:30', homeIn:'00:40' }; return window.BCT && window.BCT._coCalc ? window.BCT._coCalc(c) : null; });
