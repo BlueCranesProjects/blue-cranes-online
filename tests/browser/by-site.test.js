@@ -51,6 +51,7 @@ const rows = [
   check('PDF: towns, then their sites, in order', at('GANSBAAI') >= 0 && at('GAANSBAAI WASTE WATER TREATMENT WORKS') > at('GANSBAAI') && at('PUMP STATIONS') > at('GAANSBAAI WASTE WATER') && at('HERMANUS WATER TREATMENT PLANT') > at('PUMP STATIONS'), t.slice(0, 900));
   check('PDF: item location under each item (area only)', /BLOWER ROOM/.test(t) && /INLET WORKS/.test(t) && !/GANSBAAI – GAANSBAAI/i.test(execFileSync('pdftotext', ['-layout', '-l', '1', pdf, '-']).toString()));
   check('PDF: inside a site by type, then lowest SWL first', at('0703379') < at('0706590') && at('0703379') > 0);
+  check('PDF: type group bands inside each site, as the standard list', /CHAIN BLOCKS\s+·\s+2 ITEMS/.test(t) && /CRANES & GANTRIES\s+·\s+1 ITEM/.test(t), t.slice(0, 600));
   check('PDF: REPORT column and the finding under the description', /REPORT/.test(t) && /CHAIN RUSTED/.test(t));
   check('PDF: sling length shown', /3\s*m/i.test(t.slice(at('999027'), at('999027') + 200)));
   execFileSync('pdftoppm', ['-png', '-r', '80', '-f', '1', '-l', '1', pdf, path.join(SHOTS, 'bysite-pdf')]);
@@ -62,6 +63,7 @@ const rows = [
   const X = JSON.parse(xs), tabs = Object.keys(X);
   check('Excel: one tab per town', tabs.length === 2 && /gansbaai/i.test(tabs[0]) && /hermanus/i.test(tabs[1]), tabs.join(', '));
   check('Excel: Gansbaai tab has both its sites and no Hermanus items', X[tabs[0]].some(c => /PUMP STATIONS/i.test(c)) && !X[tabs[0]].some(c => /999027/.test(c)));
+  check('Excel: type group bands', X[tabs[0]].some(c => /^CHAIN BLOCKS\s+·\s+2 ITEMS/.test(c)));
   check('Excel: finding in the description', X[tabs[0]].some(c => /CHAIN RUSTED/.test(c)));
 
   // ---- the inventory page switch ----
