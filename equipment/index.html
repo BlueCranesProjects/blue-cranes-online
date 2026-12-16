@@ -1790,11 +1790,13 @@
     const rows = clientRows(l), towns = [];
     rows.forEach((r, k) => { const w = siteOf(l, r.loc), tk = ckey(w.town), sk = ckey(w.site); let t = towns.find(x => x.k === tk); if (!t) towns.push(t = { k:tk, name:w.town, sites:[] });
       let st = t.sites.find(x => x.k === sk); if (!st) t.sites.push(st = { k:sk, name:w.site, pairs:[] }); st.pairs.push([r, k, w.area]); });
-    return towns.map(t => ({ name:t.name, sites:t.sites.map(st => ({ name:st.name, items:groupRows(st.pairs.map(p => [p[0], p])).flatMap(([, ps]) => ps.map(([, p]) => { const r = p[0], make = String(r.make || '').trim();
+    // each site keeps its type groups (groups, each with a title, as the standard list); items = all of them in that order
+    return towns.map(t => ({ name:t.name, sites:t.sites.map(st => { const groups = groupRows(st.pairs.map(p => [p[0], p])).map(([g, ps]) => Object.assign(ps.map(([, p]) => { const r = p[0], make = String(r.make || '').trim();
       const why = String(r.reason || '').trim().replace(/^SEE REPORT\s+\S+\s*[–-]?\s*/i, '').toUpperCase(), rn = repNo(r);
       return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, String(r.desc || '').trim()).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl),
         len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(p[2] || '').toUpperCase(), report:rn || (r.status === 'REFURB' ? 'REFURBISH' : ''),
-        find:r.status === 'UNSAFE' ? [why || (rn ? '' : 'UNSAFE'), rn ? 'SEE REPORT ' + rn : ''].filter(Boolean).join(' – ') : r.status === 'REFURB' ? 'TO BE REFURBISHED' : '' }; })) })) }));
+        find:r.status === 'UNSAFE' ? [why || (rn ? '' : 'UNSAFE'), rn ? 'SEE REPORT ' + rn : ''].filter(Boolean).join(' – ') : r.status === 'REFURB' ? 'TO BE REFURBISHED' : '' }; }), { title:gname(l, g).toUpperCase() }));
+      return { name:st.name, groups, items:groups.flat() }; }) }));
   }
   async function listDoc(l){ l = upL(l);
     await layoutsP(); if (layoutOf(l) === 'site') return siteDoc(l);
@@ -1871,7 +1873,12 @@
       if (t.name){ doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...INK); doc.text(t.name.replace(/:?$/, ':'), L, y + 4); y += 7; }
       t.sites.forEach(st => { if (y + 24 > PH - 12) page();
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); if (st.name){ doc.text(st.name, 105, y + 4, { align:'center' }); y += 6.5; }
-        colHead(); st.items.forEach(row); y += 7; }); });
+        colHead();
+        // the type groups as on the standard list: a light band "EYE BOLTS · 2 ITEMS", then its items
+        st.groups.forEach(grp => { if (y + 6.5 + 6 > PH - 12){ page(); colHead(); }
+          doc.setFillColor(227, 234, 245); doc.setDrawColor(0); doc.rect(L, y, 180, 6.5, 'FD'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...NV);
+          doc.text(grp.title + '  ·  ' + grp.length + (grp.length === 1 ? ' ITEM' : ' ITEMS'), L + 1.5, y + 4.5); y += 6.5; grp.forEach(row); });
+        y += 7; }); });
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...RED); if (y > PH - 12) page(); doc.text('RED = UNSAFE FOR USE', L, y);
     const so = l.signoff; if (so && so.sig){ const BH = 20; y += 8; if (y + BH > PH - 8) page();
       doc.setDrawColor(0); doc.setLineWidth(0.2); const c1 = 70, c2 = 35, c3 = 180 - c1 - c2; doc.rect(L, y, c1, BH); doc.rect(L + c1, y, c2, BH); doc.rect(L + c1 + c2, y, c3, BH);
@@ -1894,8 +1901,9 @@
       let r = 5; if (t.name){ const c = ws.getCell(r, 1); c.value = t.name.replace(/:?$/, ':'); c.font = { name:'Arial', bold:true, size:12 }; r++; }
       t.sites.forEach(st => { if (st.name){ ws.mergeCells(r, 1, r, 7); const c = ws.getCell(r, 1); c.value = st.name; c.font = { name:'Arial', bold:true, size:11 }; c.alignment = { horizontal:'center' }; r++; }
         ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'LENGTH:', 'ITEM LOCATION:', 'REPORT:'].forEach((h, k) => { const c = ws.getCell(r, k + 1); c.value = h; c.font = { name:'Arial', bold:true }; c.border = box; c.alignment = { horizontal:'center' }; }); r++;
-        st.items.forEach(it => { [it.serial, it.desc, it.make, it.ton, it.len, it.loc, it.report].forEach((v, k) => { const c = ws.getCell(r, k + 1); c.border = box; c.font = { name:'Arial' }; c.alignment = { vertical:'top', wrapText:k === 1 };
-            c.value = k === 1 && it.find ? { richText:[{ text:v, font:{ name:'Arial' } }, { text:'\n' + it.find, font:{ name:'Arial', bold:true, color:red } }] } : v; }); r++; });
+        st.groups.forEach(grp => { ws.mergeCells(r, 1, r, 7); const gc = ws.getCell(r, 1); gc.value = grp.title + '  ·  ' + grp.length + (grp.length === 1 ? ' ITEM' : ' ITEMS'); gc.font = { name:'Arial', bold:true, color:{ argb:'FF0B3575' } }; gc.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFE3EAF5' } }; gc.border = box; r++;
+        grp.forEach(it => { [it.serial, it.desc, it.make, it.ton, it.len, it.loc, it.report].forEach((v, k) => { const c = ws.getCell(r, k + 1); c.border = box; c.font = { name:'Arial' }; c.alignment = { vertical:'top', wrapText:k === 1 };
+            c.value = k === 1 && it.find ? { richText:[{ text:v, font:{ name:'Arial' } }, { text:'\n' + it.find, font:{ name:'Arial', bold:true, color:red } }] } : v; }); r++; }); });
         r++; }); });
     if (!used.size) wb.addWorksheet('INVENTORY');
     const buf = await wb.xlsx.writeBuffer();
