@@ -238,7 +238,8 @@ Everything for a person is under `users/{uid}/items/`:
 ## Standby callout (rule)
 - A callout has its own sheet on the technician's phone (📞 Standby callout on the start screen and under + Unplanned job; no vehicle check or Start day needed): left home (time + odometer at home), the job (customer, job no., site, order nr, contact, what's wrong), arrived on site, left site, work done, home (time + odometer at home).
 - No job card number at night or on a holiday: the job no. is the client's name and a number (DISTELL 01, DISTELL 02 …), filled in on arrival when empty.
-- The client signs the normal sign-off page on the breakdown job card: no inventory, no File updated / New file needed (STANDBY CALLOUT in that box), work done filled in with the problem and the work. No hours on the card: its day says CALLOUT – 4 HOURS; extra hours are added afterwards.
+- The client signs the normal sign-off page on the breakdown job card: no inventory, no File updated / New file needed (STANDBY CALLOUT in that box), work done filled in with "Standby callout.", the problem and the work (no leaving time). No time record on the card: its day says CALLOUT – N HOURS, worked out when the client signs: travel one way × 2 + site time up to signing, each rounded up, 4 hours at least.
+- A callout can have an assistant (the same list as the day sheet); it shows under the technician on the callout sheet, in Admin and in the export.
 - The client pays 4 hours minimum; more only when travel (one way × 2, rounded up) + site time (rounded up) go over 4. The callout sheet PDF shows this.
 - The technician's pay: real times from home and back, at the normal rates (overtime, double time after midnight, Sundays and public holidays); in History, the pay period and the hours report.
 - The callout's kilometres stay on the callout sheet; the morning start-up takes its first odometer from the last day sheet.
