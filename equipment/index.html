@@ -1186,7 +1186,7 @@
       timeOn:c0.timeOn, timeAuto:c0.timeOn == null,   // worked out from the type, the order no and the job no until the technician flips the switch
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
     const co = calloutOf(l);
-    if (d.workAuto && !d.work) d.work = co ? ['Standby callout' + (co.homeOut ? ' – left home ' + co.homeOut : '') + '.', co.fault ? 'Problem: ' + co.fault : '', co.work ? 'Work done: ' + co.work : ''].filter(Boolean).join('\n') : cardWork(l, d.type);
+    if (d.workAuto && !d.work) d.work = co ? ['Standby callout.', co.fault ? 'Problem: ' + co.fault : '', co.work ? 'Work done: ' + co.work : ''].filter(Boolean).join('\n') : cardWork(l, d.type);
     if (co && !d.reportTo && co.contact) d.reportTo = co.contact;
     if (co && !d.order && co.order) d.order = co.order;
     if (d.timeAuto) d.timeOn = autoTime(l, d.type, d.order);
