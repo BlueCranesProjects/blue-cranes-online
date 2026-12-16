@@ -1610,7 +1610,7 @@
       if (j.status === 'busy' && !j.cont && j.sheetDate === r.d) return `<span class="pill busy">Busy – day ${r.n} of ${N}</span>`;
       return `<span class="pill plan">Planned – day ${r.n} of ${N}</span>`; };
     let lastDate = ''; S._tsSeen = new Set();
-    return `<main>${editCard()}${invAddCard()}${S.editJob || S.invAdd ? '' : attentionCard()}<section class="card">
+    return `<main>${editCard()}${invAddCard()}${S.editJob || S.invAdd ? '' : attentionCard() + calloutsCard()}<section class="card">
       <div class="row jobbar"><button class="btn primary" id="newJob" style="width:auto;align-self:flex-end;padding-left:22px;padding-right:22px">＋ New job</button><span class="jbsp" style="flex:1"></span>
         <div class="field"><label for="tf">Technician</label><select id="tf"><option value="">Everyone</option>${techs.map(t => `<option value="${esc(t)}" ${S.techFilter === t ? 'selected' : ''}>${esc(nameOf(t) || t)}</option>`).join('')}</select></div>
         <div class="field"><label for="per">Show</label><select id="per"><option value="">From a week ago</option><option value="all" ${S.allJobs ? 'selected' : ''}>All jobs, also older</option></select></div>
@@ -1919,6 +1919,7 @@
     app.querySelectorAll('[data-gotab]').forEach(b => b.onclick = () => { S.tab = b.dataset.gotab; try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){} render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-nextjob]').forEach(b => b.onclick = () => { const j = S.jobs.find(x => x.id === b.dataset.nextjob); if (j) nextJob(j); });
     app.querySelectorAll('[data-gojob]').forEach(b => b.onclick = () => { S.gq = ''; goJob(b.dataset.gojob); });
+    app.querySelectorAll('[data-copdf]').forEach(b => b.onclick = () => calloutPdf(b.dataset.copdf, b));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
       const t = normTask(BC.taskParts(j.task)[0] || '') + ' + Load test';
       if (!TASKS.includes(t)){ const c = app.querySelector('[data-chtask="' + j.id + '"]'); if (c) c.click(); else toast('Use ✎ Edit to change the task'); return; }
@@ -2030,7 +2031,27 @@
           card:x.card || '', customer:x.customer || '', site:x.site || '', contact:x.contact || '', order:x.order || '', notes:x.notes || '', task:x.task || '', status:x.done && !x.cont ? 'done' : 'busy', cont:!!x.cont,
           doneAt:x.doneAt || '', startedAt:x.startedAt || '' }); }); }); }));
     S.jobs = (S.jobs || []).filter(j => !j.unplanned).concat(out); S.paper = paper;
+    // standby callouts (rule: README "Standby callout"): their own sheets, last 60 days
+    const cos = []; await Promise.all((S.users || []).map(async u => { let list = []; try { list = (await C.listKindOf(u.uid, 'callout')).map(d => d.data || {}); } catch(e){ return; }
+      list.filter(c => c && c.id && !c.del && c.date >= from).forEach(c => cos.push(Object.assign({}, c, { uid:u.uid, email:u.email, techName:c.tech || u.name || u.email }))); }));
+    S.callouts = cos.sort((a, b) => String(b.date + (b.homeOut || '')).localeCompare(String(a.date + (a.homeOut || ''))));
   }
+  const coMins = c => { const t = ['homeOut', 'siteIn', 'siteOut', 'homeIn'].map(k => { const m = /^(\d{1,2}):(\d{2})/.exec(c[k] || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; });
+    let add = 0, prev = null; return t.map(v => { if (v == null) return null; if (prev != null && v + add < prev) add += 1440; prev = v + add; return v + add; }); };
+  const coHM = m => m == null ? '–' : Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+  function calloutsCard(){ const list = (S.callouts || []).filter(c => c.date >= keyOf(new Date(Date.now() - 14 * 864e5))); if (!list.length) return '';
+    return `<section class="card" id="coCard"><h2 style="margin:0">📞 Standby callouts <span class="hint" style="font-weight:400">– last 14 days</span></h2>
+      ${list.slice(0, 10).map(c => { const m = coMins(c), km = Number(c.endKm) && Number(c.startKm) ? Number(c.endKm) - Number(c.startKm) : null;
+        return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:240px"><b>${esc(c.customer || 'No client yet')}</b> · ${esc(c.card || '–')} · ${esc(shortDay(c.date))}
+          <span class="hint" style="display:block">${esc(c.techName)} · left home ${esc(c.homeOut || '–')} · site ${esc(c.siteIn || '–')}–${esc(c.siteOut || '–')} · home ${esc(c.homeIn || '–')}${m[0] != null && m[3] != null ? ' · ' + coHM(m[3] - m[0]) + ' h' : ''}${km != null ? ' · ' + km + ' km' : ''}</span></span>
+          ${c.status === 'done' ? (c.sig ? '<span class="pill ok">Signed</span>' : '<span class="pill" style="background:#FFF4C2;color:#7A5A00">Not signed</span>') : '<span class="pill" style="background:#DCE8FB;color:#0B3575">Busy</span>'}
+          <button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-copdf="${esc(c.uid + '|' + c.id)}">⬇ Callout sheet</button></div>`; }).join('')}</section>`; }
+  async function calloutPdf(key, btn){ const [u, id] = String(key).split('|'), c = (S.callouts || []).find(x => x.uid === u && x.id === id); if (!c) return;
+    const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making…';
+    try { const prof = await profOf(u); const t = await hiddenTool('../timesheet/?embed=1', w => w.BCT && w.BCT.calloutPdfOf && w.BCT);
+      try { const f = await t.api.calloutPdfOf(JSON.parse(JSON.stringify(c)), prof || {}); if (!f) return toast('Could not make the callout sheet');
+        BC.saveFile(new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), f.name, 'application/pdf', f.name); } finally { t.done(); } }
+    catch(e){ console.error(e); toast('Could not make the callout sheet'); } finally { btn.disabled = false; btn.innerHTML = old; } }
 
   // ---------- exports ----------
   async function eachUser(kind, fn){ for (const u of S.users){ let list = []; try { list = await window.Cloud.listKindOf(u.uid, kind); } catch(e){ console.warn('skip', u.email, e); } list.forEach(d => fn(u, d.data)); } }
@@ -2046,12 +2067,18 @@
         sheets.push({ Date:s.date, Technician:tech, Email:u.email, Assistant:s.assistant || '', Vehicle:s.reg || '', 'First odometer':Number(s.firstOdo) || '', 'Last odometer':s.lastOdo ? Number(s.lastOdo) : '', Km:km,
           'Clock in':s.clockIn || '', 'Clock out':s.clockOut || '', 'Clock time (h:mm)':isNaN(ch) ? '' : hm(ch), 'Job time (h:mm)':hm(jh), Jobs:(s.jobs || []).length, Submitted:s.status === 'submitted' ? 'Yes' : 'No',
           'Vehicle check':['Tyres','Windows','Water','Oil','Body'].map(k => k + ' ' + (c[k] || '–')).join(', '), 'Check notes':s.condNote || '' }); });
-      if (!jobs.length && !sheets.length){ toast('No time sheets in that period'); return; }
+      const cos = []; await eachUser('callout', (u, c) => { if (!c || c.del || !c.date || c.date < from || c.date > to) return; const m = coMins(c);
+        cos.push({ Date:c.date, Technician:c.tech || u.name || u.email, Email:u.email, Vehicle:c.reg || '', 'Job card':c.card || '', Customer:c.customer || '', Site:c.site || '', Contact:c.contact || '', 'Order nr':c.order || '',
+          'Left home':c.homeOut || '', 'On site':c.siteIn || '', 'Left site':c.siteOut || '', Home:c.homeIn || '', 'Travel to site (h:mm)':m[0] != null && m[1] != null ? coHM(m[1] - m[0]) : '', 'On site (h:mm)':m[1] != null && m[2] != null ? coHM(m[2] - m[1]) : '',
+          'Travel home (h:mm)':m[2] != null && m[3] != null ? coHM(m[3] - m[2]) : '', 'Total (h:mm)':m[0] != null && m[3] != null ? coHM(m[3] - m[0]) : '', 'Start km':Number(c.startKm) || '', 'End km':Number(c.endKm) || '',
+          Km:Number(c.endKm) && Number(c.startKm) ? Number(c.endKm) - Number(c.startKm) : '', "What's wrong":c.fault || '', 'Work done':c.work || '', 'Client signed':c.sig ? (c.signName || 'Yes') : 'No', Status:c.status === 'done' ? 'Done' : 'Busy' }); });
+      if (!jobs.length && !sheets.length && !cos.length){ toast('No time sheets in that period'); return; }
       const by = (a, b) => (a.Date + a.Technician).localeCompare(b.Date + b.Technician); jobs.sort(by); sheets.sort(by);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, sheet(jobs, [11, 22, 28, 14, 12, 8, 12, 26, 16, 10, 7, 10, 7, 30]), 'Jobs');
       XLSX.utils.book_append_sheet(wb, sheet(sheets, [11, 22, 28, 14, 12, 10, 10, 7, 8, 8, 10, 10, 6, 9, 46, 30]), 'Time sheets');
-      download(wb, `Blue Cranes jobs and time sheets ${from} to ${to}.xlsx`); toast(jobs.length + ' jobs, ' + sheets.length + ' time sheets exported');
+      if (cos.length){ cos.sort((a, b) => (a.Date + a.Technician).localeCompare(b.Date + b.Technician)); XLSX.utils.book_append_sheet(wb, sheet(cos, [11, 22, 28, 10, 12, 26, 16, 16, 12, 9, 9, 9, 9, 10, 10, 10, 10, 9, 9, 7, 30, 40, 14, 8]), 'Callouts'); }
+      download(wb, `Blue Cranes jobs and time sheets ${from} to ${to}.xlsx`); toast(jobs.length + ' jobs, ' + sheets.length + ' time sheets' + (cos.length ? ', ' + cos.length + ' callouts' : '') + ' exported');
     } catch(e){ console.error(e); toast('Export failed – check the Firebase rules'); }
     finally { btn.disabled = false; btn.innerHTML = old; }
   }
