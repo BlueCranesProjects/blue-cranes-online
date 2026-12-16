@@ -1556,7 +1556,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       const lf = (label, value, x, y, x2, ls) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.text(label, x, y); doc.setLineWidth(0.3); doc.line(ls, y + 1, x2, y + 1);
         doc.setFont('helvetica', 'bold'); doc.text(cut(value, x2 - ls - 2), ls + 2, y - 0.5); };
       lf('Technician:', c.tech, L, 34, 120, 42); lf('Date:', niceDate(c.date, true), 125, 34, R, 137);
-      lf('Customer:', c.customer, L, 42, 120, 42); lf('Job card:', c.card, 125, 42, R, 143);
+      lf('Customer:', c.customer, L, 42, 120, 42); lf('Job no:', c.card, 125, 42, R, 143);
       lf('Site:', c.site, L, 50, 120, 42); lf('Order nr:', c.order, 125, 50, R, 143);
       lf('Contact:', c.contact, L, 58, 120, 42); lf('Vehicle:', c.reg, 125, 58, R, 143);
       // times and odometer
@@ -1580,7 +1580,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         if (sig){ try { doc.addImage(sig, 'PNG', x + 6, y + 7, w - 12, 18); } catch(_){} } };
       sigBox(L, W / 2 - 3, 'TECHNICIAN', c.tech, techSig !== undefined ? techSig : state.profile && state.profile.signature);
       sigBox(L + W / 2 + 3, W / 2 - 3, "CLIENT'S NAME AND SIGNATURE", c.signName, c.sig);
-      doc.setFontSize(8); doc.setTextColor(110); doc.text('Times are from the technician\'s home and back. The client pays 4 hours minimum for a callout; more only when travel (one way × 2) and site time, rounded up, go over 4 hours.', 105, 290, { align:'center' });
+      doc.setFontSize(8); doc.setTextColor(110); doc.text(['Times are from the technician\'s home and back.', 'The client pays 4 hours minimum for a callout; more only when travel (one way × 2) and site time, rounded up, go over 4 hours.'], 105, 286, { align:'center' });
       const name = 'Callout ' + c.date + (c.card ? ' ' + c.card : '') + (c.customer ? ' ' + String(c.customer).slice(0, 30) : '') + '.pdf';
       const blob = doc.output('blob');
       if (asBlob) return { blob, name, type:'application/pdf' };
