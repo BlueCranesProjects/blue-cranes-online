@@ -190,10 +190,10 @@
   // ---------- storage ----------
   let db = null, uid = null, store = 'local';
   const LS_KEY = 'dts-v1';
-  const state = { sheets: {}, schedule: {}, settings: { tech:'', assistant:'', reg:'' }, view: 'today', jobIdx: null, detailKey: null, schedWeek: null, schedId: null, schedDate: null, prefill: null, loaded: false, storeNote: '' };
+  const state = { sheets: {}, schedule: {}, callouts: {}, settings: { tech:'', assistant:'', reg:'' }, view: 'today', jobIdx: null, detailKey: null, schedWeek: null, schedId: null, schedDate: null, prefill: null, loaded: false, storeNote: '' };
 
   function lsRead(){ try { const r = localStorage.getItem(LS_KEY); return r ? JSON.parse(r) : null; } catch(e){ return null; } }
-  function lsWrite(){ try { localStorage.setItem(LS_KEY, JSON.stringify({ sheets: state.sheets, schedule: state.schedule, settings: state.settings })); } catch(e){} }
+  function lsWrite(){ try { localStorage.setItem(LS_KEY, JSON.stringify({ sheets: state.sheets, schedule: state.schedule, callouts: state.callouts, settings: state.settings })); } catch(e){} }
 
   const queues = {};
   function enqueue(key, fn){
@@ -277,7 +277,7 @@
   async function init(){
     state.profile = BC.cachedProfile();
     let local = lsRead();
-    if (local){ state.sheets = local.sheets || {}; state.schedule = local.schedule || {}; state.settings = Object.assign(state.settings, local.settings || {}); }
+    if (local){ state.sheets = local.sheets || {}; state.schedule = local.schedule || {}; state.callouts = local.callouts || {}; state.settings = Object.assign(state.settings, local.settings || {}); }
     snapAll();
     let place = new URLSearchParams(location.search).get('job') ? null : takePlace();
     // back from the client sign-off (Finish job): carry on to the finish form
@@ -295,7 +295,7 @@
     const user = who.user; state.user = user;
     // a different person signed in on this phone: don't mix in the last person's data
     const owner = (() => { try { return localStorage.getItem(LS_KEY + '-owner'); } catch(e){ return null; } })();
-    if (owner && owner !== user.uid){ state.sheets = {}; state.schedule = {}; state.settings = { tech:'', assistant:'', reg:'' }; local = null; }
+    if (owner && owner !== user.uid){ state.sheets = {}; state.schedule = {}; state.callouts = {}; state.settings = { tech:'', assistant:'', reg:'' }; local = null; }
     try { localStorage.setItem(LS_KEY + '-owner', user.uid); } catch(e){}
     await loadCloud(user.uid, local);
     await loadAssigned();
@@ -314,16 +314,18 @@
     if (!db || !uid || pulling) { if (window.BC) BC.syncDone(); return; } pulling = true;
     try {
       const k0 = curKey(), curJid = state.view === 'job' && state.sheets[k0] && (state.sheets[k0].jobs || [])[state.jobIdx] ? state.sheets[k0].jobs[state.jobIdx].jid : null;
-      const before = JSON.stringify({ s:state.sheets, c:state.schedule });
-      const snap = await db.collection('data/users/' + uid).get(); const push = [];
+      const before = JSON.stringify({ s:state.sheets, c:state.schedule, o:state.callouts });
+      const snap = await db.collection('data/users/' + uid).get(); const push = [], pushC = [];
       snap.docs.forEach(doc => { const b = doc.data(); if (!b) return;
         if (b.kind === 'sheet' && b.date){ const c = JSON.parse(JSON.stringify(b)); delete c.kind; const mine = state.sheets[b.date]; const m = mine ? BC.mergeSheet(mine, c) : c; state.sheets[b.date] = m;
           if (mine && JSON.stringify(m) !== JSON.stringify(BC.mergeSheet(c, c))) push.push(b.date); }
         else if (b.kind === 'sched' && b.id){ const c = JSON.parse(JSON.stringify(b)); delete c.kind; const o = state.schedule[b.id]; const x = Object.assign({}, o || {}, c);
-          if (o && o.addedTo && !c.addedTo) x.addedTo = o.addedTo; if (o && o.done && !c.done) x.done = o.done; state.schedule[b.id] = x; } });
+          if (o && o.addedTo && !c.addedTo) x.addedTo = o.addedTo; if (o && o.done && !c.done) x.done = o.done; state.schedule[b.id] = x; }
+        else if (b.kind === 'callout' && b.id){ if (mergeCallout(b)) pushC.push(b.id); } });
+      pushC.forEach(id => saveCallout(id));
       snapAll(); push.forEach(k => saveSheet(k)); lsWrite();
       try { await loadAssigned(); } catch(e){}
-      if (JSON.stringify({ s:state.sheets, c:state.schedule }) !== before){
+      if (JSON.stringify({ s:state.sheets, c:state.schedule, o:state.callouts }) !== before){
         if (curJid){ const i = (state.sheets[k0].jobs || []).findIndex(j => j.jid === curJid); if (i >= 0) state.jobIdx = i; else state.view = 'today'; }
         if (window.BC && BC.busyTyping && BC.busyTyping()) state._needRender = true; else render(); }
     } catch(e){ console.error('Sync failed', e); }
@@ -338,7 +340,7 @@
           db = window.Cloud; uid = id;
           const timer = setTimeout(()=>{ state.storeNote = 'No signal – saving on this phone, will sync later.'; render(); }, 10000);
           const snap = await db.collection('data/users/' + uid).get();
-          clearTimeout(timer); const pushBack = [];
+          clearTimeout(timer); const pushBack = [], pushCo = [];
           snap.docs.forEach(doc => {
             const b = doc.data(); if (!b) return;
             if (b.kind === 'settings'){ state.settings = { tech:b.tech||'', assistant:b.assistant||'', reg:b.reg||'', wa:b.wa||'', waWho:b.waWho||'', services: Object.assign({}, b.services || {}), assistants: (b.assistants || []).slice(), vehicles: (b.vehicles || []).slice(), hidden: JSON.parse(JSON.stringify(b.hidden || {})) }; }
@@ -347,11 +349,13 @@
               const mine = state.sheets[b.date]; const m = mine && BC.mergeSheet ? BC.mergeSheet(mine, c) : c; state.sheets[b.date] = m;
               if (mine && JSON.stringify(m) !== JSON.stringify(BC.mergeSheet ? BC.mergeSheet(c, c) : c)) pushBack.push(b.date); }
             else if (b.kind === 'sched' && b.id){ const c = JSON.parse(JSON.stringify(b)); delete c.kind; state.schedule[b.id] = c; }
+            else if (b.kind === 'callout' && b.id){ if (mergeCallout(b)) pushCo.push(b.id); }
           });
           snapAll(); pushBack.forEach(k => saveSheet(k));
           // push any phone-only sheets and scheduled jobs up to the cloud
           if (local && local.sheets){ Object.keys(local.sheets).forEach(k => { if (!snap.docs.some(d=>d.id==='sheet-'+k)) saveSheet(k); }); }
           if (local && local.schedule){ Object.keys(local.schedule).forEach(id => { if (!snap.docs.some(d=>d.id==='sched-'+id)) saveSched(id); }); }
+          Object.keys(state.callouts || {}).forEach(id => { if (pushCo.includes(id) || !snap.docs.some(d => d.id === 'callout-' + id)) saveCallout(id); });
           store = 'cloud'; state.storeNote = '';
           lsWrite();
         }
@@ -684,7 +688,7 @@
     const sugg = sh && sh.firstOdo !== '' && sh.firstOdo != null ? sh.firstOdo : (prev && prev.lastOdo ? prev.lastOdo : '');
     const tn = techName(sh);
     return headerSteps(niceDate(key,true), 'Vehicle', sh) + `<main>${dayLine()}
-      ${key === todayKey() ? todaysJobs() : ''}
+      ${coBanner()}${key === todayKey() ? todaysJobs() : ''}
       <div class="card" style="font-size:14px;line-height:1.45;background:#FFFBEA;border-color:var(--yellowDark)"><b>Start of the day.</b> Check the vehicle and fill in the odometer. The Jobs tab opens when you tap <b>Start day</b>.</div>
       <form id="dayForm" style="display:flex;flex-direction:column;gap:14px">
         <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>1. VEHICLE</h2>
@@ -701,7 +705,7 @@
         <div id="dayErr" class="warn" role="alert"></div>
         <button class="btn primary" type="button" data-submit style="height:60px;font-size:18px">${state._editDay ? 'Save changes' : 'Start day ›'}</button>
         ${state._editDay ? '<button class="btn secondary" type="button" id="cancelDay">Cancel</button>' : ''}
-      </form>${storeLine()}</main>` + tabs('vehicle');
+      </form>${state._editDay ? '' : coButton() + '<span class="hint" style="text-align:center">On standby? A callout has its own sheet – no vehicle check or Start day needed.</span>'}${storeLine()}</main>` + tabs('vehicle');
   }
   function daySummary(sh){
     return `<div class="grid2" style="gap:8px 14px"><div><div class="k">Vehicle</div><div class="v">${esc(sh.reg)}</div></div><div><div class="k">First odometer</div><div class="v">${fmtKm(sh.firstOdo)} km</div></div>
@@ -781,11 +785,12 @@
       .concat(todo.map(x => `<div class="jc"><button class="who" data-schedopen="${esc(x.id)}"><span class="n">${esc(x.customer || x.card || 'Job')}${x.task ? ' <span class="chip task">' + esc(x.task) + '</span>' : ''}</span><span class="h">${[x.card ? 'Job ' + esc(x.card) : '', daysText(x) ? '<b>' + esc(daysText(x)) + '</b>' : '', x.time ? esc(x.time) : '', esc(x.contact || '')].filter(Boolean).join(' · ')}</span></button><button class="go y" data-schedto="${esc(x.id)}">Start</button></div>`));
     const nDone = jobs.filter(j => j.done).length, nBusy = jobs.length - nDone;
     return headerSteps(niceDate(key,true), 'Jobs', sh) + `<main class="two" style="gap:12px"><div class="col">
-      ${next}
+      ${coBanner()}${next}
       <button class="sumline" data-go="vehicle">${ICON.truck}<span style="flex:1;min-width:0"><b>${esc(sh.reg)}</b> · ${fmtKm(sh.firstOdo)} km${svc != null ? ' · service ' + (svc < 0 ? 'overdue' : 'in ' + fmtKm(svc) + ' km') : ''}</span><span style="color:var(--navy);font-weight:700">Details</span></button>
       <div style="display:flex;justify-content:space-between;align-items:baseline;padding:4px 2px 0"><h2>TODAY'S JOBS</h2><span class="hint">${[nDone ? nDone + ' done' : '', nBusy ? nBusy + ' busy' : '', todo.length ? todo.length + ' to do' : ''].filter(Boolean).join(' · ') || 'none yet'}</span></div>
       ${cards.join('') || '<div class="empty">No jobs yet.</div>'}
       <button type="button" data-addjob style="border:0;background:none;color:var(--navy);font-weight:800;font-size:16px;font-family:inherit;padding:10px;cursor:pointer">+ Unplanned job</button>
+      ${coButton()}
       ${busyIdx < 0 ? `<div class="intq" aria-label="Internal job – starts now">${QUICK_INT.map(x => `<button type="button" data-intq="${esc(x)}">＋ ${esc(x)}</button>`).join('')}</div>
       <span class="hint" style="text-align:center">Internal jobs start right away – no client, no sign-off.</span>` : ''}
       </div><div class="col">
@@ -1133,7 +1138,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       return { total:rows.length, open:rows.filter(r => !(r.status === 'SAFE' || r.status === 'REFURB' || (r.status === 'UNSAFE' && String(r.reason || '').trim()))).length, so:(l && l.signoff && l.signoff.sig) ? l.signoff : null, loc:(l && l.location) || '' }; } catch(e){ return {}; } }
   // opening an inventory or report remembers where you were (e.g. a day in History), so coming back opens there again
   const PLACE = 'bco-ts-place';
-  function keepPlace(){ try { sessionStorage.setItem(PLACE, JSON.stringify({ view:state.view, detailKey:state.detailKey, jobIdx:state.jobIdx, schedId:state.schedId, schedDate:state.schedDate, schedWeek:state.schedWeek, activeDate:state.activeDate, _schedBack:state._schedBack, pjKey:state.pjKey, pjIdx:state.pjIdx, histTab:state.histTab, y:window.scrollY, at:Date.now() })); } catch(e){} }
+  function keepPlace(){ try { sessionStorage.setItem(PLACE, JSON.stringify({ view:state.view, detailKey:state.detailKey, jobIdx:state.jobIdx, schedId:state.schedId, schedDate:state.schedDate, schedWeek:state.schedWeek, activeDate:state.activeDate, _schedBack:state._schedBack, pjKey:state.pjKey, pjIdx:state.pjIdx, histTab:state.histTab, coId:state.coId, _coBack:state._coBack, y:window.scrollY, at:Date.now() })); } catch(e){} }
   // read the remembered place before the page is first drawn, so the time sheet opens straight on it (no flash of Today)
   function takePlace(){
     let p = null; try { p = JSON.parse(sessionStorage.getItem(PLACE) || 'null'); sessionStorage.removeItem(PLACE); } catch(e){}
@@ -1141,13 +1146,13 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     let ref = ''; try { ref = new URL(document.referrer).pathname; } catch(e){}
     let nav = ''; try { nav = performance.getEntriesByType('navigation')[0].type; } catch(e){}
     if (nav !== 'back_forward' && !/\/(equipment|forklift|crane)\/?/.test(ref) && !(nav === '' && Date.now() - (p.at || 0) < 10 * 60e3)) return null;   // some phones don't say how the page was reached
-    if (!['today', 'jobs', 'history', 'detail', 'schedjob', 'schedule', 'jobpage', 'pastjob'].includes(p.view)) return null;
+    if (!['today', 'jobs', 'history', 'detail', 'schedjob', 'schedule', 'jobpage', 'pastjob', 'callout'].includes(p.view)) return null;
     const y = p.y || 0; delete p.y; delete p.at; Object.assign(state, p); return { y };
   }
   // once everything is loaded: check the page still exists and scroll back to where you were
   function settlePlace(pl){
     if (!pl) return;
-    if ((state.view === 'pastjob' && !(state.pjKey && state.sheets[state.pjKey] && (state.sheets[state.pjKey].jobs || [])[state.pjIdx])) || (state.view === 'detail' && !(state.detailKey && state.sheets[state.detailKey])) || (state.view === 'schedjob' && !(state.schedId && state.schedule[state.schedId]))){ state.view = 'today'; render(); return; }
+    if ((state.view === 'pastjob' && !(state.pjKey && state.sheets[state.pjKey] && (state.sheets[state.pjKey].jobs || [])[state.pjIdx])) || (state.view === 'detail' && !(state.detailKey && state.sheets[state.detailKey])) || (state.view === 'schedjob' && !(state.schedId && state.schedule[state.schedId])) || (state.view === 'callout' && !(state.callouts || {})[state.coId])){ state.view = 'today'; render(); return; }
     setTimeout(() => window.scrollTo(0, pl.y), 30);
   }
   // THIS JOB on a job page: ⏳ In progress (unfinished reports + the inventory while items are left) and ✓ Completed (submitted reports)
@@ -1374,11 +1379,11 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     const now = new Date(); const ym = state.histMonth || (now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'));
     const keys = all.filter(k=>k.startsWith(ym));
     const month = keys.map(k=>state.sheets[k]);
-    const pay = keys.reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, { normal:0, ot:0, dbl:0 });
+    const pay = keys.reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, Object.assign({}, coPay(ym + '-01', ym + '-31')));
     const mDate = new Date(ym + '-15T12:00:00'), shift = n => { const d = new Date(mDate); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
     const nowYm = now.getFullYear()+'-'+p2(now.getMonth()+1);
     const tk = todayKey(), pym = state.payYm || payMonthOf(tk), pp = payPeriod(pym);
-    const ppay = pp ? all.filter(k => k >= pp.from && k <= pp.to).reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; t.n++; return t; }, { normal:0, ot:0, dbl:0, n:0 }) : null;
+    const ppay = pp ? all.filter(k => k >= pp.from && k <= pp.to).reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; t.n++; return t; }, Object.assign({ n:0 }, coPay(pp.from, pp.to))) : null;
     const dShort = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' });
     const daysTo = k => Math.round((new Date(k + 'T12:00:00') - new Date(tk + 'T12:00:00')) / 864e5);
     const needTxt = pp ? (() => { const n = daysTo(pp.need); return n > 1 ? 'in ' + n + ' days' : n === 1 ? 'tomorrow' : n === 0 ? 'today' : 'done'; })() : '';
@@ -1406,7 +1411,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
             <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">${esc([w.j.card, w.j.customer || w.j.desc].filter(Boolean).join(' · '))}</span><span class="pill warn">Sign now ›</span></span>
             <span class="hint" style="color:var(--label)">${esc(niceDate(w.k))}${w.j.site ? ' · ' + esc(w.j.site) : ''}</span></button>
             <button type="button" class="btn secondary" data-wpaper="${esc(w.k)}|${w.i}" style="height:40px;font-size:14px;border-width:1.5px">✓ Signed on paper</button></div>`).join('') : '<div class="empty">Every finished job is signed. 👍</div>'}`
-        : state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : keys.length ? keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
+        : state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : (keys.length || coHistoryRows(ym)) ? coHistoryRows(ym) + keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
         const km = (s.lastOdo? Number(s.lastOdo):lastOdo(s)) - Number(s.firstOdo);
         let pill = s.status!=='submitted' ? '<span class="pill prog">In progress</span>' : f.x.length ? `<span class="pill bad">X · ${esc(f.x.join(', '))}</span>` : f.w.length ? `<span class="pill warn">W · ${esc(f.w.join(', '))}</span>` : '<span class="pill ok">All A</span>';
         return `<button class="job" data-detail="${k}" style="flex-direction:column;align-items:stretch;gap:8px">
@@ -1416,6 +1421,179 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         : `<div class="empty">No time sheets in this month.</div>`}
       </div><div class="span">${storeLine()}</div></main>` + tabs('history');
   }
+
+  // ---------- standby callouts (rule: README "Standby callout") ----------
+  // a callout is its own sheet: left home (time + odometer) → on site → left site → home (time + odometer), the job and the client's signature
+  const coList = () => Object.values(state.callouts || {}).filter(c => c && !c.del).sort((a, b) => String(b.date + (b.homeOut || '')).localeCompare(String(a.date + (a.homeOut || ''))));
+  const coBusy = () => coList().find(c => c.status !== 'done');
+  function saveCallout(id){ const c = state.callouts[id]; if (!c) return; c.savedAt = Date.now(); lsWrite();
+    if (!db || !uid) return; const data = JSON.parse(JSON.stringify(c));
+    enqueue('co-' + id, () => db.collection('data/users/' + uid).doc('callout-' + id).set({ kind:'callout', ...data }))
+      .catch(e => { toast('Saved on this phone – cloud save failed' + (e && e.code ? ' (' + e.code + ')' : '')); }); }
+  function mergeCallout(b){ if (!b || !b.id) return false; const c = JSON.parse(JSON.stringify(b)); delete c.kind; const o = (state.callouts || {})[b.id];
+    if (o && (o.savedAt || 0) > (c.savedAt || 0)) return true;   // this phone has the newer copy: send it
+    state.callouts = state.callouts || {}; state.callouts[b.id] = c; return false; }
+  // times in order; a time earlier than the one before is after midnight
+  function coCalc(c){ const t = ['homeOut', 'siteIn', 'siteOut', 'homeIn'].map(k => minsOf(c && c[k]));
+    let add = 0, prev = null; const m = t.map(v => { if (v == null) return null; if (prev != null && v + add < prev) add += 1440; prev = v + add; return v + add; });
+    const span = (a, b) => m[a] != null && m[b] != null ? m[b] - m[a] : null;
+    const km = c && c.startKm !== '' && c.endKm !== '' && c.startKm != null && c.endKm != null && !isNaN(c.startKm) && !isNaN(c.endKm) ? Number(c.endKm) - Number(c.startKm) : null;
+    const to = span(0, 1), site = span(1, 2), back = span(2, 3), total = span(0, 3);
+    const bt = to == null ? 0 : Math.ceil(to * 2 / 60), bs = site == null ? 0 : Math.ceil(site / 60);
+    return { to, site, back, total, km, billTravel:bt, billSite:bs, billed:Math.max(4, bt + bs),
+      pay: m[0] != null && m[3] != null ? payHours({ clockIn:c.homeOut, clockOut:c.homeIn }, c.date) : { normal:0, ot:0, dbl:0 },
+    }; }   // the client pays at least 4 hours for a callout; more only when travel (one way × 2, rounded up) + site (rounded up) go over 4
+  const mHM = m => m == null ? '–' : fmtHM(m / 60);
+  function coSigned(c){ try { const all = JSON.parse(localStorage.getItem('bco-equipment') || '{}') || {}; const l = Object.values(all).find(v => v && v.callout === c.id);
+      const so = l && l.signoff && l.signoff.sig ? l.signoff : null;
+      if (so && (c.sig !== so.sig || c.signName !== so.name)){ c.sig = so.sig; c.signName = so.name || ''; c.signedAt = so.at || ''; saveCallout(c.id); }
+      return so || (c.sig ? { name:c.signName, sig:c.sig } : null); } catch(e){ return null; } }
+  // the bakkie's newest odometer from a callout (fills in the next day's first reading)
+  function coOdo(reg, beforeKey){ const r = String(reg || '').toUpperCase(); let best = null;
+    coList().forEach(c => { if (String(c.reg || '').toUpperCase() !== r || !(Number(c.endKm) > 0)) return; if (beforeKey && c.date > beforeKey) return; if (!best || Number(c.endKm) > Number(best.endKm)) best = c; });
+    return best ? Number(best.endKm) : null; }
+  function newCallout(){ const id = 'co' + Date.now().toString(36);
+    const lastReg = state.settings.reg || ''; const prevKm = (() => { const keys = Object.keys(state.sheets).sort(); const s = keys.length ? state.sheets[keys[keys.length - 1]] : null;
+      const a = s ? Number(s.lastOdo || (lastOdo(s) || 0)) : 0, b = coOdo(lastReg) || 0; return Math.max(a, b) || ''; })();
+    state.callouts = state.callouts || {};
+    state.callouts[id] = { id, date:todayKey(), tech:techName(), reg:String(lastReg).toUpperCase(), homeOut:nowHM(), startKm:prevKm, siteIn:'', siteOut:'', homeIn:'', endKm:'',
+      card:'', customer:'', site:'', contact:'', order:'', fault:'', work:'', signName:'', sig:'', status:'busy', created:Date.now() };
+    saveCallout(id); go('callout', { coId:id }); }
+  function coBanner(){ const c = coBusy(); if (!c) return '';
+    return `<button class="next" data-coopen="${esc(c.id)}" style="background:#FFF4CC;border-color:var(--yellowDark)"><div style="flex:1"><div class="t">📞 Callout busy</div><div class="b">Open callout sheet</div><div class="c">${esc([c.card, c.customer, c.homeOut ? 'left home ' + c.homeOut : ''].filter(Boolean).join(' · '))}</div></div><span style="font-size:30px">›</span></button>`; }
+  const coButton = () => coBusy() ? '' : `<button type="button" data-conew style="border:1.5px dashed var(--navy);background:#fff;color:var(--navy);font-weight:800;font-size:16px;font-family:inherit;padding:12px;border-radius:12px;cursor:pointer">📞 Standby callout</button>`;
+  function viewCallout(){
+    const c = state.callouts && state.callouts[state.coId]; if (!c) return viewToday();
+    const z = coCalc(c), done = c.status === 'done', so = coSigned(c);
+    const tf = (id, lab) => `<div class="field"><label for="co_${id}">${lab}</label><div style="display:flex;gap:6px"><input id="co_${id}" data-cof="${id}" type="time" value="${esc(c[id] || '')}" style="flex:1;min-width:0"><button type="button" class="pastbtn" data-conow="${id}" style="flex:none;min-width:84px">Now</button></div></div>`;
+    const step = !c.siteIn ? 1 : !c.siteOut ? 2 : !c.homeIn ? 3 : 4;
+    const st = (n, t) => `<div class="s ${step > n || done ? 'ok' : step === n ? 'on' : ''}"><span class="d">${step > n || done ? '✓' : n}</span>${t}</div>`;
+    return headerBack(done ? 'CALLOUT' : 'CALLOUT · BUSY', state._coBack || 'today') + `<main class="two"><div class="col">
+      <div class="steps" aria-label="Callout steps" style="background:var(--navyDeep);border-radius:12px;padding:10px 8px">${st(1, 'To site')}<div class="ln"></div>${st(2, 'On site')}<div class="ln"></div>${st(3, 'Home')}</div>
+      <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>1. LEAVING HOME</h2>
+        <div class="grid2" style="gap:10px"><div class="field"><label for="co_date">Date</label><input id="co_date" data-cof="date" type="date" value="${esc(c.date)}"></div>
+          <div class="field"><label for="co_reg">Vehicle</label><input id="co_reg" data-cof="reg" autocomplete="off" value="${esc(c.reg)}" style="text-transform:uppercase"></div></div>
+        ${tf('homeOut', 'Left home')}
+        <div class="field"><label for="co_startKm">Odometer at home (km)</label><input id="co_startKm" data-cof="startKm" class="num" inputmode="numeric" value="${esc(c.startKm)}"></div></section>
+      <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>2. THE JOB</h2>
+        <div class="field"><label for="co_customer">Customer</label><input id="co_customer" data-cof="customer" autocomplete="organization" value="${esc(c.customer)}"></div>
+        <div class="field"><label for="co_card">Job no.</label><div style="display:flex;gap:6px"><input id="co_card" data-cof="card" autocomplete="off" placeholder="e.g. C125260N or DISTELL 01" value="${esc(c.card)}" style="flex:1;min-width:0;text-transform:uppercase">
+          <button type="button" class="pastbtn" id="coName" style="flex:none">Client name 01</button></div>
+          <span class="hint">No job card number at night or on a holiday? Use the client's name and a number – filled in for you when you arrive on site.</span></div>
+        <div class="grid2" style="gap:10px"><div class="field"><label for="co_site">Site</label><input id="co_site" data-cof="site" autocomplete="off" value="${esc(c.site)}"></div>
+          <div class="field"><label for="co_order">Order nr</label><input id="co_order" data-cof="order" autocomplete="off" value="${esc(c.order)}"></div></div>
+        <div class="field"><label for="co_contact">Who called / contact</label><input id="co_contact" data-cof="contact" autocomplete="name" value="${esc(c.contact)}"></div>
+        <div class="field"><label for="co_fault">What's wrong</label><textarea id="co_fault" data-cof="fault" rows="2" placeholder="e.g. Crane won't lift – hoist trips">${esc(c.fault)}</textarea></div></section>
+      <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>3. ON SITE</h2>
+        ${tf('siteIn', 'Arrived on site')}${tf('siteOut', 'Left site')}
+        <div class="field"><label for="co_work">Work done</label><textarea id="co_work" data-cof="work" rows="4" placeholder="What you found and did">${esc(c.work)}</textarea></div></section>
+      </div><div class="col">
+      <section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>4. CLIENT SIGNS</h2>
+        ${so ? `<div class="okbox"><span class="pill ok" style="align-self:flex-start">✓ Signed by ${esc(so.name || '')}</span><span class="hint">${so.email ? (so.mail === 'sent' ? 'Emailed to ' : 'To be emailed to ') + esc(so.email) : 'No email address'}</span></div>` : ''}
+        <button class="btn ${so ? 'secondary' : 'primary'}" type="button" id="coSign">✍ ${so ? 'Open the job card' : 'Client signs – job card'}</button>
+        <span class="hint">The normal sign-off page, on the breakdown job card: the problem and work done are filled in, and the client pays 4 hours minimum.</span></section>
+      <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>5. HOME AGAIN</h2>
+        ${tf('homeIn', 'Home')}
+        <div class="field"><label for="co_endKm">Odometer at home (km)</label><input id="co_endKm" data-cof="endKm" class="num" inputmode="numeric" value="${esc(c.endKm)}"></div></section>
+      <div class="dark grid2" style="gap:12px" id="coSum">${coSumHtml(c)}</div>
+      <div id="coErr" class="warn" role="alert"></div>
+      ${done ? `<button class="btn primary" type="button" id="coPdf">${ICON.pdf} Callout sheet (PDF)</button>
+        <button class="btn secondary" type="button" id="coReopen">✎ Make changes</button>`
+        : `<button class="btn primary" type="button" id="coNext" style="height:60px;font-size:18px">${step === 1 ? '📍 Arrived on site' : step === 2 ? '🚚 Leaving site' : '🏠 Home – finish callout'}</button>
+        <span class="hint" style="text-align:center">${step === 1 ? 'Fills in the time now. Everything saves as you type.' : step === 2 ? 'Fills in the time now. Let the client sign the job card before you leave.' : 'Fill in the odometer at home, then finish. You get the callout sheet PDF.'}</span>
+        <button class="btn secondary" type="button" id="coPdf">${ICON.pdf} Callout sheet (PDF) so far</button>`}
+      <button class="btn ghost" type="button" id="coDel">Delete this callout</button>
+      </div><div class="span">${storeLine()}</div></main>`;
+  }
+  function coSumHtml(c){ const z = coCalc(c);
+    return `<div><div class="k">Travel to site</div><div class="big" style="font-size:20px">${mHM(z.to)}</div></div>
+      <div><div class="k">On site</div><div class="big" style="font-size:20px">${mHM(z.site)}</div></div>
+      <div><div class="k">Travel home</div><div class="big" style="font-size:20px">${mHM(z.back)}</div></div>
+      <div><div class="k">Km</div><div class="big" style="font-size:20px">${z.km == null ? '–' : fmtKm(z.km)}</div></div>
+      <div style="grid-column:1/-1;font-size:14px;color:#E6ECF7">${z.total != null ? '<b>Callout ' + esc(mHM(z.total)) + '</b>' + (payLine(z.pay) ? ' · ' + esc(payLine(z.pay)) : '') : 'Hours show once you are home.'}${holidayName(c.date) ? ' · ' + esc(holidayName(c.date)) : ''}</div>
+      <div style="grid-column:1/-1;font-size:13px;color:#C9D5EA">Client pays <b style="color:#fff">${z.billed} h</b> – ${z.billTravel + z.billSite > 4 ? 'travel ' + z.billTravel + ' h + site ' + z.billSite + ' h' : 'callout minimum 4 h'}</div>`; }
+  function wireCallout(){
+    const c = state.callouts && state.callouts[state.coId]; if (!c || state.view !== 'callout') return;
+    const $ = id => document.getElementById(id), err = $('coErr');
+    let t = null; const keep = () => { clearTimeout(t); t = setTimeout(() => saveCallout(c.id), 400); const s = $('coSum'); if (s) s.innerHTML = coSumHtml(c); };
+    app.querySelectorAll('[data-cof]').forEach(inp => inp.oninput = inp.onchange = () => { let v = inp.value; if (inp.dataset.cof === 'reg') v = v.toUpperCase(); if (/Km$/.test(inp.dataset.cof)) v = v.replace(/[^\d]/g, '');
+      c[inp.dataset.cof] = v; keep(); });
+    app.querySelectorAll('[data-conow]').forEach(b => b.onclick = () => { const f = b.dataset.conow; c[f] = nowHM(); const i = $('co_' + f); if (i) i.value = c[f]; keep(); });
+    const autoNo = () => { const base = String(c.customer || '').trim().toUpperCase().split(/\s+/)[0] || ''; if (!base) return '';
+      const used = coList().filter(x => x.id !== c.id && String(x.card || '').toUpperCase().startsWith(base + ' ')).length; return base + ' ' + String(used + 1).padStart(2, '0'); };
+    if ($('coName')) $('coName').onclick = () => { const v = autoNo(); if (!v){ err.textContent = 'Fill in the customer first.'; return; } c.card = v; $('co_card').value = v; keep(); };
+    if ($('coSign')) $('coSign').onclick = () => { err.textContent = '';
+      if (!String(c.customer || '').trim()){ err.textContent = 'Fill in the customer first.'; $('co_customer').focus(); return; }
+      if (!String(c.card || '').trim()) c.card = autoNo();
+      saveCallout(c.id); keepPlace();
+      try { localStorage.setItem('bco-active-job', JSON.stringify({ date:c.date, callout:c.id, card:c.card, customer:c.customer, contact:c.contact || '', order:c.order || '', site:c.site || '', at:new Date().toISOString() })); } catch(e){}
+      location.href = '../equipment/?signoff=1'; };
+    if ($('coNext')) $('coNext').onclick = () => { err.textContent = '';
+      if (!c.siteIn){ if (!String(c.customer || '').trim()){ err.textContent = 'Fill in the customer first.'; $('co_customer').focus(); return; } c.siteIn = nowHM(); if (!String(c.card || '').trim()) c.card = autoNo(); saveCallout(c.id); render(); toast('Arrived on site ' + c.siteIn); return; }
+      if (!c.siteOut){ c.siteOut = nowHM(); saveCallout(c.id); render(); toast('Left site ' + c.siteOut + (coSigned(c) ? '' : ' – the client has not signed yet')); return; }
+      if (!c.homeIn){ c.homeIn = nowHM(); const i = $('co_homeIn'); if (i) i.value = c.homeIn; }
+      const z = coCalc(c);
+      if (!(Number(c.endKm) > 0)){ err.textContent = 'Fill in the odometer at home.'; $('co_endKm').focus(); saveCallout(c.id); return; }
+      if (c.startKm !== '' && Number(c.endKm) < Number(c.startKm)){ err.textContent = 'The odometer at home is lower than when you left.'; $('co_endKm').focus(); return; }
+      if (z.total == null){ err.textContent = 'Fill in all four times.'; return; }
+      if (!coSigned(c) && !confirm('The client has not signed the job card. Finish anyway?')) return;
+      c.status = 'done'; c.doneAt = Date.now();
+      if (c.reg){ state.settings.reg = c.reg; }
+      saveCallout(c.id); render(); toast('✓ Callout saved – ' + mHM(z.total)); };
+    if ($('coReopen')) $('coReopen').onclick = () => { c.status = 'busy'; saveCallout(c.id); render(); };
+    if ($('coPdf')) $('coPdf').onclick = e => coPdf(c, e.currentTarget);
+    if ($('coDel')) $('coDel').onclick = () => { if (!confirm('Delete this callout? It cannot be undone.')) return; c.del = true; c.status = 'done'; saveCallout(c.id); go(state._coBack || 'today'); toast('Callout deleted'); };
+  }
+  async function coPdf(c, btn, asBlob, techSig){
+    const old = btn ? btn.innerHTML : ''; if (btn){ btn.disabled = true; btn.textContent = 'Making PDF…'; }
+    try {
+      await loadJsPdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }); const L = 15, R = 195, W = R - L, z = coCalc(c);
+      try { doc.addImage(LOGO_PDF, 'JPEG', 13, 4, 22, 22); } catch(_) {}
+      doc.setTextColor(11, 53, 117); doc.setFont('helvetica', 'bold'); doc.setFontSize(22); doc.text('CALLOUT SHEET', 105, 18, { align:'center' });
+      doc.setFontSize(9); doc.setFont('helvetica', 'normal'); doc.text('Standby callout · Blue Cranes – Material Handling & Lifting Equipment', 105, 24.5, { align:'center' });
+      doc.setDrawColor(251, 210, 32); doc.setLineWidth(0.9); doc.line(70, 20.5, 140, 20.5); doc.setDrawColor(0, 0, 0); doc.setTextColor(0, 0, 0);
+      const cut = (t, w) => { const l = doc.splitTextToSize(String(t || ''), w); return l.length ? l[0] + (l.length > 1 ? '…' : '') : ''; };
+      const lf = (label, value, x, y, x2, ls) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.text(label, x, y); doc.setLineWidth(0.3); doc.line(ls, y + 1, x2, y + 1);
+        doc.setFont('helvetica', 'bold'); doc.text(cut(value, x2 - ls - 2), ls + 2, y - 0.5); };
+      lf('Technician:', c.tech, L, 34, 120, 42); lf('Date:', niceDate(c.date, true), 125, 34, R, 137);
+      lf('Customer:', c.customer, L, 42, 120, 42); lf('Job no:', c.card, 125, 42, R, 143);
+      lf('Site:', c.site, L, 50, 120, 42); lf('Order nr:', c.order, 125, 50, R, 143);
+      lf('Contact:', c.contact, L, 58, 120, 42); lf('Vehicle:', c.reg, 125, 58, R, 143);
+      // times and odometer
+      let y = 66; const cols = [L, L + 62, L + 100, L + 140], hdr = ['', 'TIME', 'ODOMETER (km)', ''];
+      doc.setLineWidth(0.5); doc.setFillColor(215); doc.rect(L, y, W, 8, 'F'); doc.rect(L, y, W, 8); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+      doc.text('TIMES', L + 2, y + 5.5); doc.text(hdr[1], cols[1] + 2, y + 5.5); doc.text(hdr[2], cols[2] + 2, y + 5.5); doc.text('TIME TAKEN', cols[3] + 2, y + 5.5);
+      const rows = [['Left home', c.homeOut, fmtKm(c.startKm), ''], ['Arrived on site', c.siteIn, '', 'Travel ' + mHM(z.to)], ['Left site', c.siteOut, '', 'On site ' + mHM(z.site)], ['Home', c.homeIn, fmtKm(c.endKm), 'Travel ' + mHM(z.back)]];
+      rows.forEach((r, i) => { const ry = y + 8 + i * 8; doc.rect(L, ry, W, 8); doc.setFont('helvetica', 'bold'); doc.text(r[0], L + 2, ry + 5.5); doc.setFont('helvetica', 'normal');
+        doc.text(String(r[1] || '–'), cols[1] + 2, ry + 5.5); doc.text(String(r[2] === '–' ? '' : r[2] || ''), cols[2] + 2, ry + 5.5); doc.text(r[3], cols[3] + 2, ry + 5.5); });
+      [1, 2, 3].forEach(k => doc.line(cols[k], y, cols[k], y + 40));
+      y += 40; doc.setFillColor(238, 242, 247); doc.rect(L, y, W, 9, 'F'); doc.rect(L, y, W, 9); doc.setFont('helvetica', 'bold');
+      doc.text('TOTAL ' + mHM(z.total) + (z.km != null ? '   ·   ' + fmtKm(z.km) + ' km' : ''), L + 2, y + 6);
+      doc.text('CLIENT PAYS ' + z.billed + ' h' + (z.billTravel + z.billSite > 4 ? ' (TRAVEL ' + z.billTravel + ' + SITE ' + z.billSite + ')' : ' (CALLOUT MINIMUM)'), R - 2, y + 6, { align:'right' });
+      // fault and work done
+      const box = (title, text, y0, h) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setFillColor(215); doc.rect(L, y0, W, 7, 'F'); doc.rect(L, y0, W, 7 + h); doc.text(title, L + 2, y0 + 5);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); const lines = doc.splitTextToSize(String(text || ''), W - 4); doc.text(lines.slice(0, Math.floor((h - 2) / 5)), L + 2, y0 + 12); };
+      y += 13; box("WHAT'S WRONG", c.fault, y, 20); y += 31; box('WORK DONE', c.work, y, 62); y += 73;
+      // signatures
+      const sigBox = (x, w, label, name, sig) => { doc.setLineWidth(0.4); doc.rect(x, y, w, 34); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(label, x + 2, y + 5);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.text(cut(name || '', w - 4), x + 2, y + 31);
+        if (sig){ try { doc.addImage(sig, 'PNG', x + 6, y + 7, w - 12, 18); } catch(_){} } };
+      sigBox(L, W / 2 - 3, 'TECHNICIAN', c.tech, techSig !== undefined ? techSig : state.profile && state.profile.signature);
+      sigBox(L + W / 2 + 3, W / 2 - 3, "CLIENT'S NAME AND SIGNATURE", c.signName, c.sig);
+      doc.setFontSize(8); doc.setTextColor(110); doc.text(['Times are from the technician\'s home and back.', 'The client pays 4 hours minimum for a callout; more only when travel (one way × 2) and site time, rounded up, go over 4 hours.'], 105, 286, { align:'center' });
+      const name = 'Callout ' + c.date + (c.card ? ' ' + c.card : '') + (c.customer ? ' ' + String(c.customer).slice(0, 30) : '') + '.pdf';
+      const blob = doc.output('blob');
+      if (asBlob) return { blob, name, type:'application/pdf' };
+      await BC.saveFile(blob, name.replace(/[\\/:*?"<>|]+/g, ' '), 'application/pdf', 'Callout sheet');
+    } catch(e){ console.error(e); toast('PDF failed: ' + (e && e.message || e)); }
+    finally { if (btn){ btn.disabled = false; btn.innerHTML = old; } }
+  }
+  function coHistoryRows(ym){ return coList().filter(c => String(c.date || '').startsWith(ym)).map(c => { const z = coCalc(c);
+    return `<button class="job" data-coopen="${esc(c.id)}" style="flex-direction:column;align-items:stretch;gap:8px;border-left:5px solid var(--yellow)">
+      <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">📞 ${esc(niceDate(c.date))} · Callout</span>${c.status === 'done' ? '<span class="pill ok">Done</span>' : '<span class="pill prog">Busy</span>'}</span>
+      <span class="hint" style="color:var(--label)">${esc([c.card, c.customer, c.site].filter(Boolean).join(' · ') || 'No client yet')}${z.km != null ? ' · ' + fmtKm(z.km) + ' km' : ''}</span>
+      ${payLine(z.pay) ? `<span class="hint" style="color:var(--navyDeep);font-weight:600">${esc(c.homeOut || '')}–${esc(c.homeIn || '')} · ${esc(payLine(z.pay))}</span>` : ''}</button>`; }).join(''); }
+  const coPay = (from, to) => coList().filter(c => c.date >= from && c.date <= to).reduce((t, c) => { const z = coCalc(c).pay; t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, { normal:0, ot:0, dbl:0 });
 
   // ---------- account, backup, install ----------
   let installEvt = null;
@@ -1696,7 +1874,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     finally { if (btn){ btn.disabled = false; btn.innerHTML = old; } }
   }
   // for the job pack in the inventory tool: the day's time sheet as a PDF file
-  window.BCT = { sheetPdf: k => state.sheets[k] ? makePdf(k, null, true) : null, hasSheet: k => !!state.sheets[k],
+  window.BCT = { _coCalc: c => coCalc(c), calloutPdfOf: (c, prof) => c ? coPdf(c, null, true, (prof && prof.signature) || '') : null, sheetPdf: k => state.sheets[k] ? makePdf(k, null, true) : null, hasSheet: k => !!state.sheets[k],
     // Admin: another technician's sheet (from the cloud) as a PDF, without touching this page's own data
     sheetPdfOf: async (sheet, profile, settings) => { const k = sheet && sheet.date; if (!k) return null;
       const keep = { s:state.sheets[k], p:state.profile, st:state.settings };
@@ -1737,7 +1915,12 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         const clk = sh && sh.clockIn ? 'IN-' + sh.clockIn + '  OUT-' + (sh.clockOut || '–') : '';
         doc.setFont('courier', 'normal'); doc.text(ds, X.date, y); doc.text(clk + (hol ? (clk ? '   ' : '') + hol : ''), X.clk, y);
         doc.text(hm(z.normal), X.nor + 18, y, { align:'right' }); doc.text(hm(z.ot), X.ot + 18, y, { align:'right' }); doc.text(hm(z.dbl), X.dbl + 18, y, { align:'right' });
-        tot.normal += z.normal; tot.ot += z.ot; tot.dbl += z.dbl; y += 6.2; }
+        tot.normal += z.normal; tot.ot += z.ot; tot.dbl += z.dbl; y += 6.2;
+        // standby callouts on that day: their own line (home → site → home)
+        coList().filter(c => c.date === k && c.homeOut && c.homeIn).forEach(c => { const q = coCalc(c).pay; if (y > 275){ doc.addPage(); y = top(); doc.setFont('courier', 'normal'); doc.setFontSize(9.5); }
+          doc.text('  callout', X.date, y); doc.text('IN-' + c.homeOut + '  OUT-' + c.homeIn + '  ' + String(c.customer || '').slice(0, 18), X.clk, y);
+          doc.text(hm(q.normal), X.nor + 18, y, { align:'right' }); doc.text(hm(q.ot), X.ot + 18, y, { align:'right' }); doc.text(hm(q.dbl), X.dbl + 18, y, { align:'right' });
+          tot.normal += q.normal; tot.ot += q.ot; tot.dbl += q.dbl; y += 6.2; }); }
       doc.setLineWidth(0.3); doc.setLineDashPattern([1, 1], 0); doc.line(X.nor - 4, y - 3, R, y - 3); doc.setLineDashPattern([], 0);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Total hours :', X.nor - 8, y + 2, { align:'right' });
       doc.setFont('courier', 'bold'); doc.text(hm(tot.normal), X.nor + 18, y + 2, { align:'right' }); doc.text(hm(tot.ot), X.ot + 18, y + 2, { align:'right' }); doc.text(hm(tot.dbl), X.dbl + 18, y + 2, { align:'right' });
@@ -1780,7 +1963,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
   function render(){
     if (state.loaded && !NAVON && state.view !== 'signin'){ NAVON = true; NAV.start(); }
     const v = state.view;
-    app.innerHTML = v==='signin' ? viewSignIn() : v==='schedule' ? viewSchedule() : v==='schedjob' ? viewSchedJob() : v==='check' ? viewCheck() : v==='job' ? viewJob() : v==='jobpage' ? viewJobPage() : v==='vehicle' ? viewVehicle() : v==='end' ? viewEnd() : v==='history' ? viewHistory() : v==='backup' ? viewBackup() : v==='detail' ? viewDetail() : v==='pastjob' ? viewPastJob() : viewToday();
+    app.innerHTML = v==='signin' ? viewSignIn() : v==='schedule' ? viewSchedule() : v==='schedjob' ? viewSchedJob() : v==='check' ? viewCheck() : v==='job' ? viewJob() : v==='jobpage' ? viewJobPage() : v==='vehicle' ? viewVehicle() : v==='end' ? viewEnd() : v==='history' ? viewHistory() : v==='backup' ? viewBackup() : v==='detail' ? viewDetail() : v==='pastjob' ? viewPastJob() : v==='callout' ? viewCallout() : viewToday();
     wire();
     if (NAVON) NAV.note();
   }
@@ -1793,6 +1976,9 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       b.dataset.go === 'jobpage' ? go('jobpage', { _finishing:false }) : go(b.dataset.go, { jobIdx:null, prefill:null, schedId:null, _finishing:false, _cont:false, _editDay:false }); });
     app.querySelectorAll('[data-addjob]').forEach(b => b.onclick = () => { state._intForm = false; go('job', { jobIdx:null, prefill:null, _finishing:false }); });
     app.querySelectorAll('[data-intq]').forEach(b => b.onclick = () => startInternal(curKey(), b.dataset.intq));
+    app.querySelectorAll('[data-conew]').forEach(b => b.onclick = () => { state._coBack = state.view; newCallout(); });
+    app.querySelectorAll('[data-coopen]').forEach(b => b.onclick = () => { state._coBack = state.view === 'callout' ? 'today' : state.view; go('callout', { coId:b.dataset.coopen }); });
+    wireCallout();
     { const kc = document.getElementById('kClient'), ki = document.getElementById('kInt');
       if (kc && ki){ kc.onclick = () => { if (state._intForm){ state._intForm = false; render(); } }; ki.onclick = () => { if (!state._intForm){ state._intForm = true; render(); } }; } }
     app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { const c = document.getElementById('customer'); if (c) c.value = b.dataset.kind;
@@ -1800,7 +1986,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     // account, backup, install
     const so = document.getElementById('signOut');
     if (so) so.onclick = () => confirmBox('Sign out? Your data stays saved in your account.', 'Sign out', async () => {
-      await window.Cloud.signOut(); state.sheets = {}; state.schedule = {}; state.settings = { tech:'', assistant:'', reg:'' };
+      await window.Cloud.signOut(); state.sheets = {}; state.schedule = {}; state.callouts = {}; state.settings = { tech:'', assistant:'', reg:'' };
       try { localStorage.removeItem(LS_KEY); } catch(e){}
     });
     const bb = document.getElementById('backupBtn'); if (bb) bb.onclick = doBackup;

@@ -830,8 +830,10 @@
         make:/^unknown$/i.test(r.make || '') ? '' : (r.make || ''), model:'', date:d, nextLoad:addMonths(d, 12), nextInsp:addMonths(d, 6), prevLoad:prevTestOf(l, r).toUpperCase(), docno:r.report && r.report.no ? String(r.report.no).toUpperCase() : '', engName:tech.name || l.tech || '', engLmi:tl, utName:u.name || '', utLmi:u.lmi || '', jobno:l.job },
       sig:{ sigEng:tech.signature || null, sigUt:u.sig || null }, freq:Number(l.freq) === 3 ? 3 : 6, signs:signsFor(l, r) }; }
   function activeJob(){
-    try { const a = JSON.parse(localStorage.getItem('bco-active-job') || 'null'); if (!a || (!a.sched && !a.edit && a.date !== today())) return null;
+    try { const a = JSON.parse(localStorage.getItem('bco-active-job') || 'null'); if (!a) return null;
       const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null');
+      if (a.callout){ const c = ts && ts.callouts && ts.callouts[a.callout]; return !ts || (c && !c.del) ? a : null; }   // a standby callout (rule: README "Standby callout")
+      if (!a.sched && !a.edit && a.date !== today()) return null;
       if (a.sched){   // opened from a scheduled job of today (before or without starting it)
         const x = ts && ts.schedule && ts.schedule[a.sched]; if (ts && (!x || x.date !== a.date)) return null;
         const done = ts && Object.values(ts.sheets || {}).some(sh => (sh.jobs || []).some(j => j.sched === a.sched && j.done && !j.cont)); return done ? null : a; }
@@ -1112,7 +1114,18 @@
   // total of a time record line; older cards (no ws) had WORK = a copy of the site hours, so it was not added
   const tmTotal = t => (Number(t.travel) || 0) + (Number(t.site) || 0) + (t.ws ? Number(t.work) || 0 : 0);
   const billHrs = h => { const m = Math.round((Number(h) || 0) * 60); return m > 0 ? Math.ceil(m / 60) : 0; };
+  function calloutOf(l){ if (!l || !l.callout) return null; try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); return (ts && ts.callouts && ts.callouts[l.callout]) || null; } catch(e){ return null; } }
+  // a standby callout (rule: README "Standby callout"): times from home and back; the client pays at least 4 hours – more only when travel + site go over 4
+  function calloutTimes(c){ const t = ['homeOut', 'siteIn', 'siteOut', 'homeIn'].map(k => { const m = /^(\d{1,2}):(\d{2})/.exec(c[k] || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; });
+    let add = 0, prev = null; const m = t.map(v => { if (v == null) return null; if (prev != null && v + add < prev) add += 1440; prev = v + add; return v + add; });
+    // still on site (the client signs before you leave): the site time up to now, in 15-minute steps
+    const now = (() => { if (m[1] == null || m[2] != null) return null; const d = new Date(), n = d.getHours() * 60 + d.getMinutes(); let v = n; while (v < m[1]) v += 1440; return Math.ceil((v - m[1]) / 15) * 15 + m[1]; })();
+    const tr = m[0] != null && m[1] != null ? (m[1] - m[0]) / 60 : 0, site = m[1] != null && (m[2] != null || now != null) ? ((m[2] != null ? m[2] : now) - m[1]) / 60 : 0;
+    const bt = billHrs(tr * 2); let bs = billHrs(site); if (bt + bs < CALLOUT_MIN) bs = CALLOUT_MIN - bt;
+    return [{ date:c.date, travel:bt, site:bs, work:0, ws:true, callout:true, real:{ travel:Math.round(tr * 60) / 60, site } }]; }
+  const CALLOUT_MIN = 4;
   function cardTimes(l, sheets){   // sheets: the technician's day sheets by date (Admin reads them from the cloud); on the phone, this phone's time sheet
+    { const c = calloutOf(l); if (c) return calloutTimes(c); }
     let ts = null; if (sheets) ts = { sheets }; else try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
     const jc = jobCore(l.job), mins = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
     const at = (iso, k) => { const t = Date.parse(iso || ''); if (isNaN(t)) return null; const d = new Date(t); const kk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return kk === k ? d.getHours() * 60 + d.getMinutes() : null; };
@@ -1141,7 +1154,7 @@
   // any other job is quoted – no hours – when it has an order number or its job number ends in Q
   const DELIV = 'Delivery / supply';
   const quotedWhy = (l, order) => String(order || '').trim() ? 'order no ' + String(order).trim() : /q\s*$/i.test(String((l && l.job) || '')) ? 'job no ' + String(l.job).trim() + ' ends in Q' : '';
-  const autoTime = (l, type, order) => type === DELIV ? false : BC.taskParts(type).includes('Breakdown') ? true : !quotedWhy(l, order);
+  const autoTime = (l, type, order) => type === DELIV || (l && l.callout) ? false : BC.taskParts(type).includes('Breakdown') ? true : !quotedWhy(l, order);
   function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
     if (type === 'N/A') return '';
     // inspection, load test, service (rule: README "Job card – task and work done"): the task's heading first, then the equipment done
@@ -1169,7 +1182,10 @@
       equip:c0.equipment || cardEquip(l), work:c0.work || '', workAuto:!c0.work, mat:(c0.materials || []).slice(), fileUpd:c0.fileUpd || '', newFile:c0.newFile || '',
       timeOn:c0.timeOn, timeAuto:c0.timeOn == null,   // worked out from the type, the order no and the job no until the technician flips the switch
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
-    if (d.workAuto && !d.work) d.work = cardWork(l, d.type);
+    const co = calloutOf(l);
+    if (d.workAuto && !d.work) d.work = co ? ['Standby callout' + (co.homeOut ? ' – left home ' + co.homeOut : '') + '.', co.fault ? 'Problem: ' + co.fault : '', co.work ? 'Work done: ' + co.work : ''].filter(Boolean).join('\n') : cardWork(l, d.type);
+    if (co && !d.reportTo && co.contact) d.reportTo = co.contact;
+    if (co && !d.order && co.order) d.order = co.order;
     if (d.timeAuto) d.timeOn = autoTime(l, d.type, d.order);
     const DN = d.type === DELIV, qw = quotedWhy(l, d.order);
     if (!d.mat.length) d.mat.push('');
@@ -1192,14 +1208,14 @@
       ${BC.taskAllIn(d.type, NO_MATS) || DN ? '' : `<section class="card"><h2>Materials used</h2>
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
         <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>`}
-      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>
+      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `${co ? '' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>`}
       <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Time record</h2>
         <label class="sw"><input type="checkbox" id="soTimeOn" ${d.timeOn ? 'checked' : ''}><span></span> Add time record</label></div>
         ${d.timeOn ? (d.time.length ? `<table class="sot"><tr><th>Day</th><th>Date</th><th>Travel</th><th>Site</th><th>Work</th><th>Total</th></tr>
           ${d.time.map((t, i) => `<tr><td><b>${esc(day(t.date))}</b></td><td>${esc(new Date(t.date + 'T12:00:00').toLocaleDateString('en-ZA', { day:'numeric', month:'short' }))}</td>
             ${['travel', 'site', 'work'].map(k => `<td><input data-tm="${i}" data-k="${k}" value="${hm(t[k])}" inputmode="decimal" aria-label="${k} hours"></td>`).join('')}<td><b id="tt${i}">${hm(tmTotal(t))}</b></td></tr>`).join('')}</table>
           <span class="hint">From your time sheet, in whole hours for the client: travel × 2 (to site and back) and site hours, rounded up to the next hour. Work = workshop hours – fill in extra work done at the workshop.${d.time.some(t => t.real) ? ' Real times: ' + d.time.filter(t => t.real).map(t => esc(day(t.date)) + ' ' + hm(t.real.travel) + ' travel one way, ' + hm(t.real.site) + ' on site').join('; ') + '.' : ''} Tap a time to change it.</span>` : '<span class="hint">No times on the time sheet for this job yet.</span>')
-          : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
+          : co ? '' : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${co && !d.timeOn ? '<span class="hint"><b>Callout:</b> the card says <b>CALLOUT – 4 HOURS</b>. Any extra hours are added afterwards from your callout sheet.</span>' : d.timeOn && co ? '<span class="hint"><b>Callout:</b> 4 hours minimum for the client – more only when travel and site time go over 4 hours. Times from your callout sheet.</span>' : d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
       <section class="card"><h2>Customer's certificate</h2>
         <div class="socert">${DN ? 'I confirm that the above items were delivered and received in good order.' : 'The above work has been completed / progressed. I have read and confirm this report and time sheet and certify that the work has been done to my satisfaction.'}</div>
         <div class="field"><label for="soName">Print name</label><input id="soName" autocomplete="off" value="${esc(d.name)}"></div>
@@ -1251,6 +1267,7 @@
       const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
         materials:BC.taskAllIn(d.type, NO_MATS) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV ? '' : d.fileUpd, newFile:d.type === DELIV ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
         site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
+      if (l.callout){ const co = calloutOf(l); card.callout = { date:(co && co.date) || l.date || '' }; }   // the card says CALLOUT – 4 HOURS; extra hours are added afterwards
       const so = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
       const done = () => { l.signoff = so; saveList(l, true); S.soDraft = null; try { localStorage.removeItem('bco-so-draft:' + l.id); } catch(e){} toast('Signed by ' + so.name); };
       if (!so.email){ done(); setTimeout(leave, 400); return; }
@@ -1369,7 +1386,9 @@
     // file updated / new file needed / technician's signature
     const fh = 15, box = (x, yy, on) => { doc.setLineWidth(0.3); doc.rect(x, yy - 3.2, 3.6, 3.6); if (on){ doc.setLineWidth(0.5); doc.line(x + 0.6, yy - 1.4, x + 1.5, yy - 0.2); doc.line(x + 1.5, yy - 0.2, x + 3.1, yy - 2.8); } };
     doc.rect(L, y, 60, fh); doc.rect(L + 60, y, 60, fh); doc.rect(L + 120, y, W - 120, fh); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
-    if (DN){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('ITEMS ABOVE DELIVERED / SUPPLIED BY BLUE CRANES', L + 2, y + 9); } else [['FILE UPDATED:', c.fileUpd, L], ['NEW FILE NEEDED:', c.newFile, L + 60]].forEach(([t, v, x]) => { doc.text(t, x + 14, y + 4.5); box(x + 10, y + 11, v === 'yes'); doc.text('YES', x + 15, y + 11); box(x + 32, y + 11, v === 'no'); doc.text('NO', x + 37, y + 11); });
+    if (DN){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('ITEMS ABOVE DELIVERED / SUPPLIED BY BLUE CRANES', L + 2, y + 9); }
+    else if (c.callout){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('STANDBY CALLOUT', L + 2, y + 9); }   // a callout: no file updated / new file needed
+    else [['FILE UPDATED:', c.fileUpd, L], ['NEW FILE NEEDED:', c.newFile, L + 60]].forEach(([t, v, x]) => { doc.text(t, x + 14, y + 4.5); box(x + 10, y + 11, v === 'yes'); doc.text('YES', x + 15, y + 11); box(x + 32, y + 11, v === 'no'); doc.text('NO', x + 37, y + 11); });
     doc.text("TECHNICIAN'S SIGNATURE:", L + 123, y + 4.5); if (c.techSig) try { doc.addImage(c.techSig, 'PNG', L + 126, y + 5.5, 34, 9, undefined, 'FAST'); } catch(e){}
     y += fh;
     // the customer's certificate and signature
@@ -1382,7 +1401,7 @@
     // time record (Mon–Sun) and materials used – or only the materials on a quoted job
     const mats = c.materials || [], noMats = BC.taskAllIn(c.type, NO_MATS) && !mats.length;   // inspection / load test: no Materials used box
     if (DN){ /* a delivery note: no time record, no materials */
-    } else if (c.timeOn){
+    } else if (c.timeOn || c.callout){
       const tw = noMats ? W : 136, sc = tw / 136, cols = [['DAY', 18], ['DATE', 20], ['TRAVELING\nTIME', 25], ['SITE\nHOURS', 24], ['WORK\nHOURS', 24], ['TOTAL\nHOURS', 25]].map(([t, w]) => [t, w * sc]), rH = 7;
       doc.rect(L, y, tw, 6); doc.setFontSize(8); doc.text('TIME RECORD', L + tw / 2, y + 4.2, { align:'center' }); let x = L;
       cols.forEach(([t, w]) => { doc.rect(x, y + 6, w, 10); doc.text(t.split('\n'), x + w / 2, y + (t.includes('\n') ? 10 : 12), { align:'center' }); x += w; });
@@ -1390,6 +1409,11 @@
       days.forEach((dn, k) => { let xx = L; const t = byDay[k], yy = y + 16 + k * rH;
         const v = t ? [dn, t.date.slice(8, 10) + '/' + t.date.slice(5, 7), hm(t.travel), hm(t.site), hm(t.work), hm(tmTotal(t))] : [dn, '', '', '', '', ''];
         cols.forEach(([, w], ci) => { doc.rect(xx, yy, w, rH); doc.setFont('helvetica', ci ? 'normal' : 'bold'); doc.setFontSize(ci ? 9.5 : 8); doc.setTextColor(...(ci ? VAL : INK)); if (v[ci]) doc.text(v[ci], xx + 1.6, yy + 4.9); xx += w; }); });
+      // a standby callout: just CALLOUT – 4 HOURS on its day; extra hours are added afterwards
+      if (!c.timeOn && c.callout && c.callout.date){ const wd = (new Date(c.callout.date + 'T12:00:00').getDay() + 6) % 7, yy = y + 16 + wd * rH, x2 = L + cols[0][1];
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...VAL); doc.text(c.callout.date.slice(8, 10) + '/' + c.callout.date.slice(5, 7), x2 + 1.6, yy + 4.9);
+        const x3 = x2 + cols[1][1], w3 = cols.slice(2).reduce((t, cc) => t + cc[1], 0); doc.setFillColor(255, 255, 255); doc.rect(x3 + 0.2, yy + 0.2, w3 - 0.4, rH - 0.4, 'F'); doc.setLineWidth(0.3); doc.rect(x3, yy, w3, rH);
+        doc.setFont('helvetica', 'bold'); doc.text('CALLOUT – 4 HOURS', x3 + w3 / 2, yy + 4.9, { align:'center' }); }
       doc.setTextColor(...INK);
       if (!noMats){ const mx = L + tw, mw = W - tw, n = 9, mh = (16 + 7 * rH) / (n + 1);
       doc.setLineWidth(0.3); doc.rect(mx, y, mw, 16 + 7 * rH); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('MATERIALS USED', mx + mw / 2, y + 4.2, { align:'center' });
@@ -2291,6 +2315,7 @@
         const sx = ts && S.active.sched && ts.schedule && ts.schedule[S.active.sched];
         const src = tj || sx; if (src){ if (src.card) S.active.card = src.card; if (src.customer && !S.active.customer) S.active.customer = src.customer; if (src.site && !S.active.site) S.active.site = src.site; if (src.order && !S.active.order) S.active.order = src.order; } } catch(e){}
       let id = listIdFor(S.active); if (!S.lists[id] && S.lists[idOld]) id = idOld;
+      if (S.active.callout){ const cl = Object.values(S.lists).find(v => v && v.callout === S.active.callout); if (cl) id = cl.id; }
       // the same scheduled job keeps one inventory, whether opened from the schedule or after starting it (even on another day)
       const sid = S.active.sched || (() => { try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); const tj = ts.sheets[S.active.date].jobs[S.active.idx]; return tj.sched || ''; } catch(e){ return ''; } })();
       if (sid && !S.lists[id]){ const linked = Object.values(S.lists).find(v => v && v.sched === sid); if (linked) id = linked.id; }
@@ -2302,6 +2327,7 @@
       if (!S.cur.rows.length && !S.lists[id]){ S.cur.rows.push({ id:rowId(), serial:'', desc:'', make:'', swl:'', status:'' }); }
       S.cur.rows.forEach(r => { if (!r.id) r.id = rowId(); });
       if (sid && !S.cur.sched) S.cur.sched = sid;
+      if (S.active.callout){ S.cur.callout = S.active.callout; S.cur.task = 'Breakdown'; if (!S.cur.rows.some(r => r.serial || r.desc)) S.cur.rows = []; }   // a callout is on the breakdown paper: no inventory
       if (S.active.card && S.cur.job !== S.active.card) S.cur.job = S.active.card;
       if (S.active.customer && !S.cur.customer) S.cur.customer = S.active.customer;
       if (S.active.site && !S.cur.location) S.cur.location = S.active.site;   // the site the office put on the job fills the inventory's Site
