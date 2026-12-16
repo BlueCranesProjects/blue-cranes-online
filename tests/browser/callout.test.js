@@ -33,6 +33,9 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('sign-off: the problem and work done filled in', /Standby callout – left home 21:40/.test(work) && /Problem: Overhead crane hoist trips/.test(work) && /Work done: Replaced hoist contactor/.test(work), work);
   check('no File updated / New file needed on a callout sign-off', !/File updated/.test(await p.innerText('main')));
   check('no hours on the sign-off: time record off, the card says CALLOUT – 4 HOURS', !(await p.isChecked('#soTimeOn')) && !(await p.locator('table.sot').count()) && /CALLOUT – 4 HOURS/.test(await p.innerText('main')));
+  // the hours when the client signs: drive there and back + site time up to now, rounded up (4 at least)
+  const hrs = await p.evaluate(() => [window._bcCalloutHours({ date:'2026-12-16', homeOut:'09:30', siteIn:'10:00', siteOut:'', homeIn:'' }), window._bcCalloutHours({ date:'2026-12-16', homeOut:'09:30', siteIn:'10:00', siteOut:'14:27', homeIn:'15:00' }), window._bcCalloutHours({ date:'2026-12-16', homeOut:'21:40', siteIn:'22:00', siteOut:'23:00', homeIn:'' })]);
+  check('hours at signing: 09:30 → site 10:00 → client signs at 14:27 → 6 h (1 h travel + 5 h site); short callout → 4 h', hrs[1] === 6 && hrs[2] === 4, hrs.join(' '));
   if (SH) await p.screenshot({ path:SH + '/co-signoff.png', fullPage:true });
   await p.fill('#soName', 'Johan Smit');
   await p.locator('#soPad').scrollIntoViewIfNeeded(); const box = await p.locator('#soPad').boundingBox(); await p.mouse.move(box.x + 30, box.y + 80); await p.mouse.down(); await p.mouse.move(box.x + 120, box.y + 40, { steps:6 }); await p.mouse.move(box.x + 220, box.y + 100, { steps:6 }); await p.mouse.up();

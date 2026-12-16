@@ -1124,6 +1124,9 @@
     const bt = billHrs(tr * 2); let bs = billHrs(site); if (bt + bs < CALLOUT_MIN) bs = CALLOUT_MIN - bt;
     return [{ date:c.date, travel:bt, site:bs, work:0, ws:true, callout:true, real:{ travel:Math.round(tr * 60) / 60, site } }]; }
   const CALLOUT_MIN = 4;
+  window._bcCalloutHours = c => calloutHours(c);   // for the tests
+  // the hours on the callout's job card when the client signs: travel one way × 2 + site time up to now, each rounded up – 4 at least
+  const calloutHours = c => { if (!c) return CALLOUT_MIN; const t = calloutTimes(c)[0]; return Math.max(CALLOUT_MIN, Math.round((t.travel + t.site) * 100) / 100); };
   function cardTimes(l, sheets){   // sheets: the technician's day sheets by date (Admin reads them from the cloud); on the phone, this phone's time sheet
     { const c = calloutOf(l); if (c) return calloutTimes(c); }
     let ts = null; if (sheets) ts = { sheets }; else try { ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} if (!ts || !ts.sheets) return [];
@@ -1215,7 +1218,7 @@
           ${d.time.map((t, i) => `<tr><td><b>${esc(day(t.date))}</b></td><td>${esc(new Date(t.date + 'T12:00:00').toLocaleDateString('en-ZA', { day:'numeric', month:'short' }))}</td>
             ${['travel', 'site', 'work'].map(k => `<td><input data-tm="${i}" data-k="${k}" value="${hm(t[k])}" inputmode="decimal" aria-label="${k} hours"></td>`).join('')}<td><b id="tt${i}">${hm(tmTotal(t))}</b></td></tr>`).join('')}</table>
           <span class="hint">From your time sheet, in whole hours for the client: travel × 2 (to site and back) and site hours, rounded up to the next hour. Work = workshop hours – fill in extra work done at the workshop.${d.time.some(t => t.real) ? ' Real times: ' + d.time.filter(t => t.real).map(t => esc(day(t.date)) + ' ' + hm(t.real.travel) + ' travel one way, ' + hm(t.real.site) + ' on site').join('; ') + '.' : ''} Tap a time to change it.</span>` : '<span class="hint">No times on the time sheet for this job yet.</span>')
-          : co ? '' : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${co && !d.timeOn ? '<span class="hint"><b>Callout:</b> the card says <b>CALLOUT – 4 HOURS</b>. Any extra hours are added afterwards from your callout sheet.</span>' : d.timeOn && co ? '<span class="hint"><b>Callout:</b> 4 hours minimum for the client – more only when travel and site time go over 4 hours. Times from your callout sheet.</span>' : d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
+          : co ? '' : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${co && !d.timeOn ? '<span class="hint"><b>Callout:</b> the card says <b>CALLOUT – ' + calloutHours(co) + ' HOURS</b> – travel there and back plus the site time up to now, rounded up; 4 hours at least.</span>' : d.timeOn && co ? '<span class="hint"><b>Callout:</b> 4 hours minimum for the client – more only when travel and site time go over 4 hours. Times from your callout sheet.</span>' : d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
       <section class="card"><h2>Customer's certificate</h2>
         <div class="socert">${DN ? 'I confirm that the above items were delivered and received in good order.' : 'The above work has been completed / progressed. I have read and confirm this report and time sheet and certify that the work has been done to my satisfaction.'}</div>
         <div class="field"><label for="soName">Print name</label><input id="soName" autocomplete="off" value="${esc(d.name)}"></div>
@@ -1267,7 +1270,7 @@
       const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
         materials:BC.taskAllIn(d.type, NO_MATS) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV ? '' : d.fileUpd, newFile:d.type === DELIV ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
         site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
-      if (l.callout){ const co = calloutOf(l); card.callout = { date:(co && co.date) || l.date || '' }; }   // the card says CALLOUT – 4 HOURS; extra hours are added afterwards
+      if (l.callout){ const co = calloutOf(l); card.callout = { date:(co && co.date) || l.date || '', hours:calloutHours(co) }; }   // the card says CALLOUT – 4 HOURS; extra hours are added afterwards
       const so = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
       const done = () => { l.signoff = so; saveList(l, true); S.soDraft = null; try { localStorage.removeItem('bco-so-draft:' + l.id); } catch(e){} toast('Signed by ' + so.name); };
       if (!so.email){ done(); setTimeout(leave, 400); return; }
@@ -1413,7 +1416,7 @@
       if (!c.timeOn && c.callout && c.callout.date){ const wd = (new Date(c.callout.date + 'T12:00:00').getDay() + 6) % 7, yy = y + 16 + wd * rH, x2 = L + cols[0][1];
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...VAL); doc.text(c.callout.date.slice(8, 10) + '/' + c.callout.date.slice(5, 7), x2 + 1.6, yy + 4.9);
         const x3 = x2 + cols[1][1], w3 = cols.slice(2).reduce((t, cc) => t + cc[1], 0); doc.setFillColor(255, 255, 255); doc.rect(x3 + 0.2, yy + 0.2, w3 - 0.4, rH - 0.4, 'F'); doc.setLineWidth(0.3); doc.rect(x3, yy, w3, rH);
-        doc.setFont('helvetica', 'bold'); doc.text('CALLOUT – 4 HOURS', x3 + w3 / 2, yy + 4.9, { align:'center' }); }
+        doc.setFont('helvetica', 'bold'); doc.text('CALLOUT – ' + (c.callout.hours || 4) + ' HOURS', x3 + w3 / 2, yy + 4.9, { align:'center' }); }
       doc.setTextColor(...INK);
       if (!noMats){ const mx = L + tw, mw = W - tw, n = 9, mh = (16 + 7 * rH) / (n + 1);
       doc.setLineWidth(0.3); doc.rect(mx, y, mw, 16 + 7 * rH); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('MATERIALS USED', mx + mw / 2, y + 4.2, { align:'center' });
