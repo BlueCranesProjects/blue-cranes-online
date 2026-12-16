@@ -235,6 +235,15 @@ Everything for a person is under `users/{uid}/items/`:
 ## Client inventories – reports (rule)
 - Admin → Client inventories (15 Dec 2026): an item whose report number is F… / S… (forklift / stacker), CR… (crane / hoist), MC… (man cage), MS… (manual stacker), PT… (pallet truck) or TP… (tipper) has **⬇ Report**. `regReport` finds the newest saved report with that doc no among the technicians' items (`listKindOf`, cached in `S._repc`, looked up again once when not found) and builds its PDF with the report page's own `buildPdf` (hidden tool). Not found → a message that the phone may not have sent it yet. Test: tests/browser/reg-report.test.js.
 
+## Standby callout (rule)
+- A callout has its own sheet on the technician's phone (📞 Standby callout on the start screen and under + Unplanned job; no vehicle check or Start day needed): left home (time + odometer at home), the job (customer, job no., site, order nr, contact, what's wrong), arrived on site, left site, work done, home (time + odometer at home).
+- No job card number at night or on a holiday: the job no. is the client's name and a number (DISTELL 01, DISTELL 02 …), filled in on arrival when empty.
+- The client signs the normal sign-off page on the breakdown job card: no inventory, no File updated / New file needed (STANDBY CALLOUT in that box), work done filled in with the problem and the work. No hours on the card: its day says CALLOUT – 4 HOURS; extra hours are added afterwards.
+- The client pays 4 hours minimum; more only when travel (one way × 2, rounded up) + site time (rounded up) go over 4. The callout sheet PDF shows this.
+- The technician's pay: real times from home and back, at the normal rates (overtime, double time after midnight, Sundays and public holidays); in History, the pay period and the hours report.
+- The callout's kilometres stay on the callout sheet; the morning start-up takes its first odometer from the last day sheet.
+- Admin: 📞 Standby callouts box on the Jobs tab (last 14 days) with ⬇ Job card (signed client copy) and ⬇ Callout sheet; a Callouts sheet in the jobs export.
+
 ## Admin – needs attention (rule)
 - The Jobs tab starts with a Needs attention box for the last 30 days (not unplanned or internal jobs): jobs with reports but no Load test task, finished jobs not signed by the client, emails waiting, finished jobs not printed yet, and a due backup.
 - Tapping a job opens it in the list and flashes it; the other lines open the Email, Print run or Export page. With nothing open it shows "✓ Nothing needs attention".
