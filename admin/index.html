@@ -691,7 +691,7 @@
           <button class="x" data-regback="${esc(it.k)}" style="border-color:var(--navy);color:var(--navyDeep)">↩ Put back</button></div>`).join('')}</details>` : ''}
       </section>
       <section class="card wide"><h2>Settings for this client</h2>
-      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;background:#F3F5F9;border-radius:10px;padding:8px 10px"><b style="font-size:14px">Inventory list layout:</b>${[['type', 'Standard – by type'], ['site', "Client's layout – by site"]].map(([k, t]) => `<button class="chip" data-laycl="${k}" aria-pressed="${layoutFor(c.name) === k}">${t}</button>`).join('')}<details class="howto" style="flex-basis:100%"><summary>ⓘ What is by site?</summary><span class="hint">By site: each town and site under its own heading, the items by type under it, findings in red bold in the description (PDF, and Excel with a tab per town). Used for this client's new jobs; a job can still be switched on its inventory page.</span></details></div>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;background:#F3F5F9;border-radius:10px;padding:8px 10px"><b style="font-size:14px">Inventory list layout:</b>${[['type', 'Standard – by type'], ['loc', 'By item location'], ['site', "Client's layout – by site"]].map(([k, t]) => `<button class="chip" data-laycl="${k}" aria-pressed="${layoutFor(c.name) === k}">${t}</button>`).join('')}<details class="howto" style="flex-basis:100%"><summary>ⓘ What are the layouts?</summary><span class="hint">By item location: each item location (e.g. Star 1, Workshop) under its own heading, the items by type under it (PDF and Excel). By site: each town and site under its own heading, the items by type under it, findings in red bold in the description (PDF, and Excel with a tab per town). Used for this client's new jobs; a job can still be switched on its inventory page.</span></details></div>
       </section></div></main>`;
   }
   function wireClients($){
@@ -707,10 +707,10 @@
     app.querySelectorAll('[data-regc]').forEach(b => b.onclick = () => { S.regCust = b.dataset.regc; S.regSite = ''; S.regIQ = ''; S.regCond = false; render(); window.scrollTo(0, 0); });
     const bk = $('regBack'); if (bk) bk.onclick = () => { S.regCust = null; S.regEd = null; render(); };
     app.querySelectorAll('[data-laycl]').forEach(b => b.onclick = async () => { const name = (S.reg && S.reg.clients.find(x => x.key === S.regCust) || {}).name || ''; if (!name) return; const k = ckey(name), v = b.dataset.laycl;
-      S.layouts = Object.assign({}, S.layouts || {}); if (v === 'site') S.layouts[k] = 'site'; else delete S.layouts[k]; render();
+      S.layouts = Object.assign({}, S.layouts || {}); if (v === 'site' || v === 'loc') S.layouts[k] = v; else delete S.layouts[k]; render();
       try { await window.Cloud.setSetting('layouts', { by:S.layouts }); let n = 0;
         for (const j of (S.jobs || []).filter(j => !j.unplanned && j.status !== 'done' && ckey(j.customer) === k)){ try { await window.Cloud.updateJob(j.id, { layout:v }); j.layout = v; n++; } catch(e){} }
-        toast((v === 'site' ? name + ": inventory list by site" : name + ': standard inventory list') + (n ? ' – also on ' + n + ' scheduled job' + (n === 1 ? '' : 's') : '')); } catch(e){ toast('Could not save – check the Firebase rules'); } });
+        toast((v === 'site' ? name + ": inventory list by site" : v === 'loc' ? name + ': inventory list by item location' : name + ': standard inventory list') + (n ? ' – also on ' + n + ' scheduled job' + (n === 1 ? '' : 's') : '')); } catch(e){ toast('Could not save – check the Firebase rules'); } });
     app.querySelectorAll('[data-regsite]').forEach(b => b.onclick = () => { S.regSite = b.dataset.regsite; render(); });
     const cd = $('regCond'); if (cd) cd.onchange = () => { S.regCond = cd.checked; render(); };
     const c = S.reg && S.regCust && S.reg.clients.find(x => x.key === S.regCust); if (!c) return;
@@ -2008,7 +2008,7 @@
   // the inventory list layout per client (rule: README "Inventory list – by site"): settings/layouts { by:{ CLIENT NAME:'site' } };
   // every job saved for that client carries it as job.layout, so the technician's phone uses it too
   const ckey = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
-  const layoutFor = name => (S.layouts && S.layouts[ckey(name)]) === 'site' ? 'site' : 'type';
+  const layoutFor = name => { const v = S.layouts && S.layouts[ckey(name)]; return v === 'site' || v === 'loc' ? v : 'type'; };
   async function loadLayouts(){ try { const d = await window.Cloud.getSetting('layouts'); S.layouts = (d && d.by) || {}; } catch(e){ S.layouts = S.layouts || {}; }
     const C = window.Cloud; if (C && C.putJobs && !C._layGuard){ C._layGuard = true; const pj = C.putJobs.bind(C);
       C.putJobs = list => pj((list || []).map(j => j && j.customer && !('layout' in j) ? Object.assign({}, j, { layout:layoutFor(j.customer) }) : j)); } }

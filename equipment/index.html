@@ -1056,12 +1056,12 @@
     PAPER ? `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button type="button" id="dlTog" aria-expanded="${!!S.dlOpen}" style="border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);font-weight:800;font-size:14px;font-family:inherit;padding:8px 18px;cursor:pointer">⬇ Downloads ${S.dlOpen ? '▾' : '▴'}</button><button class="btn navy" id="certOnly">${ICON.pdf} Certificates PDF</button>
       <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center"><button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF</button>
       <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button>
-      ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div><div style="display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--label)">Inventory list: ${[['type', 'By type'], ['site', 'By site']].map(([k, t]) => `<button type="button" data-lay="${k}" aria-pressed="${layoutOf(l) === k}" style="border:1.5px solid var(--navy);border-radius:999px;background:${layoutOf(l) === k ? 'var(--navy)' : '#fff'};color:${layoutOf(l) === k ? '#fff' : 'var(--navy)'};font-weight:700;font-size:12px;font-family:inherit;padding:2px 10px;cursor:pointer">${t}</button>`).join('')}</div></div>` :
+      ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div><div style="display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:12.5px;color:var(--label)">Inventory list: ${[['type', 'By type'], ['loc', 'By item location'], ['site', 'By site']].map(([k, t]) => `<button type="button" data-lay="${k}" aria-pressed="${layoutOf(l) === k}" style="border:1.5px solid var(--navy);border-radius:999px;background:${layoutOf(l) === k ? 'var(--navy)' : '#fff'};color:${layoutOf(l) === k ? '#fff' : 'var(--navy)'};font-weight:700;font-size:12px;font-family:inherit;padding:2px 10px;cursor:pointer">${t}</button>`).join('')}</div></div>` :
     `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button type="button" id="dlTog" aria-expanded="${!!S.dlOpen}" style="border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);font-weight:800;font-size:14px;font-family:inherit;padding:8px 18px;cursor:pointer">⬇ Downloads ${S.dlOpen ? '▾' : '▴'}</button><button class="btn navy" id="pdf">${ICON.pdf} Save PDF – whole job</button>
       <div style="display:flex;gap:18px"><button type="button" id="pdfZip" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Download as zip folder</button>
       <button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF only</button>
       ${noCerts(l) && !(isSignOnly(l) && (l.rows || []).some(r => r.status && certItemOf(l, r))) ? '' : `<button type="button" id="certOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Certificates PDF</button>`}
-      <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button></div><div style="display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--label)">Inventory list: ${[['type', 'By type'], ['site', 'By site']].map(([k, t]) => `<button type="button" data-lay="${k}" aria-pressed="${layoutOf(l) === k}" style="border:1.5px solid var(--navy);border-radius:999px;background:${layoutOf(l) === k ? 'var(--navy)' : '#fff'};color:${layoutOf(l) === k ? '#fff' : 'var(--navy)'};font-weight:700;font-size:12px;font-family:inherit;padding:2px 10px;cursor:pointer">${t}</button>`).join('')}</div>
+      <button type="button" id="xlsOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory Excel</button></div><div style="display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:12.5px;color:var(--label)">Inventory list: ${[['type', 'By type'], ['loc', 'By item location'], ['site', 'By site']].map(([k, t]) => `<button type="button" data-lay="${k}" aria-pressed="${layoutOf(l) === k}" style="border:1.5px solid var(--navy);border-radius:999px;background:${layoutOf(l) === k ? 'var(--navy)' : '#fff'};color:${layoutOf(l) === k ? '#fff' : 'var(--navy)'};font-weight:700;font-size:12px;font-family:inherit;padding:2px 10px;cursor:pointer">${t}</button>`).join('')}</div>
       ${hasQuote(l) ? `<button type="button" id="quoteOnly" style="border:0;background:none;color:#B42318;font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">⬇ Equipment for quote (technician's copy)</button>` : ''}</div>`}`;
   }
 
@@ -1644,8 +1644,8 @@
         const idx = parts; const f = await mergeCerts(l, parts); const url = URL.createObjectURL(f.blob); const a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
         toast(idx.length + (idx.length === 1 ? ' certificate' : ' certificates') + ' saved in Downloads'); }
       catch(e){ console.error(e); toast('Could not make the certificates'); } finally { b.disabled = false; b.textContent = old; } };
-    app.querySelectorAll('[data-lay]').forEach(b => b.onclick = () => { l.layout = b.dataset.lay; saveList(l); render(); toast(l.layout === 'site' ? "Inventory list by site – the client's own layout" : 'Inventory list by type – the standard layout'); });
-    if (!LAYOUTS) layoutsP().then(m => { if (m && m[ckey(l.customer)] === 'site' && !l.layout) render(); });
+    app.querySelectorAll('[data-lay]').forEach(b => b.onclick = () => { l.layout = b.dataset.lay; saveList(l); render(); toast(l.layout === 'site' ? "Inventory list by site – the client's own layout" : l.layout === 'loc' ? 'Inventory list by item location – by type inside each location' : 'Inventory list by type – the standard layout'); });
+    if (!LAYOUTS) layoutsP().then(m => { if (m && (m[ckey(l.customer)] === 'site' || m[ckey(l.customer)] === 'loc') && !l.layout) render(); });
     $('xlsOnly').onclick = async () => { const b = $('xlsOnly'), old = b.textContent; b.disabled = true; b.textContent = 'Working…'; saveList(l, true);
       try { const f = await listXlsx(l); const how = await BC.saveFile(f.blob, f.name, f.type, 'Client\'s inventory'); if (how) toast(how === 'shared' ? 'Excel ready to send' : 'Excel downloaded'); } catch(e){ console.error(e); toast('Could not make the Excel file'); } finally { b.disabled = false; b.textContent = old; } };
     if ($('quoteOnly')) $('quoteOnly').onclick = async () => { const b = $('quoteOnly'), old = b.textContent; b.disabled = true; b.textContent = 'Working…'; saveList(l, true);
@@ -1770,8 +1770,14 @@
   // and switchable per job on the inventory page (l.layout: 'site' / 'type')
   const ckey = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
   let LAYOUTS = null; const layoutsP = () => LAYOUTS ? Promise.resolve(LAYOUTS) : (cloudOK() && Cloud.getSetting ? Cloud.getSetting('layouts').then(d => (LAYOUTS = (d && d.by) || {})).catch(() => (LAYOUTS = {})) : Promise.resolve(LAYOUTS = {}));
-  const layoutOf = l => { if (!l) return 'type'; if (l.layout === 'site' || l.layout === 'type') return l.layout; let sx = null; try { sx = !l.paper && typeof schedOf === 'function' ? schedOf(l) : null; } catch(e){}
-    if (sx && (sx.layout === 'site' || sx.layout === 'type')) return sx.layout; return (LAYOUTS && LAYOUTS[ckey(l.customer)]) === 'site' ? 'site' : 'type'; };
+  const LAYS = ['type', 'loc', 'site'];   // by type (standard), by item location (by type inside each location), by site
+  const layoutOf = l => { if (!l) return 'type'; if (LAYS.includes(l.layout)) return l.layout; let sx = null; try { sx = !l.paper && typeof schedOf === 'function' ? schedOf(l) : null; } catch(e){}
+    if (sx && LAYS.includes(sx.layout)) return sx.layout; const c = LAYOUTS && LAYOUTS[ckey(l.customer)]; return LAYS.includes(c) ? c : 'type'; };
+  // by item location (rule: README "Inventory list – by item location"): each item location under its own heading, in the order met,
+  // inside it the standard type groups (lowest to highest SWL); certificate numbers keep the standard order
+  function censusByLoc(l){ const grps = censusItems(l), order = [];
+    clientRows(l).forEach(r => { const k = ckey(r.loc); if (!order.includes(k)) order.push(k); });
+    return order.map(k => ({ name:k || 'NO LOCATION GIVEN', groups:grps.map(g => Object.assign(g.filter(it => ckey(it.loc) === k), { title:g.title })).filter(g => g.length) })).filter(x => x.groups.length); }
   // the site in an Item location written by the import: "Site – area" or "Town – Site – area"
   const TOWN_CUT = /\s+(water|waste|ww|wt|ws|wwtw|wtw|treatment|works|pump|pumps|station|plant|botanical|raw|upper|lower|old|new|nuwe|ou|tennis|booster|reservoir|depot|workshop|office|factory|warehouse|cellar|farm|site)\b.*$/i;
   const townOf = site => { const t = String(site || '').split(':')[0].replace(TOWN_CUT, '').trim(); return t || String(site || '').split(':')[0].trim(); };
@@ -1814,12 +1820,20 @@
       if (y + h > PH - 12){ doc.addPage(); y = 15; colHead(); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...color); }
       lines.forEach((ls, k) => { doc.setDrawColor(0); doc.rect(X[k], y, W[k], h); doc.text(ls, X[k] + 1.5, y + 4.2); }); y += h; };
     head();
-    censusItems(l).forEach((grp, gi) => { if (gi) y += 4;
+    const groups = (gs, first) => gs.forEach((grp, gi) => { if (gi || !first) y += 4;
       // group heading: navy band across the table, e.g. "EYE BOLTS · 10"
       if (y + 7 + 6 > PH - 12){ doc.addPage(); y = 15; colHead(); }
       doc.setFillColor(227, 234, 245); doc.setDrawColor(0); doc.rect(L, y, 180, 7, 'FD'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(11, 53, 117);
       doc.text(grp.title + '  ·  ' + grp.length + (grp.length === 1 ? ' ITEM' : ' ITEMS'), L + 1.5, y + 4.8); y += 7;
       grp.forEach(it => { cell([it.serial, it.desc, it.make, it.ton, it.len, it.loc, it.report], it.unsafe ? RED : it.refurb ? [11, 53, 117] : INK); }); });
+    if (layoutOf(l) === 'loc') censusByLoc(l).forEach((lc, li) => { if (li) y += 7;
+      // item location heading: solid navy band, white lettering, e.g. "ITEM LOCATION: STAR 1 · 4 ITEMS"; the type groups follow under it
+      if (y + 8 + 7 + 6 > PH - 12){ doc.addPage(); y = 15; colHead(); }
+      const n = lc.groups.reduce((a, g) => a + g.length, 0);
+      doc.setFillColor(11, 53, 117); doc.setDrawColor(11, 53, 117); doc.rect(L, y, 180, 8, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(255, 255, 255);
+      doc.text('ITEM LOCATION: ' + lc.name + '  ·  ' + n + (n === 1 ? ' ITEM' : ' ITEMS'), L + 1.5, y + 5.5); doc.setDrawColor(0); y += 8;
+      groups(lc.groups, true); });
+    else groups(censusItems(l), true);
     y += 8; if (y > PH - 12){ doc.addPage(); y = 20; } doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...RED); doc.text('RED = UNSAFE FOR USE', L, y);
     // client sign-off (once the client has signed the job): name, date and signature under the list
     const so = l.signoff; if (so && so.sig){ const BH = 20; y += 8; if (y + BH > PH - 8){ doc.addPage(); y = 20; }
@@ -1899,9 +1913,13 @@
     [String(l.customer || '').toUpperCase(), 'CENSUS OF LIFTING EQUIPMENT', monthOf(l.date)].forEach((t, k) => { ws.mergeCells(k + 1, 1, k + 1, 7); const c = ws.getCell(k + 1, 1); c.value = t; c.font = { name:'Arial', bold:true, size:12 }; c.alignment = { horizontal:'center' }; });
     ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'LENGTH:', 'ITEM LOCATION:', 'REPORT:'].forEach((h, k) => { const c = ws.getCell(4, k + 1); c.value = h; c.font = { name:'Arial', bold:true }; c.border = box; });
     let r = 6;
-    censusItems(l).forEach((grp, gi) => { if (gi) r++;
+    const groups = gs => gs.forEach((grp, gi) => { if (gi) r++;
       { ws.mergeCells(r, 1, r, 7); const c = ws.getCell(r, 1); c.value = grp.title + '  ·  ' + grp.length + (grp.length === 1 ? ' ITEM' : ' ITEMS'); c.font = { name:'Arial', bold:true, color:{ argb:'FF0B3575' } }; c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFE3EAF5' } }; c.border = box; r++; }
       grp.forEach(it => { [it.serial, it.desc, it.make, it.ton, it.len, it.loc, it.report].forEach((v, k) => { const c = ws.getCell(r, k + 1); c.value = v; c.font = it.unsafe ? { name:'Arial', color:red } : it.refurb ? { name:'Arial', color:{ argb:'FF0B3575' } } : { name:'Arial' }; c.border = box; }); r++; }); });
+    if (layoutOf(l) === 'loc') censusByLoc(l).forEach((lc, li) => { if (li) r += 2; const n = lc.groups.reduce((a, g) => a + g.length, 0);
+      ws.mergeCells(r, 1, r, 7); const c = ws.getCell(r, 1); c.value = 'ITEM LOCATION: ' + lc.name + '  ·  ' + n + (n === 1 ? ' ITEM' : ' ITEMS'); c.font = { name:'Arial', bold:true, size:12, color:{ argb:'FFFFFFFF' } }; c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FF0B3575' } }; c.border = box; r++;
+      groups(lc.groups); });
+    else groups(censusItems(l));
     r++; const f = ws.getCell(r, 1); f.value = 'RED = UNSAFE FOR USE'; f.font = { name:'Arial', bold:true, color:red };
     // NOT FOUND (rule: README "Not found"): after the list, not numbered and without a certificate
     const nf = (l.rows || []).filter(x => notFound(l, x));
