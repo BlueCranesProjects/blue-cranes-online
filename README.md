@@ -302,10 +302,15 @@ Everything for a person is under `users/{uid}/items/`:
 - Not signed yet: the card is filled in as the sign-off screen would fill it (task, work done, order no, report to, time record from the technician's time sheet: breakdown always, quoted jobs none), without the client's name and signature. The same card goes in All files (zip).
 
 ## Inventory list – by site (rule)
-- Some clients (e.g. Veolia) want their inventory list by site. Admin → Client inventories → the client → "Inventory list layout": Standard – by type, or Client's layout – by site. It is saved in settings/layouts and put on the client's jobs that are not done yet (job.layout), and on new jobs and paper jobs for that client.
-- The technician can switch one job on its inventory page: "Inventory list: By type / By site".
+- Some clients (e.g. Veolia) want their inventory list by site. Admin → Client inventories → the client → "Inventory list layout": Standard – by type, By item location, or Client's layout – by site. It is saved in settings/layouts ('loc' / 'site'; no entry = by type) and put on the client's jobs that are not done yet (job.layout), and on new jobs and paper jobs for that client.
+- The technician can switch one job on its inventory page: "Inventory list: By type / By item location / By site".
 - By site: each town under its own heading ("Gansbaai:"), each site centred under it, then the items. The town and site come from the Item location ("Town – Site – area" or "Site – area"); the ITEM LOCATION column shows only the area.
-- Inside a site: by type, then lowest to highest SWL (same as the standard list). Certificate numbers keep the standard order.
+- Inside a site: by type, each type under its own light-blue heading ("EYE BOLTS · 2 ITEMS", as the standard list, 16 Dec 2026), then lowest to highest SWL. Certificate numbers keep the standard order. Excel the same.
+
+## Inventory list – by item location (rule)
+- Added 16 Dec 2026 (e.g. ATNS: STAR 1, STAR 2, SITE, WORKSHOP). Each item location gets a solid navy heading "ITEM LOCATION: STAR 1 · 3 ITEMS", in the order the locations are first met on the list; locations differing only in capitals or spaces are one.
+- Under it the standard type groups (light-blue headings), lowest to highest SWL. Columns, REPORT column, red unsafe rows and the unsafe / not-found pages stay as the standard list. Certificate numbers keep the standard order.
+- PDF and Excel the same (one sheet, the location headings across it). Tested in tests/browser/by-loc.test.js.
 - Columns as the standard list, with the REPORT column. A finding (unsafe reason, SEE REPORT …, TO BE REFURBISHED) is in red bold under the description; the row itself stays black.
 - The key line under the list reads "RED = UNSAFE FOR USE" (no "FINDING").
 - Excel: one tab per town. The unsafe and not-found pages stay the same.
