@@ -235,6 +235,10 @@ Everything for a person is under `users/{uid}/items/`:
 ## Client inventories – reports (rule)
 - Admin → Client inventories (15 Dec 2026): an item whose report number is F… / S… (forklift / stacker), CR… (crane / hoist), MC… (man cage), MS… (manual stacker), PT… (pallet truck) or TP… (tipper) has **⬇ Report**. `regReport` finds the newest saved report with that doc no among the technicians' items (`listKindOf`, cached in `S._repc`, looked up again once when not found) and builds its PDF with the report page's own `buildPdf` (hidden tool). Not found → a message that the phone may not have sent it yet. Test: tests/browser/reg-report.test.js.
 
+## What's new (rule)
+- Admin shows a 🆕 What's new box the first time it opens on a computer after an update: the changes since that computer last looked (only the latest on a computer that never looked). "Got it" remembers the version; 🆕 at the top opens it again.
+- Every release adds an entry at the top of shared/news.js: v = the "App version" text, office = the changes the office will notice, in short plain words.
+
 ## Standby callout (rule)
 - A callout has its own sheet on the technician's phone (📞 Standby callout on the start screen and under + Unplanned job; no vehicle check or Start day needed): left home (time + odometer at home), the job (customer, job no., site, order nr, contact, what's wrong), arrived on site, left site, work done, home (time + odometer at home).
 - No job card number at night or on a holiday: the job no. is the client's name and a number (DISTELL 01, DISTELL 02 …), filled in on arrival when empty.

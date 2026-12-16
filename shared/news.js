@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice (short, plain words).
 window.BC_NEWS = [
+  { v:'17 Dec (A)', office:[
+    'New: this What\'s new box. It shows once after every update; the 🆕 button at the top opens it again.' ] },
   { v:'16 Dec (C)', office:[
     'Client inventories: the inventory list can be grouped by item location, with the equipment type headings inside each site.' ] },
   { v:'16 Dec (B)', office:[
