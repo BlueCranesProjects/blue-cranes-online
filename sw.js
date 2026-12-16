@@ -3,7 +3,7 @@
 const VERSION = 'bco-2026-12-16c';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
-  './shared/cloud.js', './shared/firebase-config.js', './shared/app.js', './shared/tech-emails.js',
+  './shared/cloud.js', './shared/firebase-config.js', './shared/app.js', './shared/tech-emails.js', './shared/news.js',
   './timesheet/', './timesheet/index.html',
   './forklift/', './forklift/index.html',
   './crane/', './crane/index.html',
