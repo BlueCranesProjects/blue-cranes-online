@@ -18,6 +18,8 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await p.click('[data-conew]'); await p.waitForTimeout(500);
   check('callout opens: left home 21:40, vehicle and odometer from the last sheet', await p.inputValue('#co_homeOut') === '21:40' && await p.inputValue('#co_startKm') === '85200' && await p.inputValue('#co_reg') === 'CA 123-456',
     [await p.inputValue('#co_homeOut'), await p.inputValue('#co_startKm'), await p.inputValue('#co_reg')].join(' '));
+  await p.selectOption('#coAsst', '__new'); await p.fill('#coAsstNew', 'Sipho Ndlovu'); await p.locator('#coAsstNew').blur(); await p.waitForTimeout(500);
+  check('assistant can be added on the callout', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dts-v1')).callouts)[0].assistant) === 'Sipho Ndlovu');
   await p.click('#coNext'); await p.waitForTimeout(200);
   check('Arrived on site needs the customer first', /customer/i.test(await p.innerText('#coErr')));
   await p.fill('#co_customer', 'Distell Stellenbosch'); await p.fill('#co_site', 'Adam Tas'); await p.fill('#co_contact', 'Johan (night shift)');
@@ -30,9 +32,12 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await p.click('#coSign'); await p.waitForURL(/equipment\/\?signoff=1/); await p.waitForTimeout(2500);
   const work = await p.inputValue('#soWork').catch(() => ''), type = await p.inputValue('#soType').catch(() => '');
   check('sign-off: Breakdown job card, job DISTELL 01', type === 'Breakdown' && /DISTELL 01/.test(await p.innerText('body')), type);
-  check('sign-off: the problem and work done filled in', /Standby callout – left home 21:40/.test(work) && /Problem: Overhead crane hoist trips/.test(work) && /Work done: Replaced hoist contactor/.test(work), work);
+  check('sign-off: the problem and work done filled in', /^Standby callout\.\n/.test(work) && !/left home/.test(work) && /Problem: Overhead crane hoist trips/.test(work) && /Work done: Replaced hoist contactor/.test(work), work);
   check('no File updated / New file needed on a callout sign-off', !/File updated/.test(await p.innerText('main')));
   check('no hours on the sign-off: time record off, the card says CALLOUT – 4 HOURS', !(await p.isChecked('#soTimeOn')) && !(await p.locator('table.sot').count()) && /CALLOUT – 4 HOURS/.test(await p.innerText('main')));
+  // the hours when the client signs: drive there and back + site time up to now, rounded up (4 at least)
+  const hrs = await p.evaluate(() => [window._bcCalloutHours({ date:'2026-12-16', homeOut:'09:30', siteIn:'10:00', siteOut:'', homeIn:'' }), window._bcCalloutHours({ date:'2026-12-16', homeOut:'09:30', siteIn:'10:00', siteOut:'14:27', homeIn:'15:00' }), window._bcCalloutHours({ date:'2026-12-16', homeOut:'21:40', siteIn:'22:00', siteOut:'23:00', homeIn:'' })]);
+  check('hours at signing: 09:30 → site 10:00 → client signs at 14:27 → 6 h (1 h travel + 5 h site); short callout → 4 h', hrs[1] === 6 && hrs[2] === 4, hrs.join(' '));
   if (SH) await p.screenshot({ path:SH + '/co-signoff.png', fullPage:true });
   await p.fill('#soName', 'Johan Smit');
   await p.locator('#soPad').scrollIntoViewIfNeeded(); const box = await p.locator('#soPad').boundingBox(); await p.mouse.move(box.x + 30, box.y + 80); await p.mouse.down(); await p.mouse.move(box.x + 120, box.y + 40, { steps:6 }); await p.mouse.move(box.x + 220, box.y + 100, { steps:6 }); await p.mouse.up();
@@ -58,6 +63,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('PDF: CALLOUT SHEET with customer, job no and vehicle', /CALLOUT SHEET/.test(txt) && /Distell Stellenbosch/.test(txt) && /DISTELL 01/.test(txt) && /CA 123-456/.test(txt), dl && dl.suggestedFilename());
   check('PDF: the four times and both odometers', /Left home\s+21:40\s+85 200/.test(txt) && /Arrived on site\s+22:00/.test(txt) && /Left site\s+23:10/.test(txt) && /Home\s+23:35\s+85 262/.test(txt), (txt.match(/Left home.*$/m) || [''])[0]);
   check('PDF: total 1 h 55 min · 62 km, client pays 4 h (callout minimum)', /TOTAL 1 h 55 min\s+·\s+62 km/.test(txt) && /CLIENT PAYS 4 h \(CALLOUT MINIMUM\)/.test(txt));
+  check('PDF: the assistant', /Assistant:\s+Sipho Ndlovu/.test(txt));
   check('PDF: what was wrong, work done, client name', /hoist trips/.test(txt) && /contactor K2/.test(txt) && /Johan Smit/.test(txt));
   // the signed job card (breakdown paper) for the client
   await p.click('#coSign'); await p.waitForURL(/equipment/); await p.waitForTimeout(2500);
@@ -90,7 +96,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(5000);
   const card = await a.innerText('#coCard').catch(() => '');
-  check('Admin: Standby callouts card – client, job card, times, km, signed', /Distell Stellenbosch/.test(card) && /DISTELL 01/.test(card) && /left home 21:40/.test(card) && /1:55 h/.test(card) && /62 km/.test(card) && /Signed/.test(card), card.replace(/\s+/g, ' '));
+  check('Admin: Standby callouts card – client, job card, times, km, signed', /Distell Stellenbosch/.test(card) && /\+ Sipho Ndlovu/.test(card) && /DISTELL 01/.test(card) && /left home 21:40/.test(card) && /1:55 h/.test(card) && /62 km/.test(card) && /Signed/.test(card), card.replace(/\s+/g, ' '));
   if (SH) await a.locator('#coCard').screenshot({ path:SH + '/co-admin.png' });
   const [adl] = await Promise.all([a.waitForEvent('download', { timeout:30000 }).catch(() => null), a.click('[data-copdf]')]);
   let atxt = ''; if (adl){ const o2 = os.tmpdir() + '/callout-admin.pdf'; await adl.saveAs(o2); atxt = cp.execSync('pdftotext -layout ' + o2 + ' -').toString(); }

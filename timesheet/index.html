@@ -1473,6 +1473,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>1. LEAVING HOME</h2>
         <div class="grid2" style="gap:10px"><div class="field"><label for="co_date">Date</label><input id="co_date" data-cof="date" type="date" value="${esc(c.date)}"></div>
           <div class="field"><label for="co_reg">Vehicle</label><input id="co_reg" data-cof="reg" autocomplete="off" value="${esc(c.reg)}" style="text-transform:uppercase"></div></div>
+        ${pickField('coAsst', 'Assistant', knownList('assistants'), c.assistant || '', 'Add new assistant', 'No assistant')}
         ${tf('homeOut', 'Left home')}
         <div class="field"><label for="co_startKm">Odometer at home (km)</label><input id="co_startKm" data-cof="startKm" class="num" inputmode="numeric" value="${esc(c.startKm)}"></div></section>
       <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>2. THE JOB</h2>
@@ -1518,6 +1519,9 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     let t = null; const keep = () => { clearTimeout(t); t = setTimeout(() => saveCallout(c.id), 400); const s = $('coSum'); if (s) s.innerHTML = coSumHtml(c); };
     app.querySelectorAll('[data-cof]').forEach(inp => inp.oninput = inp.onchange = () => { let v = inp.value; if (inp.dataset.cof === 'reg') v = v.toUpperCase(); if (/Km$/.test(inp.dataset.cof)) v = v.replace(/[^\d]/g, '');
       c[inp.dataset.cof] = v; keep(); });
+    { const sel = $('coAsst'), nw = $('coAsstNew'); if (sel){ wirePicks(app); const onSel = sel.onchange;
+      const put = () => { const v = sel.value === '__new' ? nw.value.trim() : sel.value; if ((c.assistant || '') !== v){ c.assistant = v; keep(); } };
+      sel.onchange = () => { if (onSel) onSel(); put(); }; nw.oninput = put; nw.onchange = () => { put(); const v = nw.value.trim(); if (v && !(state.settings.assistants || []).includes(v)){ state.settings.assistants = (state.settings.assistants || []).concat(v); try { saveSettings(); } catch(e){} } }; } }
     app.querySelectorAll('[data-conow]').forEach(b => b.onclick = () => { const f = b.dataset.conow; c[f] = nowHM(); const i = $('co_' + f); if (i) i.value = c[f]; keep(); });
     const autoNo = () => { const base = String(c.customer || '').trim().toUpperCase().split(/\s+/)[0] || ''; if (!base) return '';
       const used = coList().filter(x => x.id !== c.id && String(x.card || '').toUpperCase().startsWith(base + ' ')).length; return base + ' ' + String(used + 1).padStart(2, '0'); };
@@ -1556,11 +1560,12 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       const lf = (label, value, x, y, x2, ls) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.text(label, x, y); doc.setLineWidth(0.3); doc.line(ls, y + 1, x2, y + 1);
         doc.setFont('helvetica', 'bold'); doc.text(cut(value, x2 - ls - 2), ls + 2, y - 0.5); };
       lf('Technician:', c.tech, L, 34, 120, 42); lf('Date:', niceDate(c.date, true), 125, 34, R, 137);
-      lf('Customer:', c.customer, L, 42, 120, 42); lf('Job no:', c.card, 125, 42, R, 143);
-      lf('Site:', c.site, L, 50, 120, 42); lf('Order nr:', c.order, 125, 50, R, 143);
-      lf('Contact:', c.contact, L, 58, 120, 42); lf('Vehicle:', c.reg, 125, 58, R, 143);
+      lf('Assistant:', c.assistant || '–', L, 42, 120, 42); lf('Vehicle:', c.reg, 125, 42, R, 143);
+      lf('Customer:', c.customer, L, 50, 120, 42); lf('Job no:', c.card, 125, 50, R, 143);
+      lf('Site:', c.site, L, 58, 120, 42); lf('Order nr:', c.order, 125, 58, R, 143);
+      lf('Contact:', c.contact, L, 66, 120, 42);
       // times and odometer
-      let y = 66; const cols = [L, L + 62, L + 100, L + 140], hdr = ['', 'TIME', 'ODOMETER (km)', ''];
+      let y = 74; const cols = [L, L + 62, L + 100, L + 140], hdr = ['', 'TIME', 'ODOMETER (km)', ''];
       doc.setLineWidth(0.5); doc.setFillColor(215); doc.rect(L, y, W, 8, 'F'); doc.rect(L, y, W, 8); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
       doc.text('TIMES', L + 2, y + 5.5); doc.text(hdr[1], cols[1] + 2, y + 5.5); doc.text(hdr[2], cols[2] + 2, y + 5.5); doc.text('TIME TAKEN', cols[3] + 2, y + 5.5);
       const rows = [['Left home', c.homeOut, fmtKm(c.startKm), ''], ['Arrived on site', c.siteIn, '', 'Travel ' + mHM(z.to)], ['Left site', c.siteOut, '', 'On site ' + mHM(z.site)], ['Home', c.homeIn, fmtKm(c.endKm), 'Travel ' + mHM(z.back)]];
@@ -1573,7 +1578,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       // fault and work done
       const box = (title, text, y0, h) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setFillColor(215); doc.rect(L, y0, W, 7, 'F'); doc.rect(L, y0, W, 7 + h); doc.text(title, L + 2, y0 + 5);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); const lines = doc.splitTextToSize(String(text || ''), W - 4); doc.text(lines.slice(0, Math.floor((h - 2) / 5)), L + 2, y0 + 12); };
-      y += 13; box("WHAT'S WRONG", c.fault, y, 20); y += 31; box('WORK DONE', c.work, y, 62); y += 73;
+      y += 13; box("WHAT'S WRONG", c.fault, y, 20); y += 31; box('WORK DONE', c.work, y, 54); y += 65;
       // signatures
       const sigBox = (x, w, label, name, sig) => { doc.setLineWidth(0.4); doc.rect(x, y, w, 34); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(label, x + 2, y + 5);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.text(cut(name || '', w - 4), x + 2, y + 31);
