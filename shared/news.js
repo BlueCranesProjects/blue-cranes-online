@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'17 Dec (F)', office:[
+    'Supply equipment → ⬇ Inventory list (PDF and Excel) now shows the client\'s whole inventory, with the supplied items added and marked NEW ITEM.' ] },
   { v:'17 Dec (E)', office:[
     'Client inventories → ✎ Edit → 🔧 After repairs: set Safe or Unsafe after a repair, with the repair date, job no and who repaired it. The inventory shows "🔧 Repaired …".',
     '📄 Repair cert makes the repaired item\'s certificate (dated the repair date, in the repairer\'s name). 📄 Cert still gives the certificate from the last job.' ] },

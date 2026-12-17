@@ -229,6 +229,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Move a job (rule)
 - Admin → Jobs (15 Dec 2026): **⇄ Move** next to ✎ Edit on planned jobs and on started jobs over several days (not done, unplanned or internal). A planned job gets a new start date (removed days and the holiday answer are cleared; the holiday question is asked again for jobs over several days) and optionally another technician. **→ Next working day** skips weekends and public holidays. A started job keeps its date, worked days and technician; only the days still to come move: the work days between the last day worked and the new date go into `job.skip` (`moveRest`). `movedFrom` keeps the old date. Test: tests/browser/move-job.test.js.
 
+## Supply – inventory list (rule)
+- A supply's ⬇ Inventory list PDF and Excel (17 Dec 2026) show the client's whole inventory from Client inventories (the shared register, matched by `BC.custKey`), with the supply's items added in their groups and **NEW ITEM** in the REPORT column (`supWhole(l)` in equipment, used by listDoc / listXlsx). Old items keep their location and result (unsafe in red). The supply's certificates stay supply-only. Test: tests/browser/supply.test.js.
+
 ## Supply – numbers (rule)
 - Supply items (15 Dec 2026) show **🔢 Auto no.** even when a number is filled in: the next free number for the client in their own style (also counting the office list's numbers, `l.supNos`). The supply form's job number has the C + N / Q box; `supKey` treats 7002, C7002N and C7002Q as the same job. Test: tests/browser/supply.test.js.
 
