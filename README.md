@@ -237,7 +237,8 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## What's new (rule)
 - Admin shows a 🆕 What's new box the first time it opens on a computer after an update: the changes since that computer last looked (only the latest on a computer that never looked). "Got it" remembers the version; 🆕 at the top opens it again.
-- Every release adds an entry at the top of shared/news.js: v = the "App version" text, office = the changes the office will notice, in short plain words.
+- The technician's phone shows the same box once after an update (time sheet page, bco-news-seen-tech), with only the versions that have technician changes.
+- Every release adds an entry at the top of shared/news.js: v = the "App version" text, office = the changes the office will notice, tech = the changes technicians will notice (left out when none), in short plain words.
 
 ## Standby callout (rule)
 - A callout has its own sheet on the technician's phone (📞 Standby callout on the start screen and under + Unplanned job; no vehicle check or Start day needed): left home (time + odometer at home), the job (customer, job no., site, order nr, contact, what's wrong), arrived on site, left site, work done, home (time + odometer at home).
@@ -247,6 +248,7 @@ Everything for a person is under `users/{uid}/items/`:
 - The client pays 4 hours minimum; more only when travel (one way × 2, rounded up) + site time (rounded up) go over 4. The callout sheet PDF shows this.
 - The technician's pay: real times from home and back, at the normal rates (overtime, double time after midnight, Sundays and public holidays); in History, the pay period and the hours report.
 - The callout's kilometres stay on the callout sheet; the morning start-up takes its first odometer from the last day sheet.
+- Admin → Email: signed callouts are listed with the other signed-off jobs (Waiting / ✓ Emailed); Send now emails the signed job card (subject "Callout job card"); the office's record is settings/coMail (no office job is made). A waiting callout email shows in Needs attention.
 - Admin: 📞 Standby callouts box on the Jobs tab (last 14 days) with ⬇ Job card (signed client copy) and ⬇ Callout sheet; a Callouts sheet in the jobs export.
 
 ## Admin – needs attention (rule)
