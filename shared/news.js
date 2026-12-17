@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'17 Dec (E)', office:[
+    'Client inventories → ✎ Edit → 🔧 After repairs: set Safe or Unsafe after a repair, with the repair date, job no and who repaired it. The inventory shows "🔧 Repaired …".',
+    '📄 Repair cert makes the repaired item\'s certificate (dated the repair date, in the repairer\'s name). 📄 Cert still gives the certificate from the last job.' ] },
   { v:'17 Dec (D)', office:[
     'Standard descriptions: Excel imports give each item its standard name (crawl beam, load beam complete with crawl … → CRAWL BEAM); the make, SWL and a sling\'s length go to their own boxes. The preview shows what it was.',
     '🧹 Tidy descriptions on a client\'s inventory and 🧹 Tidy descriptions & groups on paper jobs – before → after, you tick what to change.',

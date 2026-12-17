@@ -235,6 +235,11 @@ Everything for a person is under `users/{uid}/items/`:
 ## Client inventories – reports (rule)
 - Admin → Client inventories (15 Dec 2026): an item whose report number is F… / S… (forklift / stacker), CR… (crane / hoist), MC… (man cage), MS… (manual stacker), PT… (pallet truck) or TP… (tipper) has **⬇ Report**. `regReport` finds the newest saved report with that doc no among the technicians' items (`listKindOf`, cached in `S._repc`, looked up again once when not found) and builds its PDF with the report page's own `buildPdf` (hidden tool). Not found → a message that the phone may not have sent it yet. Test: tests/browser/reg-report.test.js.
 
+## Client inventories – after repairs (rule)
+- ✎ Edit on a client's item has 🔧 After repairs: Condition Safe / Unsafe, Repaired on (required; today when the condition is changed), Repair job no, Repaired by (a technician) and, for Unsafe, why (required). Saved in the correction document as `repair: { status, reason, date, job, by, byName }`.
+- BC.applyRegEdits puts it on the item: status, reason (cleared when Safe), not condemned when Safe, resDate = repair date. A technician's job on a later day still wins.
+- The inventory shows "🔧 Repaired <date> · <technician> · job <no>". 📄 Repair cert (Safe items) makes the certificate from the item's last certificate's job (or the item alone): one item, status SAFE, test date = repair date, certificate number on the repair job no, in the chosen technician's name, signature and LMI, previous test date = the last test. 📄 Cert keeps giving the certificate of the last job; older ones come from the jobs themselves.
+
 ## Standard descriptions (rule)
 - Every Excel import (new jobs, paper jobs, client inventories) gives each item its standard name (BC.STD_NAMES in shared/app.js, checked top to bottom): "crawl beam", "load beam complete with crawl", "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" → CRAWL BEAM. A known make goes to Manufacturer; an SWL in the description to SWL and a sling's length to Length (only when those are empty); chain and wire rope slings keep their legs (CHAIN SLING 2 LEG). Unknown descriptions stay as typed. The import preview shows "was: …".
 - Each standard name has a fixed group (BC.STD_GROUP: CRAWL BEAM → Crawl beams, SCISSOR LIFT / CHERRY PICKER → MEWPs …); the office's own names have the group the office picks.
