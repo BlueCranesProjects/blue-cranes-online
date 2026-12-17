@@ -1077,6 +1077,8 @@
   // 👷 Two technicians on one job (rule: README "Two technicians"): the office says which technician did which group, also after
   // sign-off; kept in office/job-gtech (the technician's own list is not changed) and put on the list by stampJob, so the
   // Certificates button, All files, Job PDF, the Print run and Client inventories' 📄 Cert all give the same names
+  // Certificates per group: "Inspection certificate" for Forklifts & stackers = no certificate from the forklift load test report
+  const flInspOff = () => !!(BC.certKindOf && BC.certKindOf('Forklifts & stackers', S.descCfg || BC.descCached()) === 'insp');
   function gtjBox(j, g){ const x = S.gtj, own = String(j.tech || '').toLowerCase(), techs = (S.techs || []).filter(t => t.name && String(t.email || '').toLowerCase() !== own);
     if (!x.groups) return `<div class="card" style="margin-top:6px;padding:10px">⏳ Loading the groups…</div>`;
     return `<div id="gtjBox" class="card" style="margin-top:6px;padding:12px;gap:8px;background:#F3F5F9"><b>👷 Who did which groups</b><span class="hint">Certificates of a group go in the name, signature and LMI number of the technician picked here. Default: ${esc(nameOf(j.tech) || 'the job technician')}.</span>
@@ -1289,7 +1291,7 @@
         if (which === 'certs' || which === 'all'){
           let prof = {}; prof = await profOf(g.uid);
           stampJob(l, j); l.techLmi = lmiFor(j.tech); const jut = await utFor(g.uid, l, null); const parts = await t.api.itemCertParts(l, { name:prof.name || nameOf(j.tech) || '', signature:prof.signature || '', lmi:l.techLmi }, jut);
-          if ((g.fl || []).some(r => r.state.type === 'LOAD TEST')){ const ft = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
+          if (!flInspOff() && (g.fl || []).some(r => r.state.type === 'LOAD TEST')){ const ft = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
             try { for (const r of g.fl.filter(r => r.state.type === 'LOAD TEST')){ const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.ut && l.ut.name), l.techLmi), fn = t.api.flCertNo && t.api.flCertNo(l, st); st.freq = Number(l.freq) === 3 ? 3 : 6; if (fn) st.f.cno = fn; const c = await ft.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } } finally { ft.done(); } }
           const f = await t.api.mergeCerts(l, parts); if (f) files.push(f); }
         // copy the files into this page before the hidden page is closed
@@ -1301,7 +1303,7 @@
       try { const reps = g.fl.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }));
         const flp = [];
         for (const r of reps){ const st = JSON.parse(JSON.stringify(r.state)); const a = await t.api.buildPdf(st); flp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
-          if (st.type === 'LOAD TEST' && !g.list){ const c = await t.api.buildCert(stWithUt(JSON.parse(JSON.stringify(r.state)), await utFor(g.uid, null, null), false, lmiFor(j.tech))); files.push({ blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
+          if (st.type === 'LOAD TEST' && !g.list && !flInspOff()){ const c = await t.api.buildCert(stWithUt(JSON.parse(JSON.stringify(r.state)), await utFor(g.uid, null, null), false, lmiFor(j.tech))); files.push({ blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
         if (flp.length) files.push(await onePdf(flp, packName('Forklift_reports', { job:j.card, customer:j.customer, date:j.date })));
       } finally { t.done(); }
     }
@@ -1462,7 +1464,7 @@
             if (r._cr){ const a = await cz.api.buildPdf(JSON.parse(JSON.stringify(r.state))); crp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
               if (cz.api.buildTechPdf && cz.api.needsTech(r.state)){ const b = await cz.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); tcp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } continue; }
             const a = await fk.api.buildPdf(JSON.parse(JSON.stringify(r.state))); flp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
-            if (r.state.type === 'LOAD TEST'){ if (jut === undefined) jut = await utFor(g.u.uid, null, null); const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.rows && l.ut && l.ut.name), l.techLmi), fn = l.rows && eq.api.flCertNo && eq.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; const c = await fk.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
+            if (r.state.type === 'LOAD TEST' && !flInspOff()){ if (jut === undefined) jut = await utFor(g.u.uid, null, null); const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.rows && l.ut && l.ut.name), l.techLmi), fn = l.rows && eq.api.flCertNo && eq.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; const c = await fk.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
           if (flp.length) await put(await onePdf(flp, packName('Forklift_reports', l)));
           if (crp.length) await put(await onePdf(crp, packName('Crane_hoist_reports', l)));
           if (tcp.length) await put(await onePdf(tcp, packName('TECHNICIAN_Crane_hoist_reports_for_quote', l)));
@@ -2798,6 +2800,7 @@
   // ⚙ Settings → Descriptions (rule: README "Standard descriptions"): the office's own names and "also called" words; used by every import and 🧹 Tidy descriptions
   function vDescs(){ if (!S.descEd){ if (!S.descCfg){ loadDescCfg().then(() => { S.descEd = null; render(); }); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
       S.descEd = JSON.parse(JSON.stringify(Object.assign({ custom:[], extra:{} }, S.descCfg))); }
+    const stdText = (n, re) => { const o = (S.descEd.std || {})[n] || {}; return (o.words && o.words.length ? o.words : BC.stdWords(re).concat((S.descEd.extra || {})[n] || [])).join(', '); };
     const e = S.descEd, plain = re => re.replace(/\\s\*|\\s\+|\[\\s-\]\*/g, ' ').replace(/\\b|\\/g, '').replace(/\(\?:|[()?^$]/g, '').replace(/\s*-\?\s*/g, ' ').split('|').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
     const t = S.descTry || '', r = t ? BC.tidyDesc(t, '', BC.stdList(e)) : null;
     return `<main><div class="steps" style="grid-template-columns:1fr">
@@ -2814,9 +2817,18 @@
       <section class="card wide"><h2>Learned from your fixes</h2>
         <span class="hint">When someone in the office corrects an item's description by hand (✎ on a client's inventory), the app remembers it: the next time that exact text comes in, it gets the new name by itself. ✕ forgets one.</span>
         ${Object.keys(e.learned || {}).length ? `<div class="scroll"><table><thead><tr><th>When the description is</th><th>It becomes</th><th></th></tr></thead><tbody>${Object.entries(e.learned).sort((a, b) => a[0].localeCompare(b[0])).map(([f, t]) => `<tr><td>${esc(f)}</td><td><b>${esc(t)}</b></td><td><button class="x" data-dlforget="${esc(f)}" aria-label="Forget ${esc(f)}">✕</button></td></tr>`).join('')}</tbody></table></div>` : '<span class="hint"><i>Nothing learned yet.</i></span>'}</section>
-      <section class="card wide"><h2>Standard names</h2><span class="hint">Checked top to bottom – the first that fits wins. Add your own words in the last column (comma between them).</span>
-        <div class="scroll"><table><thead><tr><th>Name</th><th>Group</th><th>Words it knows</th><th>Your extra words</th></tr></thead><tbody>
-        ${BC.STD_NAMES.map(([n, re], i) => `<tr><td><b>${esc(n)}</b>${BC.STD_LEGS.includes(n) ? '<div class="hint">+ number of legs</div>' : ''}</td><td class="hint">${esc(String(BC.STD_GROUP[n] || '').replace(/^FP-\d+\s+/, ''))}</td><td class="hint">${esc(plain(re))}</td><td><input data-dxn="${esc(n)}" value="${esc(((e.extra || {})[n] || []).join(', '))}" aria-label="Extra words for ${esc(n)}" autocomplete="off" style="min-width:180px"></td></tr>`).join('')}
+      <section class="card wide"><h2>Standard names</h2><span class="hint">Checked top to bottom – the first that fits wins. Change any name, group or words (comma between them; * means anything in between, e.g. "electric * hoist"). Untick <b>Use</b> to switch a name off. ↺ puts a row back to the standard.</span>
+        <div class="scroll"><table><thead><tr><th>Use</th><th>Name</th><th>Group</th><th>Words it knows</th><th></th></tr></thead><tbody>
+        ${BC.STD_NAMES.map(([n, re]) => { const o = (e.std || {})[n] || {}, ch = !!(o.name || o.group || (o.words && o.words.length) || o.off || ((e.extra || {})[n] || []).length);
+          return `<tr${o.off ? ' style="opacity:.55"' : ''}><td><input type="checkbox" data-dso="${esc(n)}" ${o.off ? '' : 'checked'} aria-label="Use ${esc(n)}" style="width:22px;height:22px"></td>
+          <td><input data-dsn="${esc(n)}" value="${esc(o.name || n)}" aria-label="Name for ${esc(n)}" autocomplete="off" style="min-width:170px;font-weight:700;text-transform:uppercase">${BC.STD_LEGS.includes(n) ? '<div class="hint">+ number of legs</div>' : ''}</td>
+          <td><select data-dsg="${esc(n)}" aria-label="Group for ${esc(n)}" style="min-width:170px">${BC.GROUP_LIST.map(g => `<option value="${esc(g)}" ${(o.group || BC.STD_GROUP[n]) === g ? 'selected' : ''}>${esc(g.replace(/^FP-\d+\s+/, ''))}</option>`).join('')}</select></td>
+          <td><input data-dsw="${esc(n)}" value="${esc(stdText(n, re))}" aria-label="Words for ${esc(n)}" autocomplete="off" style="min-width:320px;width:100%"></td>
+          <td>${ch ? `<button class="x" data-dsr="${esc(n)}" title="Back to the standard" aria-label="Back to the standard for ${esc(n)}">↺</button>` : ''}</td></tr>`; }).join('')}
+        </tbody></table></div></section>
+      <section class="card wide"><h2>Certificates per group</h2><span class="hint">Which certificate a group gets when the certificates are made (annual load test and inspection jobs). <b>Standard rule</b>: load test certificate for lifting machinery, inspection certificate for tackle, harnesses, man cages and the rest. Forklifts and stackers: the load test certificate comes from their forklift report; Inspection certificate gives them an inspection certificate instead.</span>
+        <div class="scroll"><table><thead><tr><th>Group</th><th>Certificate</th></tr></thead><tbody>
+        ${BC.GROUP_LIST.map(g => { const k = (e.certKind || {})[g] || ''; return `<tr><td><b>${esc(g.replace(/^FP-\d+\s+/, ''))}</b></td><td><select data-dck="${esc(g)}" aria-label="Certificate for ${esc(g)}" style="min-width:220px"><option value="" ${k ? '' : 'selected'}>Standard rule</option><option value="lt" ${k === 'lt' ? 'selected' : ''}>Load test certificate${g === 'Forklifts & stackers' ? ' (from the forklift report)' : ''}</option><option value="insp" ${k === 'insp' ? 'selected' : ''}>Inspection certificate</option></select></td></tr>`; }).join('')}
         </tbody></table></div></section>
       <section class="card wide" style="position:sticky;bottom:0;z-index:5"><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="dsSave" style="width:auto">Save</button><button class="btn secondary" id="dsUndo" style="width:auto">Undo changes</button><span class="hint" id="dsNote">${S.descDirty ? 'Not saved yet' : 'Saved – used by the next import and Tidy'}</span></div></section>
     </div></main>`; }
@@ -2828,10 +2840,19 @@
     app.querySelectorAll('[data-dcg]').forEach(x => x.onchange = () => { const c = e.custom[Number(x.dataset.dcg)]; if (x.value) c.group = x.value; else delete c.group; dirty(); });
     app.querySelectorAll('[data-dlforget]').forEach(x => x.onclick = () => { e.learned = Object.assign({}, e.learned || {}); delete e.learned[x.dataset.dlforget]; S.descDirty = true; render(); });
     app.querySelectorAll('[data-dcdel]').forEach(x => x.onclick = () => { e.custom.splice(Number(x.dataset.dcdel), 1); S.descDirty = true; render(); });
-    app.querySelectorAll('[data-dxn]').forEach(x => x.oninput = () => { e.extra = e.extra || {}; const w = words(x.value); if (w.length) e.extra[x.dataset.dxn] = w; else delete e.extra[x.dataset.dxn]; dirty(); });
+    // the standard names (cfg.std[NAME] = { name, group, words, off }; only what differs from the standard is kept)
+    const so = n => { e.std = e.std || {}; return (e.std[n] = e.std[n] || {}); }, tidyStd = n => { const o = (e.std || {})[n]; if (o && !Object.keys(o).length) delete e.std[n]; };
+    const stdRe = n => (BC.STD_NAMES.find(x => x[0] === n) || [])[1] || '';
+    app.querySelectorAll('[data-dsn]').forEach(x => x.oninput = () => { const n = x.dataset.dsn, v = x.value.trim().toUpperCase(), o = so(n); if (v && v !== n) o.name = v; else delete o.name; tidyStd(n); dirty(); });
+    app.querySelectorAll('[data-dsg]').forEach(x => x.onchange = () => { const n = x.dataset.dsg, o = so(n); if (x.value && x.value !== BC.STD_GROUP[n]) o.group = x.value; else delete o.group; tidyStd(n); dirty(); });
+    app.querySelectorAll('[data-dsw]').forEach(x => x.oninput = () => { const n = x.dataset.dsw, w = words(x.value), o = so(n); if (e.extra) delete e.extra[n];
+      if (w.join(', ').toLowerCase() === BC.stdWords(stdRe(n)).join(', ')) delete o.words; else o.words = w; tidyStd(n); dirty(); });
+    app.querySelectorAll('[data-dso]').forEach(x => x.onchange = () => { const n = x.dataset.dso, o = so(n); if (x.checked) delete o.off; else o.off = true; tidyStd(n); S.descDirty = true; render(); });
+    app.querySelectorAll('[data-dsr]').forEach(x => x.onclick = () => { const n = x.dataset.dsr; if (e.std) delete e.std[n]; if (e.extra) delete e.extra[n]; S.descDirty = true; render(); });
+    app.querySelectorAll('[data-dck]').forEach(x => x.onchange = () => { e.certKind = Object.assign({}, e.certKind || {}); if (x.value) e.certKind[x.dataset.dck] = x.value; else delete e.certKind[x.dataset.dck]; dirty(); });
     const ad = $('dcAdd'); if (ad) ad.onclick = () => { e.custom = e.custom || []; e.custom.push({ name:'', also:[] }); S.descDirty = true; render(); const l = app.querySelector('[data-dcn="' + (e.custom.length - 1) + '"]'); if (l) l.focus(); };
     const un = $('dsUndo'); if (un) un.onclick = () => { S.descEd = null; S.descDirty = false; render(); };
-    const sv = $('dsSave'); if (sv) sv.onclick = async () => { const cfg = { custom:(e.custom || []).filter(c => String(c.name || '').trim()).map(c => Object.assign({ name:String(c.name).trim().toUpperCase(), also:c.also || [] }, c.group ? { group:c.group } : {})), extra:e.extra || {}, learned:e.learned || {}, at:Date.now(), by:window.Cloud.email() };
+    const sv = $('dsSave'); if (sv) sv.onclick = async () => { const cfg = { custom:(e.custom || []).filter(c => String(c.name || '').trim()).map(c => Object.assign({ name:String(c.name).trim().toUpperCase(), also:c.also || [] }, c.group ? { group:c.group } : {})), extra:e.extra || {}, learned:e.learned || {}, std:Object.fromEntries(Object.entries(e.std || {}).filter(([, o]) => o && Object.keys(o).length)), certKind:e.certKind || {}, at:Date.now(), by:window.Cloud.email() };
       sv.disabled = true; try { await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.descEd = null; S.descDirty = false; BC.setDescCached(cfg); toast('✓ Descriptions saved'); render(); } catch(err){ console.error(err); toast('Could not save – check the internet'); sv.disabled = false; } }; }
   function vTechs(){
     const list = (S.techs || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), e = S.te;
@@ -2914,6 +2935,7 @@
     try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; }
     await loadTechs(); await loadLayouts();
     try { S.jobGtech = await window.Cloud.getItem('job-gtech'); } catch(e){ S.jobGtech = null; }
+    loadDescCfg().catch(() => {});   // Certificates per group and the standard names, for the certificates made here
     if (S.tab === 'admins' && !S.owner) S.tab = 'techs';
     await refreshUsers(); await refreshJobs(); const y0 = window.scrollY; render();
     try { sessionStorage.setItem(cacheK, JSON.stringify({ jobs:S.jobs, users:S.users.map(u => ({ uid:u.uid, email:u.email, name:u.name || '' })) })); } catch(e){}

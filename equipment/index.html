@@ -572,9 +572,15 @@
   const NOREPAIR = /shackle|\bbow\b|eye\s*-?\s*bolt|eye\s*-?\s*nut|round\s*sling|endless|web\s*-?\s*sling|webbing|flat\s*sling|wire\s*rope\s*sling|^(?!.*chain).*\bslings?\b|harness|lanyard|fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i;
   // shelving gets its own TEST CERTIFICATE (Construction Regulations 11(2)) – the office's C124513 layout (rule: README "Shelving")
   const isShelving = r => /shel(f|v)|\brack(s|ing)?\b/i.test((r && r.desc) || '') && !isForklift(r);
-  const isInspCert = r => !isForklift(r) && !isShelving(r) && (isManCage(r) || isHarness(r) || isTackle(r) || !MACHINE.test(r.desc || ''));
+  // the office's choice per group wins (Admin → Settings → Descriptions → Certificates per group; rule: README "Certificates per group")
+  const certKind = r => (BC.certKindOf && r ? BC.certKindOf(groupOf(r), DESC_CFG) : '');
+  // forklifts and stackers too: "Inspection certificate" gives them an item inspection certificate in place of the one from their load test report
+  const flInsp = r => !!r && isForklift(r) && certKind(r) === 'insp';
+  const flInspAll = () => !!(BC.certKindOf && BC.certKindOf('Forklifts & stackers', DESC_CFG) === 'insp');
+  const isInspCert = r => { if (isForklift(r)) return flInsp(r); if (isShelving(r)) return false; const k = certKind(r); if (k) return k === 'insp';
+    return isManCage(r) || isHarness(r) || isTackle(r) || !MACHINE.test(r.desc || ''); };
   const isHarness = r => isFP(r);   // every fall protection item (FP-01 … FP-08) follows the safety harness rules
-  const isCertItem = r => !isForklift(r) && !!(r.desc || r.serial) && (isInspCert(r) || isShelving(r) || MACHINE.test(r.desc || ''));
+  const isCertItem = r => (!isForklift(r) || flInsp(r)) && !!(r.desc || r.serial) && (flInsp(r) || isInspCert(r) || isShelving(r) || MACHINE.test(r.desc || '') || certKind(r) === 'lt');
   // certificate numbers follow the item's place on the inventory (item 1 → C<job>/1); once given, a number stays with its item
   // inventory text in capitals (rule: README "Inventory – capitals"): a copy of the list for the PDFs and Excel, old entries included
   const upL = l => !l || !Array.isArray(l.rows) ? l : Object.assign({}, l, { rows:l.rows.map(r => { if (!r) return r; const o = Object.assign({}, r);
@@ -658,7 +664,7 @@
   // THOROUGH INSPECTION, INSPECTION) or inspection certificate (1ST, 2ND, 3RD INSPECTION; none once condemned)
   function certInfoOf(l, i){ const r = l && l.rows && l.rows[i];
     if (!r || !certItemOf(l, r) || r.noCert || !r.status || r.status === 'REFURB') return null;
-    if (isForklift(r) && !l.paper) return null;   // forklift and stacker certificates come from their own reports
+    if (isForklift(r) && !l.paper && !flInsp(r)) return null;   // forklift and stacker certificates come from their own reports
     const insp = isInspCert(r) || paperInsp(l) || isSignOnly(l), noMore = insp && r.status === 'UNSAFE' && (isFP(r) || NOREPAIR.test(r.desc || ''));
     const lines = insp ? (noMore ? [] : ['1ST INSPECTION', '2ND INSPECTION', '3RD INSPECTION']) : Number(l.freq) === 3 ? ['INSPECTION', 'THOROUGH INSPECTION', 'INSPECTION'] : ['THOROUGH INSPECTION'];
     return { no:certNoOf(l, i), kind:insp ? 'insp' : 'lt', ...(ltNeeded(l, r) ? { ltNeeded:true } : {}), freq:Number(l.freq) === 3 ? 3 : 6, lines, list:l.id, row:r.id, job:String(l.job || ''), date:String(r.at || l.date || '').slice(0, 10) }; }
@@ -686,7 +692,7 @@
       r.sign = { list:f.cert.list, row:f.cert.row, no:f.cert.no, line:f.next, label:f.cert.lines[f.next], kind:f.cert.kind, certDate:f.cert.date, certJob:f.cert.job, at:cur }; }); }
   function signLine(l, r, i){
     if (!isCertItem(r) && !(isForklift(r))) return '';
-    if (isForklift(r)) return `<div class="certbar off"><span>✍ Forklift / stacker: sign its certificate in the client's file</span></div>`;
+    if (isForklift(r) && !flInsp(r)) return `<div class="certbar off"><span>✍ Forklift / stacker: sign its certificate in the client's file</span></div>`;
     if (r.sign && r.status) return `<div class="certbar"><span>✍ Sign <b>${esc(r.sign.label)}</b> on certificate <b>${esc(r.sign.no)}</b> <span class="hint">(${r.sign.kind === 'lt' ? 'load test' : 'inspection'} ${esc(dmy(r.sign.certDate))})</span></span></div>`;
     const f = certFor(l, r);
     if (!f.cert && newOnSign(l, r)) return certLine(l, r, i);
@@ -822,7 +828,7 @@
     try {
       for (const i of (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB' && (!opts.only || opts.only.has(r.id)); })){
         const r = l.rows[i];
-        if (l.paper && isForklift(r) && !paperInsp(l)){ ft = ft || await forkliftTools(); const c = await ft.api.buildCert(paperFlState(l, r, i, opts)); parts.push({ no:certNoOf(l, i), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); continue; }
+        if (l.paper && isForklift(r) && !paperInsp(l) && !flInsp(r)){ ft = ft || await forkliftTools(); const c = await ft.api.buildCert(paperFlState(l, r, i, opts)); parts.push({ no:certNoOf(l, i), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); continue; }
         const f = await certDoc(l, [i], opts); if (f) parts.push({ no:certNoOf(l, i), blob:f.blob, name:f.name }); }
     } finally { if (ft) ft.done(); }
     return parts; }
@@ -1653,7 +1659,7 @@
     if ($('certOnly')) $('certOnly').onclick = async () => { const b = $('certOnly'), old = b.textContent; saveList(l, true);
       b.disabled = true; b.textContent = 'Working…';
       try { const parts = await itemCertParts(l); let tools = null;
-        if (!PAPER) try { tools = await forkliftTools(); const core = j => norm(j).replace(/\s+/g, '').replace(/^C(?=\d)/, ''); const linked = new Set((l.rows || []).map(x => x.fl).filter(Boolean));
+        if (!PAPER && !flInspAll()) try { tools = await forkliftTools(); const core = j => norm(j).replace(/\s+/g, '').replace(/^C(?=\d)/, ''); const linked = new Set((l.rows || []).map(x => x.fl).filter(Boolean));
           for (const r of (await tools.api.reports()).filter(r => r && r.state && r.state.type === 'LOAD TEST' && (linked.has(r.id) || (core(r.job || r.state.f.jobno) && core(r.job || r.state.f.jobno) === core(l.job))))){
             const c = await tools.api.buildCert(withFlNo(l, JSON.parse(JSON.stringify(r.state)))); parts.push({ no:'/' + (flCertNo(l, r.state) || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
         catch(e){ console.error(e); } finally { if (tools) tools.done(); }
@@ -2253,7 +2259,7 @@
         for (let k = 0; k < reps.length; k++){
           const st = reps[k].state; busy(`Forklift report ${k + 1} of ${reps.length} (${st.f.docno || ''})…`);
           const a = await tools.api.buildPdf(JSON.parse(JSON.stringify(st))); flPdfs.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
-          if (st.type === 'LOAD TEST'){ const c = await tools.api.buildCert(withFlNo(l, JSON.parse(JSON.stringify(st)))); flCerts.push({ no:'/' + (flCertNo(l, st) || st.f.cno || (/\.(\d+)$/.exec(st.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); }
+          if (st.type === 'LOAD TEST' && !flInspAll()){ const c = await tools.api.buildCert(withFlNo(l, JSON.parse(JSON.stringify(st)))); flCerts.push({ no:'/' + (flCertNo(l, st) || st.f.cno || (/\.(\d+)$/.exec(st.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); }
         }
       } catch(e){ console.error(e); toast('Forklift reports could not be added – check your signal'); }
       finally { if (tools) tools.done(); }
@@ -2359,7 +2365,7 @@
       draftCard: (l, sheets, tech) => { const t = taskOf(l), type = CARD_TYPES.includes(t) ? t : 'Inspection', order = String(l.order || '').trim(), on = type !== DELIV && autoTime(l, type, order);
         return { type, order, reportTo:String(l.contact || '').trim(), equipment:cardEquip(l), work:cardWork(l, type), materials:[], fileUpd:'', newFile:'', timeOn:on, time:on ? cardTimes(l, sheets) : [],
           site:l.location || '', tech:(tech && tech.name) || l.tech || '', techSig:(tech && tech.signature) || '' }; }, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), groupsOf: l => { const m = new Map(); (l.rows || []).forEach(r => { if (!r || !(r.serial || r.desc) || !certItemOf(l, r)) return; const g = groupOf(r); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, n]) => ({ g, name:gname(l, g), n })); }, setSigns: m => { S.signExt = m || null; },
-      flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut, only) => itemCertParts(l, { tech, noSave:true, only:only ? new Set(only) : null, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
+      flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), flInspAll: () => flInspAll(), itemCertParts: (l, tech, ut, only) => itemCertParts(l, { tech, noSave:true, only:only ? new Set(only) : null, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){
     lsLoad(); S.profile = BC.cachedProfile();
