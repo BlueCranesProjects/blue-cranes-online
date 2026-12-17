@@ -57,7 +57,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   check('descriptions: saved as SPREADER FRAME with its words', cfg && cfg.custom && cfg.custom[0].name === 'SPREADER FRAME' && cfg.custom[0].also.join('|') === 'frame thing|lifting cradle', JSON.stringify(cfg && cfg.custom));
   await p.fill('#dsTry', 'SPREADER FRAME THING'); await p.locator('#dsTry').dispatchEvent('change'); await p.waitForTimeout(400);
   check('descriptions: own names come first → SPREADER FRAME', /→ SPREADER FRAME\b/.test(await p.innerText('main')));
-  check('descriptions: the standard list shows its words', /CRAWL BEAM/.test(await p.innerText('main')) && /crawl, craw beam/.test(await p.innerText('main')), '');
+  check('descriptions: the standard list shows its words', await p.inputValue('[data-dsn="CRAWL BEAM"]') === 'CRAWL BEAM' && await p.inputValue('[data-dsw="CRAWL BEAM"]') === 'crawl, craw beam', '');
   if (SH) await p.screenshot({ path:SH + '/td-settings.png' });
   // 4. learning from a fix: ✎ an item's description by hand → the next import knows it
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(4000); if (await p.$('#regBack')){ await p.click('#regBack'); await p.waitForTimeout(500); } await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800);

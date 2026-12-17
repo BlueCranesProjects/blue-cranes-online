@@ -652,15 +652,26 @@ BC.setDescCached = cfg => { try { localStorage.setItem('bco-descnames', JSON.str
 // a standard description's group: the office's own name's group, else the standard one ('' = not a standard description)
 BC.stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = cfg || {};
   const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return own.group || '';
-  const base = k.replace(/ \d LEG$/, ''); return BC.STD_GROUP[base] || ''; };
+  const base = k.replace(/ \d LEG$/, ''), std = cfg.std || {};
+  const ren = Object.keys(std).find(o => std[o] && std[o].name && BC.descKey(std[o].name) === base); if (ren) return std[ren].group || BC.STD_GROUP[ren] || '';
+  return (std[base] && std[base].group) || BC.STD_GROUP[base] || ''; };
+// the office's choice of certificate for a group (Admin → Settings → Descriptions): 'lt' load test, 'insp' inspection, '' the standard rule
+BC.certKindOf = (group, cfg) => { const k = cfg && cfg.certKind && cfg.certKind[group]; return k === 'lt' || k === 'insp' ? k : ''; };
+// a standard name's words as plain text for the office ("personnel cage, personnel basket, electric * hoist"); * = anything in between
+BC.stdWords = re => { const top = s => { const out = []; let d = 0, cur = ''; for (const ch of s){ if (ch === '(') d++; if (ch === ')') d--; if (ch === '|' && !d){ out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };
+  const expand = s => { const m = /\((?:\?:)?([^()]*)\)/.exec(s); if (!m) return [s]; return m[1].split('|').flatMap(a => expand(s.slice(0, m.index) + a + s.slice(m.index + m[0].length))); };
+  const clean = s => s.replace(/\[\\s\\S\]\*/g, ' * ').replace(/\[\\s-\]\*/g, ' ').replace(/\\s[*+]/g, ' ').replace(/\\[bW]/g, '').replace(/-\?/g, ' ').replace(/\\\//g, '/').replace(/[\^$?]/g, '').replace(/\\/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const seen = new Set(); return top(String(re || '')).flatMap(expand).map(clean).filter(w => w && !seen.has(w) && seen.add(w)); };
 // cfg (settings/descNames): { custom:[{ name, also:[words], group }], extra:{ NAME:[words] }, learned:{ 'OLD TEXT':'NAME' } } –
 // what the office corrected before (learned, the whole description), then the office's names, then the standard list with the office's extra words
-BC.stdList = cfg => { const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+BC.stdList = cfg => { const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*').replace(/\\\*/g, '[\\s\\S]*');
   const words = list => (list || []).map(w => String(w || '').trim()).filter(Boolean).map(esc);
   const out = []; Object.entries((cfg && cfg.learned) || {}).forEach(([from, to]) => { const f = BC.descKey(from); if (f && to) out.push([String(to).toUpperCase(), '^\\W*' + f.split(' ').map(esc).join('\\W+') + '\\W*$', true]); }); ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });
-  BC.STD_NAMES.forEach(([n, re]) => { const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([n, w.join('|'), true]); });
-  BC.STD_NAMES.forEach(([n, re]) => out.push([n, re, false]));
-  return out.map(([n, re, own]) => { try { return { name:n, re:new RegExp(re, 'i'), own }; } catch(e){ return null; } }).filter(Boolean); };
+  // the standard names with the office's changes (cfg.std[NAME] = { name, group, words, off }): renamed, own words in place of the standard ones, or switched off
+  const std = (cfg && cfg.std) || {};
+  BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off) return; const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([o.name || n, w.join('|'), true, n]); });
+  BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off) return; const w = words(o.words); out.push([o.name || n, w.length ? w.join('|') : re, !!w.length, n]); });
+  return out.map(([n, re, own, orig]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '' }; } catch(e){ return null; } }).filter(Boolean); };
 // an item's tidy version: standard name, a known make to Manufacturer, an SWL / a sling's length in the description to their own boxes (only when empty) – null when nothing changes
 BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
   const p = { desc:td.desc, make:td.make };
@@ -671,6 +682,6 @@ BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, 
 BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
   const hit = (list || BC.stdList(null)).find(e => e.re.test(d)); if (!hit) return { desc:d, make:mk0, changed:false, known:false };
   let name = hit.name;
-  if (BC.STD_LEGS.includes(name)){ const m = /(\d)\s*-?\s*(leg|lg)\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; }
+  if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; }
   let mk = mk0; if (!mk){ const u = ' ' + d.toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' '; const f = BC.MAKES.find(m => u.includes(' ' + m + ' ')); if (f) mk = f; }
   return { desc:name, make:mk, changed:name !== d.toUpperCase().replace(/\s+/g, ' ') || mk !== mk0, known:true }; };

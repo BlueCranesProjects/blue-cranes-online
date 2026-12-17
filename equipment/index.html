@@ -572,9 +572,12 @@
   const NOREPAIR = /shackle|\bbow\b|eye\s*-?\s*bolt|eye\s*-?\s*nut|round\s*sling|endless|web\s*-?\s*sling|webbing|flat\s*sling|wire\s*rope\s*sling|^(?!.*chain).*\bslings?\b|harness|lanyard|fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i;
   // shelving gets its own TEST CERTIFICATE (Construction Regulations 11(2)) – the office's C124513 layout (rule: README "Shelving")
   const isShelving = r => /shel(f|v)|\brack(s|ing)?\b/i.test((r && r.desc) || '') && !isForklift(r);
-  const isInspCert = r => !isForklift(r) && !isShelving(r) && (isManCage(r) || isHarness(r) || isTackle(r) || !MACHINE.test(r.desc || ''));
+  // the office's choice per group wins (Admin → Settings → Descriptions → Certificates per group; rule: README "Certificates per group")
+  const certKind = r => (BC.certKindOf && r ? BC.certKindOf(groupOf(r), DESC_CFG) : '');
+  const isInspCert = r => { if (isForklift(r) || isShelving(r)) return false; const k = certKind(r); if (k) return k === 'insp';
+    return isManCage(r) || isHarness(r) || isTackle(r) || !MACHINE.test(r.desc || ''); };
   const isHarness = r => isFP(r);   // every fall protection item (FP-01 … FP-08) follows the safety harness rules
-  const isCertItem = r => !isForklift(r) && !!(r.desc || r.serial) && (isInspCert(r) || isShelving(r) || MACHINE.test(r.desc || ''));
+  const isCertItem = r => !isForklift(r) && !!(r.desc || r.serial) && (isInspCert(r) || isShelving(r) || MACHINE.test(r.desc || '') || certKind(r) === 'lt');
   // certificate numbers follow the item's place on the inventory (item 1 → C<job>/1); once given, a number stays with its item
   // inventory text in capitals (rule: README "Inventory – capitals"): a copy of the list for the PDFs and Excel, old entries included
   const upL = l => !l || !Array.isArray(l.rows) ? l : Object.assign({}, l, { rows:l.rows.map(r => { if (!r) return r; const o = Object.assign({}, r);
