@@ -7,7 +7,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
   const U = 'users/u-tiaanbccoza', D = '2026-12-16';
   const rows = [{ id:'r1', serial:'OC 1', desc:'OVERHEAD CRANE', make:'DEMAG', swl:'2000', status:'SAFE', t:1 },
-    { id:'r2', serial:'SB 1', desc:'SPREADER BEAM', swl:'3000', status:'SAFE', t:1 }, { id:'r3', serial:'SH 1', desc:'SHACKLE', swl:'4750', status:'SAFE', t:1 }];
+    { id:'r2', serial:'SB 1', desc:'SPREADER BEAM', swl:'3000', status:'SAFE', t:1 }, { id:'r3', serial:'SH 1', desc:'SHACKLE', swl:'4750', status:'SAFE', t:1 }, { id:'r4', serial:'FL 1', desc:'FORKLIFT', make:'TOYOTA', swl:'2500', status:'SAFE', t:1 }];
   const DB = { 'admins/a@bc.co.za':{ owner:true },
     'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'LMI 1', sig:SIG }], emails:['tiaan@bc.co.za'] },
     'settings/descNames':{ custom:[], extra:{ 'WINCH':['capstan'] }, learned:{} },
@@ -24,9 +24,9 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const certs = async () => { await open(); const [dl] = await Promise.all([a.waitForEvent('download', { timeout:60000 }), a.click('[data-certs="J-SE"]')]);
     const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'se-')), 'c.pdf'); await dl.saveAs(out); return { out, pages:execFileSync('pdftotext', ['-layout', out, '-']).toString().split('\f').filter(x => x.trim()) }; };
   const kind = p => /LOAD TEST CERTIFICATE/i.test(p) ? 'LT' : /INSPECTION CERTIFICATE/i.test(p) ? 'INSP' : '?';
-  const byItem = c => Object.fromEntries(c.pages.map(p => [(p.match(/(OC|SB|SH) 1/) || [''])[0], kind(p)]));
+  const byItem = c => Object.fromEntries(c.pages.map(p => [(p.match(/(OC|SB|SH|FL) 1/) || [''])[0], kind(p)]));
   let c = await certs(); let k = byItem(c);
-  check('before: crane on a load test certificate, spreader and shackle on inspection certificates', k['OC 1'] === 'LT' && k['SB 1'] === 'INSP' && k['SH 1'] === 'INSP', JSON.stringify(k));
+  check('before: crane on a load test certificate, spreader and shackle on inspection certificates', k['OC 1'] === 'LT' && k['SB 1'] === 'INSP' && k['SH 1'] === 'INSP' && !k['FL 1'], JSON.stringify(k));
   // ---- Settings → Descriptions ----
   await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500);
   check('every standard row has Use, Name, Group and Words to change', await a.locator('[data-dsn]').count() > 40 && await a.locator('[data-dsg]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dsw]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dso]').count() === await a.locator('[data-dsn]').count());
@@ -37,8 +37,8 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.fill('[data-dsw="JIB CRANE"]', 'jib, swing crane'); await a.dispatchEvent('[data-dsw="JIB CRANE"]', 'input');
   await a.uncheck('[data-dso="DAVIT"]'); await a.waitForTimeout(300);
   check('a changed row gets ↺', await a.locator('[data-dsr="CRAWL BEAM"]').count() === 1 && await a.locator('[data-dsr="DAVIT"]').count() === 1 && await a.locator('[data-dsr="SHACKLE"]').count() === 0);
-  check('Certificates per group: a choice per group (not forklifts)', await a.locator('[data-dck]').count() > 25 && await a.locator('[data-dck="Forklifts & stackers"]').count() === 0);
-  await a.selectOption('[data-dck="Shackles"]', 'lt'); await a.selectOption('[data-dck="Load beams & spreaders"]', 'lt'); await a.selectOption('[data-dck="Cranes & gantries"]', 'insp');
+  check('Certificates per group: a choice per group, forklifts and stackers included', await a.locator('[data-dck]').count() > 25 && await a.locator('[data-dck="Forklifts & stackers"]').count() === 1);
+  await a.selectOption('[data-dck="Shackles"]', 'lt'); await a.selectOption('[data-dck="Load beams & spreaders"]', 'lt'); await a.selectOption('[data-dck="Cranes & gantries"]', 'insp'); await a.selectOption('[data-dck="Forklifts & stackers"]', 'insp');
   if (SH){ await a.locator('[data-dsn="CRAWL BEAM"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-table.png' }); await a.locator('[data-dck="Shackles"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-certs.png' }); }
   await a.click('#dsSave'); await a.waitForTimeout(1500);
   const cfg = DB['settings/descNames'];
@@ -51,7 +51,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   // ---- certificates follow Certificates per group ----
   await a.click('[data-tab="jobs"]').catch(() => {}); await a.waitForTimeout(1200);
   c = await certs(); k = byItem(c);
-  check('after: shackle and spreader on load test certificates, crane on an inspection certificate', k['OC 1'] === 'INSP' && k['SB 1'] === 'LT' && k['SH 1'] === 'LT', JSON.stringify(k));
+  check('after: shackle and spreader on load test certificates, crane and forklift on inspection certificates', k['OC 1'] === 'INSP' && k['SB 1'] === 'LT' && k['SH 1'] === 'LT' && k['FL 1'] === 'INSP', JSON.stringify(k));
   if (SH) { try { execFileSync('pdftoppm', ['-r', '60', '-png', '-f', '3', '-l', '3', c.out, SH + '/std-cert']); } catch(e){} }
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);

@@ -1077,6 +1077,8 @@
   // 👷 Two technicians on one job (rule: README "Two technicians"): the office says which technician did which group, also after
   // sign-off; kept in office/job-gtech (the technician's own list is not changed) and put on the list by stampJob, so the
   // Certificates button, All files, Job PDF, the Print run and Client inventories' 📄 Cert all give the same names
+  // Certificates per group: "Inspection certificate" for Forklifts & stackers = no certificate from the forklift load test report
+  const flInspOff = () => !!(BC.certKindOf && BC.certKindOf('Forklifts & stackers', S.descCfg || BC.descCached()) === 'insp');
   function gtjBox(j, g){ const x = S.gtj, own = String(j.tech || '').toLowerCase(), techs = (S.techs || []).filter(t => t.name && String(t.email || '').toLowerCase() !== own);
     if (!x.groups) return `<div class="card" style="margin-top:6px;padding:10px">⏳ Loading the groups…</div>`;
     return `<div id="gtjBox" class="card" style="margin-top:6px;padding:12px;gap:8px;background:#F3F5F9"><b>👷 Who did which groups</b><span class="hint">Certificates of a group go in the name, signature and LMI number of the technician picked here. Default: ${esc(nameOf(j.tech) || 'the job technician')}.</span>
@@ -1289,7 +1291,7 @@
         if (which === 'certs' || which === 'all'){
           let prof = {}; prof = await profOf(g.uid);
           stampJob(l, j); l.techLmi = lmiFor(j.tech); const jut = await utFor(g.uid, l, null); const parts = await t.api.itemCertParts(l, { name:prof.name || nameOf(j.tech) || '', signature:prof.signature || '', lmi:l.techLmi }, jut);
-          if ((g.fl || []).some(r => r.state.type === 'LOAD TEST')){ const ft = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
+          if (!flInspOff() && (g.fl || []).some(r => r.state.type === 'LOAD TEST')){ const ft = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
             try { for (const r of g.fl.filter(r => r.state.type === 'LOAD TEST')){ const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.ut && l.ut.name), l.techLmi), fn = t.api.flCertNo && t.api.flCertNo(l, st); st.freq = Number(l.freq) === 3 ? 3 : 6; if (fn) st.f.cno = fn; const c = await ft.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } } finally { ft.done(); } }
           const f = await t.api.mergeCerts(l, parts); if (f) files.push(f); }
         // copy the files into this page before the hidden page is closed
@@ -1301,7 +1303,7 @@
       try { const reps = g.fl.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }));
         const flp = [];
         for (const r of reps){ const st = JSON.parse(JSON.stringify(r.state)); const a = await t.api.buildPdf(st); flp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
-          if (st.type === 'LOAD TEST' && !g.list){ const c = await t.api.buildCert(stWithUt(JSON.parse(JSON.stringify(r.state)), await utFor(g.uid, null, null), false, lmiFor(j.tech))); files.push({ blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
+          if (st.type === 'LOAD TEST' && !g.list && !flInspOff()){ const c = await t.api.buildCert(stWithUt(JSON.parse(JSON.stringify(r.state)), await utFor(g.uid, null, null), false, lmiFor(j.tech))); files.push({ blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
         if (flp.length) files.push(await onePdf(flp, packName('Forklift_reports', { job:j.card, customer:j.customer, date:j.date })));
       } finally { t.done(); }
     }
@@ -1462,7 +1464,7 @@
             if (r._cr){ const a = await cz.api.buildPdf(JSON.parse(JSON.stringify(r.state))); crp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
               if (cz.api.buildTechPdf && cz.api.needsTech(r.state)){ const b = await cz.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); tcp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } continue; }
             const a = await fk.api.buildPdf(JSON.parse(JSON.stringify(r.state))); flp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
-            if (r.state.type === 'LOAD TEST'){ if (jut === undefined) jut = await utFor(g.u.uid, null, null); const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.rows && l.ut && l.ut.name), l.techLmi), fn = l.rows && eq.api.flCertNo && eq.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; const c = await fk.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
+            if (r.state.type === 'LOAD TEST' && !flInspOff()){ if (jut === undefined) jut = await utFor(g.u.uid, null, null); const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.rows && l.ut && l.ut.name), l.techLmi), fn = l.rows && eq.api.flCertNo && eq.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; const c = await fk.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
           if (flp.length) await put(await onePdf(flp, packName('Forklift_reports', l)));
           if (crp.length) await put(await onePdf(crp, packName('Crane_hoist_reports', l)));
           if (tcp.length) await put(await onePdf(tcp, packName('TECHNICIAN_Crane_hoist_reports_for_quote', l)));
@@ -2824,9 +2826,9 @@
           <td><input data-dsw="${esc(n)}" value="${esc(stdText(n, re))}" aria-label="Words for ${esc(n)}" autocomplete="off" style="min-width:320px;width:100%"></td>
           <td>${ch ? `<button class="x" data-dsr="${esc(n)}" title="Back to the standard" aria-label="Back to the standard for ${esc(n)}">↺</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table></div></section>
-      <section class="card wide"><h2>Certificates per group</h2><span class="hint">Which certificate a group gets when the certificates are made (annual load test and inspection jobs). <b>Standard rule</b>: load test certificate for lifting machinery, inspection certificate for tackle, harnesses, man cages and the rest. Forklifts and stackers keep their own certificate.</span>
+      <section class="card wide"><h2>Certificates per group</h2><span class="hint">Which certificate a group gets when the certificates are made (annual load test and inspection jobs). <b>Standard rule</b>: load test certificate for lifting machinery, inspection certificate for tackle, harnesses, man cages and the rest. Forklifts and stackers: the load test certificate comes from their forklift report; Inspection certificate gives them an inspection certificate instead.</span>
         <div class="scroll"><table><thead><tr><th>Group</th><th>Certificate</th></tr></thead><tbody>
-        ${BC.GROUP_LIST.filter(g => g !== 'Forklifts & stackers').map(g => { const k = (e.certKind || {})[g] || ''; return `<tr><td><b>${esc(g.replace(/^FP-\d+\s+/, ''))}</b></td><td><select data-dck="${esc(g)}" aria-label="Certificate for ${esc(g)}" style="min-width:220px"><option value="" ${k ? '' : 'selected'}>Standard rule</option><option value="lt" ${k === 'lt' ? 'selected' : ''}>Load test certificate</option><option value="insp" ${k === 'insp' ? 'selected' : ''}>Inspection certificate</option></select></td></tr>`; }).join('')}
+        ${BC.GROUP_LIST.map(g => { const k = (e.certKind || {})[g] || ''; return `<tr><td><b>${esc(g.replace(/^FP-\d+\s+/, ''))}</b></td><td><select data-dck="${esc(g)}" aria-label="Certificate for ${esc(g)}" style="min-width:220px"><option value="" ${k ? '' : 'selected'}>Standard rule</option><option value="lt" ${k === 'lt' ? 'selected' : ''}>Load test certificate${g === 'Forklifts & stackers' ? ' (from the forklift report)' : ''}</option><option value="insp" ${k === 'insp' ? 'selected' : ''}>Inspection certificate</option></select></td></tr>`; }).join('')}
         </tbody></table></div></section>
       <section class="card wide" style="position:sticky;bottom:0;z-index:5"><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="dsSave" style="width:auto">Save</button><button class="btn secondary" id="dsUndo" style="width:auto">Undo changes</button><span class="hint" id="dsNote">${S.descDirty ? 'Not saved yet' : 'Saved – used by the next import and Tidy'}</span></div></section>
     </div></main>`; }
