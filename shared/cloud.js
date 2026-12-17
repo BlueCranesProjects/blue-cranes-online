@@ -84,7 +84,7 @@ window.Cloud = api;
     // Deleting a paper job writes its id into office/paper-deleted in the same batch. Before every write the deleted list is
     // read from the server, and the Firebase rules refuse any write to a deleted paper job – so a save still queued on an
     // offline computer can never bring it back. Older copies in one admin's own account are moved in once (and kept there).
-    const isOffice = id => /^eq-paper-/.test(id) || /^reg-edit-/.test(id) || id === 'paper-ut' || id === 'backup' || id === 'backup-daily' || id === 'backup-full' || id === 'backup-settings';   // reg-edit-…: admins' corrections to Client inventories
+    const isOffice = id => /^eq-paper-/.test(id) || /^reg-edit-/.test(id) || id === 'paper-ut' || id === 'job-gtech' || id === 'backup' || id === 'backup-daily' || id === 'backup-full' || id === 'backup-settings';   // reg-edit-…: admins' corrections to Client inventories
     const officeCol = () => F.collection(fs, 'office');
     const TOMB = 'paper-deleted';
     let gone = {};   // { 'eq-paper-…': deletedAt } – last known

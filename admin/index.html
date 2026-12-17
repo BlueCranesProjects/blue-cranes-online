@@ -901,7 +901,8 @@
   // multi-day jobs (rule: README "Multi-day jobs"): "Runs for" 1–10 working days; the technician's Continue tomorrow fills parts / cont
   // the task of a job (rule: README "Job task"): Inspection and Load test make certificates as always; the others make none
   // a list saved before its job had a task / 3-monthly setting: take them from the office's job (sched A_<job id>)
-  function stampJob(l, j){ if (!l) return l; if (!j && /^A_/.test(l.sched || '')) j = (S.jobs || []).find(x => x.id === l.sched.slice(2));
+  function stampJob(l, j){ if (!l) return l;
+    { const ov = l.id && S.jobGtech && S.jobGtech.lists && S.jobGtech.lists[l.id]; if (ov){ l.gtech = Object.assign({}, ov.gtech || {}); l.techsx = Object.assign({}, l.techsx || {}, ov.techsx || {}); } } if (!j && /^A_/.test(l.sched || '')) j = (S.jobs || []).find(x => x.id === l.sched.slice(2));
     if (j){ if (j.task) l.task = normTask(j.task); if (!l.freq && Number(j.freq) === 3) l.freq = 3; if (!l.sign && j.sign && j.task === 'Inspection') l.sign = true; } return l; }
   const FREQS = [[6, '6 monthly'], [3, '3 monthly']];
   const freqField0 = (id, attr, v, task) => BC.taskHasInv(task) ? `<div class="field"><label for="${id}">Inspections</label><select id="${id}" ${attr}="freq">${FREQS.map(([n, t]) => `<option value="${n}" ${n === (Number(v) || 6) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
@@ -1062,7 +1063,7 @@
     const nrep = repCount(g);
     const ltWarn = !j.unplanned && j.task && !BC.taskHasInv(j.task) && nrep ? `<div class="ltwarn" style="margin-top:6px;padding:8px 12px;border-radius:10px;background:#FFF4C2;border:1px solid #F5B826;color:#5A4300;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>⚠ ${nrep} ${nrep === 1 ? 'report' : 'reports'} done on ${/^[AEIOU]/i.test(normTask(j.task)) ? 'an' : 'a'} <b>${esc(normTask(j.task))}</b> job – it gets no certificates. Was it load tested?</span><button class="x" style="border-color:#7A5A00;color:#5A4300;background:#fff" data-addlt="${esc(j.id)}">＋ Add Load test</button></div>` : '';
     return ltWarn + `<div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap">${g.total ? (j.status === 'done' && g.done && g.open ? `<span class="pill ok">Inventory ${g.done} checked</span><span class="pill" style="background:#DCE8FB;color:#0B3575">${g.open} not found</span>` : `<span class="pill ${g.open ? 'warn' : 'ok'}">Inventory ${g.done} of ${g.total} checked</span>`) + (g.unsafe ? `<span class="pill bad">${g.unsafe} unsafe</span>` : '') : ''}
-      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇ Inventory PDF' : '⬇ Progress list (PDF)') + B('data-cen', j.status === 'done' ? '⬇ Excel' : '⬇ Progress list (Excel)') + (!j.task || BC.taskHasInv(j.task) ? B('data-certs', '⬇ Certificates') : '') : ''}
+      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇ Inventory PDF' : '⬇ Progress list (PDF)') + B('data-cen', j.status === 'done' ? '⬇ Excel' : '⬇ Progress list (Excel)') + (!j.task || BC.taskHasInv(j.task) ? B('data-certs', '⬇ Certificates') + B('data-gtj', '👷 Who did which groups') : '') : ''}
       ${nfl ? B('data-flpdf', `⬇ Forklift reports (${nfl})`) : ''}
       ${(g.cr || []).length ? B('data-crpdf', `⬇ Crane / hoist reports (${g.cr.length})`) : ''}
       ${(g.mc || []).length ? B('data-mcpdf', `⬇ Man cage reports (${g.mc.length})`) : ''}
@@ -1072,7 +1073,25 @@
       ${cardB}
       ${g.list && (g.list.rows || []).some(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB') && !r.pt && !r.tp && !/pallet\s*-?\s*(jack|truck|trolley)|hand\s*pallet|tipper/i.test(r.desc || '')) ? B('data-quotepdf', '⬇ Equipment for quote') : ''}
       ${ts}
-      ${g.total || nfl || (g.cr || []).length || (g.mc || []).length || (g.pt || []).length || (g.tp || []).length || (g.ms || []).length ? B('data-jobpdf', '🖨 Job PDF (print)') + B('data-allpdf', '⬇ All files (zip)') : ''}</div>`; }
+      ${g.total || nfl || (g.cr || []).length || (g.mc || []).length || (g.pt || []).length || (g.tp || []).length || (g.ms || []).length ? B('data-jobpdf', '🖨 Job PDF (print)') + B('data-allpdf', '⬇ All files (zip)') : ''}</div>${S.gtj && S.gtj.id === j.id ? gtjBox(j, g) : ''}`; }
+  // 👷 Two technicians on one job (rule: README "Two technicians"): the office says which technician did which group, also after
+  // sign-off; kept in office/job-gtech (the technician's own list is not changed) and put on the list by stampJob, so the
+  // Certificates button, All files, Job PDF, the Print run and Client inventories' 📄 Cert all give the same names
+  function gtjBox(j, g){ const x = S.gtj, own = String(j.tech || '').toLowerCase(), techs = (S.techs || []).filter(t => t.name && String(t.email || '').toLowerCase() !== own);
+    if (!x.groups) return `<div class="card" style="margin-top:6px;padding:10px">⏳ Loading the groups…</div>`;
+    return `<div id="gtjBox" class="card" style="margin-top:6px;padding:12px;gap:8px;background:#F3F5F9"><b>👷 Who did which groups</b><span class="hint">Certificates of a group go in the name, signature and LMI number of the technician picked here. Default: ${esc(nameOf(j.tech) || 'the job technician')}.</span>
+      ${x.groups.map(gr => `<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:140px"><b>${esc(gr.name)}</b> · ${gr.n} ${gr.n === 1 ? 'item' : 'items'}</span><select data-gtjg="${esc(gr.g)}" style="height:40px;border-radius:8px;min-width:180px"><option value="">${esc(nameOf(j.tech) || 'Job technician')}</option>${techs.map(t => `<option value="${esc(t.id)}" ${x.map[gr.g] === t.id ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' (LMI)' : ''}</option>`).join('')}</select></label>`).join('') || '<span class="hint">No items with certificates on this job.</span>'}
+      <div class="row" style="gap:8px"><button class="btn small" id="gtjSave">Save</button><button class="btn secondary small" id="gtjClose">Close</button></div></div>`; }
+  async function gtjOpen(id){ const g = S.invProg[id]; if (!g || !g.list) return; S.gtj = { id }; render();
+    const l = stampJob(JSON.parse(JSON.stringify(g.list))); const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.BCE.groupsOf && w.BCE, true);
+    try { S.gtj = { id, list:g.list.id, groups:t.api.groupsOf(l), map:Object.assign({}, l.gtech || {}) }; } finally { t.done(); } render(); const b = document.getElementById('gtjBox'); if (b) b.scrollIntoView({ block:'nearest' }); }
+  async function gtjSave(){ const x = S.gtj; if (!x || !x.list) return; const map = {}, sx = {};
+    app.querySelectorAll('[data-gtjg]').forEach(s => { if (s.value){ const t = (S.techs || []).find(y => y.id === s.value); if (t){ map[s.dataset.gtjg] = t.id; sx[t.id] = { name:t.name || '', sig:t.sig || '', lmi:t.lmi || '' }; } } });
+    let doc = null; try { doc = await window.Cloud.getItem('job-gtech'); } catch(e){}
+    doc = Object.assign({ lists:{} }, doc || S.jobGtech || {}, { kind:'jobgtech', savedAt:Date.now() }); doc.lists = Object.assign({}, doc.lists);
+    doc.lists[x.list] = { gtech:map, techsx:sx, at:Date.now(), by:window.Cloud.email(), name:meName() };
+    await window.Cloud.setItem('job-gtech', doc); S.jobGtech = doc; S.regSrc = null; S.gtj = null; render();
+    toast(Object.keys(map).length ? 'Saved – the certificates of those groups go in the other technician\'s name' : 'Saved – all certificates in the job technician\'s name'); }
   // client sign-offs (kept on the technician's inventory): the hidden report tools put the client's name + signature on the client's reports
   window.BC_SIGNOFFS = window.BC_SIGNOFFS || {}; S.signs = S.signs || {};
   const soCore = c => String(c || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '').toUpperCase();
@@ -1924,6 +1943,9 @@
       XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); download(wb, (job ? (job.customer || job.card) + ' ' : '') + 'census template.xlsx'); } catch(e){ toast('Could not make the template'); } };
     app.querySelectorAll('[data-cen]').forEach(b => b.onclick = () => censusOfJob(b.dataset.cen, b));
     app.querySelectorAll('[data-certs]').forEach(b => b.onclick = () => downloadJob(b.dataset.certs, 'certs', b));
+    app.querySelectorAll('[data-gtj]').forEach(b => b.onclick = () => { if (S.gtj && S.gtj.id === b.dataset.gtj){ S.gtj = null; render(); } else gtjOpen(b.dataset.gtj).catch(e => { console.error(e); S.gtj = null; render(); toast('Could not load the groups'); }); });
+    if (document.getElementById('gtjSave')) document.getElementById('gtjSave').onclick = () => gtjSave().catch(e => { console.error(e); toast('Could not save – check the connection'); });
+    if (document.getElementById('gtjClose')) document.getElementById('gtjClose').onclick = () => { S.gtj = null; render(); };
     app.querySelectorAll('[data-invpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.invpdf, 'inv', b));
     app.querySelectorAll('[data-crpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.crpdf, 'cr', b));
     app.querySelectorAll('[data-mcpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.mcpdf, 'mc', b));
@@ -2891,6 +2913,7 @@
     try { S.bkSet = await window.Cloud.getItem('backup-settings'); } catch(e){ S.bkSet = null; }
     try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; }
     await loadTechs(); await loadLayouts();
+    try { S.jobGtech = await window.Cloud.getItem('job-gtech'); } catch(e){ S.jobGtech = null; }
     if (S.tab === 'admins' && !S.owner) S.tab = 'techs';
     await refreshUsers(); await refreshJobs(); const y0 = window.scrollY; render();
     try { sessionStorage.setItem(cacheK, JSON.stringify({ jobs:S.jobs, users:S.users.map(u => ({ uid:u.uid, email:u.email, name:u.name || '' })) })); } catch(e){}
