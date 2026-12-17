@@ -22,6 +22,22 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await a.click('#newsOk'); await a.evaluate(() => localStorage.removeItem('bco-news-seen')); await a.goto(B + 'admin/'); await a.waitForTimeout(5000);
   const first = await a.innerText('#newsBox').catch(() => '');
   check('a computer that never looked: only the latest version', first.includes(vs[0]) && !first.includes('\n' + vs[1] + '\n'), first.split('\n').slice(0, 4).join(' | '));
+  // the technician's phone: the changes for technicians since the phone last looked (versions with nothing for them are left out)
+  const t = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:860 } });
+  await fake(t, { 'users/u-tiaanbccoza':{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, 'users/u-tiaanbccoza/items/profile':{ kind:'profile', name:'Tiaan van Tonder', signature:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' } });
+  await t.addInitScript(() => { window.__noNews = false; }); await t.route(/fonts\.g/, r => r.abort());
+  const p = await t.newPage(); p.on('pageerror', e => errs.push(String(e)));
+  await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('tiaan@bc.co.za', 'x'); }); await p.waitForTimeout(800);
+  const tv = await (async () => { await p.goto(B + 'shared/news.js'); return p.evaluate(() => { eval(document.body.innerText); return window.BC_NEWS.map(n => ({ v:n.v, t:!!(n.tech && n.tech.length) })); }); })();
+  const old = tv.find((n, i) => i >= 3 && n.t) || tv[tv.length - 1];
+  await p.goto(B); await p.evaluate(v => localStorage.setItem('bco-news-seen-tech', v), old.v); await p.goto(B + 'timesheet/'); await p.waitForTimeout(3500);
+  const tb = await p.innerText('#newsBox').catch(() => '');
+  const want = tv.slice(0, tv.findIndex(n => n.v === old.v)).filter(n => n.t).map(n => n.v), skip = tv.slice(0, tv.findIndex(n => n.v === old.v)).filter(n => !n.t).map(n => n.v);
+  check('phone: What\'s new shows the technician changes since last time', want.length && want.every(v => tb.includes(v)) && skip.every(v => !tb.includes('\n' + v + '\n')), want.join(',') + ' | ' + tb.split('\n').slice(0, 4).join(' | '));
+  if (SH) await p.screenshot({ path:SH + '/news-tech.png' });
+  await p.click('#newsOk'); await p.goto(B + 'timesheet/'); await p.waitForTimeout(3000);
+  check('phone: not shown again after Got it', !(await p.locator('#newsBox').count()));
+  await t.close();
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
