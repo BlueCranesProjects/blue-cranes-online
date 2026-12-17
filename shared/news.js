@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice (short, plain words).
 window.BC_NEWS = [
+  { v:'17 Dec (B)', office:[
+    'Pay: a public holiday on a weekday that was not worked now counts 8 h normal in the technician\'s pay period and hours report (PAID HOLIDAY). Worked: only the worked hours, at double.' ] },
   { v:'17 Dec (A)', office:[
     'New: this What\'s new box. It shows once after every update; the 🆕 button at the top opens it again.' ] },
   { v:'16 Dec (C)', office:[
