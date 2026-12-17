@@ -459,6 +459,13 @@
       else if (m < NORMAL_FROM) { if (EARLY_IS_OT) z.ot += len; else z.normal += len; }
       else z.normal += len; }
     return z; }
+  // a public holiday on a weekday (rule: README "Pay rules"): not worked → 8 h paid at normal rate; worked → the worked hours at double (payHours)
+  const HOL_PAID = 8;
+  const paidHoliday = k => { const wd = new Date(k + 'T12:00:00').getDay(); if (wd === 0 || wd === 6 || !holidayName(k) || k > todayKey()) return false;
+    const z = payHours(state.sheets[k], k); return !(z.normal + z.ot + z.dbl); };
+  function dayPay(k){ return paidHoliday(k) ? { normal:HOL_PAID, ot:0, dbl:0, paidHol:true } : payHours(state.sheets[k], k); }
+  const holPay = (from, to) => { const z = { normal:0, ot:0, dbl:0 }; for (let k = from; k <= to; k = addDays(k, 1)) if (paidHoliday(k)) z.normal += HOL_PAID; return z; };
+  const holDays = (from, to) => { const out = []; for (let k = from; k <= to; k = addDays(k, 1)) if (paidHoliday(k)) out.push(k); return out; };
   // Blue Cranes pay dates (from finance's PAY DATES lists): per month the pay day, the closing date (last day of the hours) and the day the hours are needed
   const PAY_DATES = {
     '2025-01':[24,20,21], '2025-02':[25,20,21], '2025-03':[25,20,21], '2025-04':[25,22,23], '2025-05':[23,21,22], '2025-06':[25,19,20],
@@ -1379,11 +1386,12 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     const now = new Date(); const ym = state.histMonth || (now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'));
     const keys = all.filter(k=>k.startsWith(ym));
     const month = keys.map(k=>state.sheets[k]);
-    const pay = keys.reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, Object.assign({}, coPay(ym + '-01', ym + '-31')));
+    const ymEnd = addDays(ym + '-01', new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate() - 1), hp = holPay(ym + '-01', ymEnd);
+    const pay = keys.reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, (z => { z.normal += hp.normal; return z; })(Object.assign({}, coPay(ym + '-01', ym + '-31'))));
     const mDate = new Date(ym + '-15T12:00:00'), shift = n => { const d = new Date(mDate); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + p2(d.getMonth() + 1); };
     const nowYm = now.getFullYear()+'-'+p2(now.getMonth()+1);
     const tk = todayKey(), pym = state.payYm || payMonthOf(tk), pp = payPeriod(pym);
-    const ppay = pp ? all.filter(k => k >= pp.from && k <= pp.to).reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; t.n++; return t; }, Object.assign({ n:0 }, coPay(pp.from, pp.to))) : null;
+    const ppay = pp ? all.filter(k => k >= pp.from && k <= pp.to).reduce((t, k) => { const z = payHours(state.sheets[k], k); t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; t.n++; return t; }, (z => { z.normal += holPay(pp.from, pp.to).normal; return z; })(Object.assign({ n:0 }, coPay(pp.from, pp.to)))) : null;
     const dShort = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short' });
     const daysTo = k => Math.round((new Date(k + 'T12:00:00') - new Date(tk + 'T12:00:00')) / 864e5);
     const needTxt = pp ? (() => { const n = daysTo(pp.need); return n > 1 ? 'in ' + n + ' days' : n === 1 ? 'tomorrow' : n === 0 ? 'today' : 'done'; })() : '';
@@ -1411,7 +1419,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
             <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">${esc([w.j.card, w.j.customer || w.j.desc].filter(Boolean).join(' · '))}</span><span class="pill warn">Sign now ›</span></span>
             <span class="hint" style="color:var(--label)">${esc(niceDate(w.k))}${w.j.site ? ' · ' + esc(w.j.site) : ''}</span></button>
             <button type="button" class="btn secondary" data-wpaper="${esc(w.k)}|${w.i}" style="height:40px;font-size:14px;border-width:1.5px">✓ Signed on paper</button></div>`).join('') : '<div class="empty">Every finished job is signed. 👍</div>'}`
-        : state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : (keys.length || coHistoryRows(ym)) ? coHistoryRows(ym) + keys.map(k=>{ const s = state.sheets[k]; const f = condFlags(s);
+        : state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : (keys.length || coHistoryRows(ym) || holDays(ym + '-01', ymEnd).length) ? coHistoryRows(ym) + keys.concat(holDays(ym + '-01', ymEnd).filter(k => !keys.includes(k)).map(k => 'H:' + k)).sort((x, y) => y.replace('H:', '').localeCompare(x.replace('H:', ''))).map(k=>{ if (k.startsWith('H:')) return holRows(k.slice(2)); const s = state.sheets[k]; const f = condFlags(s);
         const km = (s.lastOdo? Number(s.lastOdo):lastOdo(s)) - Number(s.firstOdo);
         let pill = s.status!=='submitted' ? '<span class="pill prog">In progress</span>' : f.x.length ? `<span class="pill bad">X · ${esc(f.x.join(', '))}</span>` : f.w.length ? `<span class="pill warn">W · ${esc(f.w.join(', '))}</span>` : '<span class="pill ok">All A</span>';
         return `<button class="job" data-detail="${k}" style="flex-direction:column;align-items:stretch;gap:8px">
@@ -1598,6 +1606,10 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">📞 ${esc(niceDate(c.date))} · Callout</span>${c.status === 'done' ? '<span class="pill ok">Done</span>' : '<span class="pill prog">Busy</span>'}</span>
       <span class="hint" style="color:var(--label)">${esc([c.card, c.customer, c.site].filter(Boolean).join(' · ') || 'No client yet')}${z.km != null ? ' · ' + fmtKm(z.km) + ' km' : ''}</span>
       ${payLine(z.pay) ? `<span class="hint" style="color:var(--navyDeep);font-weight:600">${esc(c.homeOut || '')}–${esc(c.homeIn || '')} · ${esc(payLine(z.pay))}</span>` : ''}</button>`; }).join(''); }
+  // paid public holidays (not worked) in the History list
+  const holRows = k => [k].map(k => `<div class="job" style="flex-direction:column;align-items:stretch;gap:6px;border-left:5px solid var(--yellow);cursor:default">
+      <span style="font-size:15px;font-weight:700">🎉 ${esc(niceDate(k))} · ${esc(holidayName(k))}</span>
+      <span class="hint" style="color:var(--navyDeep);font-weight:600">Public holiday – ${HOL_PAID} h paid (normal)</span></div>`).join('');
   const coPay = (from, to) => coList().filter(c => c.date >= from && c.date <= to).reduce((t, c) => { const z = coCalc(c).pay; t.normal += z.normal; t.ot += z.ot; t.dbl += z.dbl; return t; }, { normal:0, ot:0, dbl:0 });
 
   // ---------- account, backup, install ----------
@@ -1915,10 +1927,10 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       let y = top(); const tot = { normal:0, ot:0, dbl:0 }; doc.setFont('courier', 'normal'); doc.setFontSize(9.5);
       for (let k = from; k <= to; k = addDays(k, 1)){
         if (y > 275){ doc.addPage(); y = top(); doc.setFont('courier', 'normal'); doc.setFontSize(9.5); }
-        const sh = state.sheets[k], z = payHours(sh, k), hol = holidayName(k), d = new Date(k + 'T12:00:00');
+        const sh = state.sheets[k], z = dayPay(k), hol = holidayName(k), d = new Date(k + 'T12:00:00');
         const ds = d.toLocaleDateString('en-ZA', { weekday:'short' }) + ' ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
         const clk = sh && sh.clockIn ? 'IN-' + sh.clockIn + '  OUT-' + (sh.clockOut || '–') : '';
-        doc.setFont('courier', 'normal'); doc.text(ds, X.date, y); doc.text(clk + (hol ? (clk ? '   ' : '') + hol : ''), X.clk, y);
+        doc.setFont('courier', 'normal'); doc.text(ds, X.date, y); doc.text(z.paidHol ? 'PAID HOLIDAY  ' + hol : clk + (hol ? (clk ? '   ' : '') + hol : ''), X.clk, y);
         doc.text(hm(z.normal), X.nor + 18, y, { align:'right' }); doc.text(hm(z.ot), X.ot + 18, y, { align:'right' }); doc.text(hm(z.dbl), X.dbl + 18, y, { align:'right' });
         tot.normal += z.normal; tot.ot += z.ot; tot.dbl += z.dbl; y += 6.2;
         // standby callouts on that day: their own line (home → site → home)
@@ -1931,7 +1943,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       doc.setFont('courier', 'bold'); doc.text(hm(tot.normal), X.nor + 18, y + 2, { align:'right' }); doc.text(hm(tot.ot), X.ot + 18, y + 2, { align:'right' }); doc.text(hm(tot.dbl), X.dbl + 18, y + 2, { align:'right' });
       doc.setLineDashPattern([1, 1], 0); doc.line(X.nor - 4, y + 5, R, y + 5); doc.setLineDashPattern([], 0);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90, 90, 90);
-      doc.text(doc.splitTextToSize('From the Blue Cranes Online time sheet. Normal 07:30–15:30 weekdays; OT 1.5 from 15:30 until midnight and on Saturdays; OT 2 from midnight until 07:00 and on Sundays and public holidays. Days without a time sheet are left blank.', R - L), L, y + 13);
+      doc.text(doc.splitTextToSize('From the Blue Cranes Online time sheet. Normal 07:30–15:30 weekdays; OT 1.5 from 15:30 until midnight and on Saturdays; OT 2 from midnight until 07:00 and on Sundays and public holidays (hours worked). A public holiday on a weekday that was not worked: 8 h normal. Other days without a time sheet are left blank.', R - L), L, y + 13);
       const fn = 'Hours_' + (name || 'technician').replace(/[^\w]+/g, '_') + '_' + from + '_to_' + to + '.pdf'; const blob = doc.output('blob');
       if (asBlob) return { blob, name:fn, tot };
       await saveFile(blob, fn, 'application/pdf', 'Hours report');
