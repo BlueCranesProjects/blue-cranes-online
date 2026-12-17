@@ -7,7 +7,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
   const U = 'users/u-tiaanbccoza', D = '2026-12-16';
   const rows = [{ id:'r1', serial:'OC 1', desc:'OVERHEAD CRANE', make:'DEMAG', swl:'2000', status:'SAFE', t:1 },
-    { id:'r2', serial:'SH 1', desc:'SHACKLE', swl:'3250', status:'SAFE', t:1 }, { id:'r3', serial:'SH 2', desc:'SHACKLE', swl:'4750', status:'SAFE', t:1 }];
+    { id:'r2', serial:'SH 1', desc:'SHACKLE', swl:'3250', status:'SAFE', t:1 }, { id:'r3', serial:'SH 2', desc:'SHACKLE', swl:'4750', status:'SAFE', t:1 }, { id:'r4', serial:'EB 1', desc:'EYE BOLT', swl:'500', t:1 }];
   const DB = { 'admins/a@bc.co.za':{ owner:true },
     'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'LMI 1', sig:SIG }, { id:'t2', name:'Piet Pompies', email:'piet@bc.co.za', lmi:'LMI 2', sig:SIG }], emails:['tiaan@bc.co.za', 'piet@bc.co.za'] },
     [U]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
@@ -28,9 +28,11 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('the job has 👷 Who did which groups', await a.locator('[data-gtj="J-2T"]').count() === 1);
   await a.click('[data-gtj="J-2T"]'); await a.waitForTimeout(4000); await open(); await a.waitForSelector('#gtjBox', { timeout:20000 });
   const gl = await a.$$eval('[data-gtjg]', s => s.map(x => x.dataset.gtjg + ':' + [...x.options].map(o => o.textContent).join('/')));
-  check('one picker per group, the other technician to pick (not the job technician)', gl.length === 2 && gl.every(x => /Piet Pompies/.test(x) && (x.match(/Tiaan/g) || []).length === 1), gl.join(' | '));
+  check('one picker per group with Safe / Unsafe items (eye bolt not done: not shown), the other technician to pick (not the job technician)', gl.length === 2 && gl.every(x => /Piet Pompies/.test(x) && (x.match(/Tiaan/g) || []).length === 1), gl.join(' | '));
   const sh = await a.$$eval('[data-gtjg]', s => s.map(x => x.dataset.gtjg).find(g => /shackle/i.test(g)));
-  await a.selectOption('[data-gtjg="' + sh + '"]', 't2');
+  await a.check('[data-gtjc="' + sh + '"]'); check('ticking shows 1 ticked and frees Set ticked groups', (await a.textContent('#gtjN')) === '1 ticked' && !(await a.isDisabled('#gtjSet')));
+  await a.selectOption('#gtjTo', 't2'); await a.click('#gtjSet'); await a.waitForTimeout(200);
+  check('Set ticked groups puts Piet on the ticked group only', await a.inputValue('[data-gtjg="' + sh + '"]') === 't2' && (await a.$$eval('[data-gtjg]', s => s.filter(x => x.value === 't2').length)) === 1);
   if (SH) await a.locator('#gtjBox').screenshot({ path:SH + '/gtj-box.png' });
   await a.click('#gtjSave'); await a.waitForTimeout(1500);
   const ov = DB['office/job-gtech']; check('saved in the office (not on the technician\'s list)', ov && ov.lists && ov.lists[D + '_C125400'] && ov.lists[D + '_C125400'].gtech[sh] === 't2' && !DB[U + '/items/eq-' + D + '_C125400'].gtech, JSON.stringify(ov && ov.lists));

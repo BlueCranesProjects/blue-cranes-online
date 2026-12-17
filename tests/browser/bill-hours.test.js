@@ -26,6 +26,7 @@ const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
     check(`${tm} min travel, ${Math.round(site * 60)} min on site → travel ${wantT}, site ${wantS}`, v.includes('travel=' + wantT) && v.includes('site=' + wantS) && v.includes('work=0:00'), v.join(' '));
     if (tm === 15){ await p.fill('[data-tm="0"][data-k="work"]', '1:30'); await p.locator('[data-tm="0"][data-k="work"]').dispatchEvent('change'); await p.waitForTimeout(200);
       check('workshop hours typed in are added to the total (1 + 3 + 1:30 = 5:30)', await p.innerText('#tt0') === '5:30', await p.innerText('#tt0')); }
+    if (tm === 15){ const m = await p.innerText('main'); check('breakdown: no File box (file updated / new file needed)', !/File updated|New file needed/i.test(m) && /TIME RECORD/i.test(m)); if (process.env.SHOT_DIR) await p.screenshot({ path:process.env.SHOT_DIR + '/bd-signoff.png', fullPage:true }); }
     if (tm === 15) check('real times shown under the table', /Real times: .*0:15 travel one way, 2:10 on site/.test(await p.innerText('main')), (await p.innerText('main')).match(/From your time sheet[^\n]*/)?.[0]);
     if (errs.length) check('no page errors', false, errs.join(' | '));
     await ctx.close(); }

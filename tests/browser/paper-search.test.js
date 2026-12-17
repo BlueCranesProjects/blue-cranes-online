@@ -17,15 +17,17 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     const look = await p.$eval('#pjQ', e => { const s = getComputedStyle(e); return { h:e.getBoundingClientRect().height, r:s.borderTopLeftRadius, icon:/svg/.test(s.backgroundImage), right:e.getBoundingClientRect().right <= innerWidth }; });
     check(w + ' px: Paper jobs has a search box with the same look as the others (46 px, rounded, magnifier, fits)', look.h === 46 && look.r === '10px' && look.icon && look.right, JSON.stringify(look));
     check(w + ' px: all 3 paper jobs listed', await n() === 3);
+    // the list updates a moment after typing: wait (up to 6 s) for the count instead of a fixed pause
+    const nIs = async k => { for (let i = 0; i < 30; i++){ if (await n() === k) return true; await p.waitForTimeout(200); } return false; };
     const typ = async v => { await p.fill('#pjQ', ''); await p.click('#pjQ'); await p.keyboard.type(v, { delay:20 }); await p.waitForTimeout(300); };
-    await typ('tulbagh'); check(w + ' px: client name → 1 (Tulbagh)', await n() === 1 && /TULBAGH/.test(await p.innerText('main')) && /1 of 3 paper jobs/.test(await p.innerText('main')));
-    await typ('6103'); check(w + ' px: job number → 1 (Distell)', await n() === 1 && /DISTELL/.test(await p.innerText('main')));
-    await typ('tiaan'); check(w + ' px: technician → 2', await n() === 2);
-    await typ('sw-002'); check(w + ' px: item number → 1 (Spier)', await n() === 1 && /SPIER/.test(await p.innerText('main')));
-    await typ('tiaan paarl'); check(w + ' px: two words → both must match (Distell)', await n() === 1 && /DISTELL/.test(await p.innerText('main')));
+    await typ('tulbagh'); check(w + ' px: client name → 1 (Tulbagh)', await nIs(1) && /TULBAGH/.test(await p.innerText('main')) && /1 of 3 paper jobs/.test(await p.innerText('main')));
+    await typ('6103'); check(w + ' px: job number → 1 (Distell)', await nIs(1) && /DISTELL/.test(await p.innerText('main')));
+    await typ('tiaan'); { const ok = await nIs(2); check(w + ' px: technician → 2', ok, ok ? '' : 'box: "' + await p.inputValue('#pjQ') + '", shown ' + await n()); }
+    await typ('sw-002'); check(w + ' px: item number → 1 (Spier)', await nIs(1) && /SPIER/.test(await p.innerText('main')));
+    await typ('tiaan paarl'); check(w + ' px: two words → both must match (Distell)', await nIs(1) && /DISTELL/.test(await p.innerText('main')));
     check(w + ' px: typing keeps the cursor in the box', await p.evaluate(() => document.activeElement && document.activeElement.id === 'pjQ'));
-    await typ('xyz'); check(w + ' px: nothing found says so', await n() === 0 && /Nothing found for “xyz”/.test(await p.innerText('main')));
-    await p.fill('#pjQ', ''); await p.locator('#pjQ').dispatchEvent('input'); await p.waitForTimeout(300); check(w + ' px: cleared → all 3 again', await n() === 3);
+    await typ('xyz'); check(w + ' px: nothing found says so', await nIs(0) && /Nothing found for “xyz”/.test(await p.innerText('main')));
+    await p.fill('#pjQ', ''); await p.locator('#pjQ').dispatchEvent('input'); await p.waitForTimeout(300); check(w + ' px: cleared → all 3 again', await nIs(3));
     check(w + ' px: page not wider than the screen; no page errors', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && !errs.length, errs.join(' | '));
     await ctx.close(); }
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
