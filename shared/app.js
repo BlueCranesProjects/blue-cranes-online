@@ -605,3 +605,41 @@
   // Offline support for the whole app
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register(BC.home + 'sw.js', { scope: BC.home }).catch(() => {});
 })();
+
+// ---------- standard item descriptions (rule: README "Standard descriptions") ----------
+// "crawl beam", "load beam complete with crawl", "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" → CRAWL BEAM; a known make goes to Manufacturer.
+// Checked in this order (the first that fits wins); the office's own names and "also called" words (Admin → Settings → Descriptions) come first.
+BC.STD_NAMES = [
+  ['CRAWL BEAM', 'crawl|craw\\s*beam'], ['SPREADER BEAM', 'spreader'], ['LIFTING FRAME', 'lifting\\s*frame'], ['LOAD BEAM', 'load\\s*beam|lifting\\s*beam|lift\\s*beam'],
+  ['MAN CAGE', 'man\\s*-?\\s*cage|personnel\\s*(cage|basket)|man\\s*basket|work\\s*cage'], ['SCISSOR LIFT', 'scissor'], ['CHERRY PICKER', 'cherry\\s*picker'],
+  ['OVERHEAD CRANE', 'overhead|o\\s*\\/\\s*h\\s*crane|\\beot\\b|bridge\\s*crane'], ['GANTRY CRANE', 'gantry'], ['JIB CRANE', '\\bjib\\b'], ['ENGINE CRANE', 'engine\\s*(crane|hoist|lift)'],
+  ['A-FRAME', '\\ba\\s*-?\\s*frame'], ['DAVIT', 'davit'], ['MONORAIL', 'monorail|runway'],
+  ['ELECTRIC CHAIN HOIST', 'electric[\\s\\S]*hoist|hoist[\\s\\S]*electric|\\belec\\b[\\s\\S]*hoist'], ['CHAIN BLOCK', 'chain\\s*block|\\bc\\s*\\/\\s*b\\b|block\\s*(and|&)\\s*tackle|hand\\s*chain\\s*hoist'],
+  ['LEVER HOIST', 'lever|ratchet\\s*hoist|come\\s*-?\\s*along|pull\\s*-?\\s*lift'], ['TIRFOR', 'tirfor|tifor'], ['WINCH', 'winch'],
+  ['BEAM TROLLEY', 'trolley'], ['BEAM CLAMP', '(beam|girder)\\s*clamp'], ['PLATE CLAMP', 'plate\\s*(clamp|lifter)'], ['DRUM CLAMP', 'drum\\s*(clamp|lifter)'], ['DRUM HANDLER', 'drum\\s*handler'],
+  ['SHACKLE BOW', 'bow\\s*shackle|shackle[\\s\\S]*\\bbow\\b|^\\s*bow\\b'], ['SHACKLE DEE', 'dee\\s*shackle|shackle[\\s\\S]*\\bdee\\b|\\bd\\s*-?\\s*shackle|^\\s*dee\\b'], ['SHACKLE', 'shackle'],
+  ['EYE BOLT', 'eye\\s*-?\\s*bolt'], ['EYE NUT', 'eye\\s*-?\\s*nut'],
+  ['ROUND SLING', 'round\\s*sling|endless'], ['WEB SLING', '\\bweb|flat\\s*sling|webbing'], ['CHAIN SLING', 'chain\\s*sling|chain[\\s\\S]*\\bleg'], ['WIRE ROPE SLING', 'wire|\\bswr\\b|rope\\s*sling'],
+  ['MASTER LINK', 'master\\s*link'], ['SWIVEL', 'swivel'], ['TURNBUCKLE', 'turnbuckle|rigging\\s*screw'],
+  ['FULL BODY HARNESS', 'harness'], ['DOUBLE LANYARD', '(double|twin|\\by)\\s*-?\\s*lanyard'], ['LANYARD', 'lanyard'], ['INERTIA REEL', 'inertia|self[\\s-]*retract|\\bsrl\\b|fall\\s*arrest'],
+  ['FORKLIFT', 'fork\\s*-?\\s*lift|reach\\s*truck'], ['STACKER', 'stacker'], ['PALLET TRUCK', 'pallet\\s*(truck|jack|lifter)'], ['BIN TIPPER', 'bin\\s*tip'],
+  ['HOOK', 'hook']];
+// slings keep their number of legs: CHAIN SLING 2 LEG
+BC.STD_LEGS = ['CHAIN SLING', 'WIRE ROPE SLING'];
+BC.MAKES = ['GUNNEBO', 'YALE', 'KITO', 'CROSBY', 'VITAL', 'HITACHI', 'DEMAG', 'STAHL', 'ABUS', 'KONECRANES', 'HADEF', 'LIFTKET', 'PFEIFER', 'CAMLOK', 'TOYOTA', 'HYSTER', 'LINDE', 'JUNGHEINRICH',
+  'STILL', 'CROWN', 'NISSAN', 'TCM', 'MITSUBISHI', 'DOOSAN', 'HELI', 'HANGCHA', 'PLANETA', 'ELEPHANT', 'TIGER', 'GIS', 'SWF', 'MSA', 'DBI', 'PETZL', 'KARAM', 'DROMEX', 'TRACTEL', 'BRIDON', 'CASAR',
+  'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
+// cfg (settings/descNames): { custom:[{ name, also:[words] }], extra:{ NAME:[words] } } – the office's names first, then the standard list with the office's extra words
+BC.stdList = cfg => { const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  const words = list => (list || []).map(w => String(w || '').trim()).filter(Boolean).map(esc);
+  const out = []; ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });
+  BC.STD_NAMES.forEach(([n, re]) => { const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([n, w.join('|'), true]); });
+  BC.STD_NAMES.forEach(([n, re]) => out.push([n, re, false]));
+  return out.map(([n, re, own]) => ({ name:n, re:new RegExp(re, 'i'), own })); };
+// → { desc, make, changed, known } – desc unchanged when nothing fits (known:false)
+BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
+  const hit = (list || BC.stdList(null)).find(e => e.re.test(d)); if (!hit) return { desc:d, make:mk0, changed:false, known:false };
+  let name = hit.name;
+  if (BC.STD_LEGS.includes(name)){ const m = /(\d)\s*-?\s*(leg|lg)\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; }
+  let mk = mk0; if (!mk){ const u = ' ' + d.toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' '; const f = BC.MAKES.find(m => u.includes(' ' + m + ' ')); if (f) mk = f; }
+  return { desc:name, make:mk, changed:name !== d.toUpperCase().replace(/\s+/g, ' ') || mk !== mk0, known:true }; };
