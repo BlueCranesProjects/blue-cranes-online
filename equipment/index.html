@@ -1028,7 +1028,7 @@
         // tackle, slings, harnesses and other small equipment (no report needed): mark the whole group Safe in one go
         // the actions at the top of an open group: rename it (this job), mark all Safe
         const bulkBtn = (k, g, rs) => { const n = k === 'todo' ? rs.filter(([r]) => canBulk(r)).length : 0;
-          return `<div class="gbulk">${n >= 2 ? `<button type="button" class="btn secondary small" data-allsafe="${esc(g)}">✓ Mark all ${n} Safe</button>` : ''}<button type="button" class="btn secondary small gren" data-gren="${esc(g)}">✎ Rename group</button>${PAPER ? gTechPick(g) : ''}</div>`; };
+          return `<div class="gbulk">${n >= 2 ? `<button type="button" class="btn secondary small" data-allsafe="${esc(g)}">✓ Mark all ${n} Safe</button>` : ''}<button type="button" class="btn secondary small gren" data-gren="${esc(g)}">✎ Rename group</button>${gTechPick(g)}</div>`; };
         // big inventories: an open group shows its items a page at a time (rule: README "Inventory – big lists in pages"), so the phone stays quick
         const PAGE = 10; S.more = S.more || {};
         const lim = (gk, rs) => { let n = S.more[gk] || PAGE; const f = rs.findIndex(([r]) => r.id === S.focusId); if (f >= n) n = Math.ceil((f + 1) / PAGE) * PAGE; return n; };
@@ -2051,8 +2051,11 @@
   }
   // paper jobs with more than one technician on site (rule: README "Two technicians"): a group can be in another technician's name
   const gTechOf = (l, r) => { const id = l && l.gtech && l.gtech[groupOf(r)]; const t = id && l.techsx && l.techsx[id]; return t && t.name ? t : null; };
+  // 👷 who did a group (rule: README "Two technicians"): on paper jobs and phone jobs; the phone's own technician is the default
   function gTechPick(g){ const l = S.cur; const list = (window.BC && BC.techs ? BC.techs() : []) || [], id = (l.gtech || {})[g] || '';
-    return `<label class="gtech">👷 <select data-gtech="${esc(g)}" aria-label="Technician for this group"><option value="">${esc(l.tech || 'Job technician')}</option>${list.filter(t => t.id !== l.techRec && t.name).map(t => `<option value="${esc(t.id)}" ${t.id === id ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' (LMI)' : ''}</option>`).join('')}</select></label>`; }
+    const me = !PAPER && window.Cloud && Cloud.email ? Cloud.email() : '', meName = !PAPER && S.profile && S.profile.name || '';
+    if (!list.length) return '';
+    return `<label class="gtech">👷 <select data-gtech="${esc(g)}" aria-label="Technician for this group"><option value="">${esc(l.tech || meName || 'Job technician')}</option>${list.filter(t => t.id !== l.techRec && t.name && !(me && String(t.email || '').toLowerCase() === me)).map(t => `<option value="${esc(t.id)}" ${t.id === id ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' (LMI)' : ''}</option>`).join('')}</select></label>`; }
   function harnessPage(doc, l, r, no, tech, sigImg, dots, forceKind, techLmi, sigSmall){
     const kind = forceKind || (isManCage(r) ? 'mc' : isHarness(r) ? 'h' : isTackle(r) ? 't' : 'g'), tackle = kind === 't';
     const INK = [20, 24, 40], RED = [190, 30, 30], GREEN = [0, 0, 0], L = 20, R = 190, U = s => String(s || '').toUpperCase(), unsafe = r.status === 'UNSAFE';
@@ -2355,7 +2358,7 @@
       // a job the client has not signed (rule: README "Job card – Admin download"): the card as the sign-off screen would fill it in, without the client's name and signature
       draftCard: (l, sheets, tech) => { const t = taskOf(l), type = CARD_TYPES.includes(t) ? t : 'Inspection', order = String(l.order || '').trim(), on = type !== DELIV && autoTime(l, type, order);
         return { type, order, reportTo:String(l.contact || '').trim(), equipment:cardEquip(l), work:cardWork(l, type), materials:[], fileUpd:'', newFile:'', timeOn:on, time:on ? cardTimes(l, sheets) : [],
-          site:l.location || '', tech:(tech && tech.name) || l.tech || '', techSig:(tech && tech.signature) || '' }; }, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), setSigns: m => { S.signExt = m || null; },
+          site:l.location || '', tech:(tech && tech.name) || l.tech || '', techSig:(tech && tech.signature) || '' }; }, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), groupsOf: l => { const m = new Map(); (l.rows || []).forEach(r => { if (!r || !(r.serial || r.desc) || !certItemOf(l, r)) return; const g = groupOf(r); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, n]) => ({ g, name:gname(l, g), n })); }, setSigns: m => { S.signExt = m || null; },
       flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), itemCertParts: (l, tech, ut, only) => itemCertParts(l, { tech, noSave:true, only:only ? new Set(only) : null, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){
@@ -2363,6 +2366,7 @@
     if (!S.profile && window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey){ BC.goHome(); return; }
     refreshSuggestions();
     if (PAPER){ await startPaper(); return; }
+    try { BC.loadTechs().then(() => { if (S.view === 'list') render(); }).catch(() => {}); } catch(e){}   // the 👷 group technician list
     S.active = activeJob();
     const wantInv = /[?&]inventory=1/.test(location.search);
     if (S.active){
