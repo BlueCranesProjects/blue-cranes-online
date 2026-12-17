@@ -499,7 +499,14 @@ Everything for a person is under `users/{uid}/items/`:
 ## Shelving (rule)
 - An item whose description has "shelf / shelving / racking / pallet racking" (subtitle Racking for racking) gets the **TEST CERTIFICATE – Shelving** (from the office's Word certificate C124513/82): Construction Regulations 11(2); certificate no, customer, site address, item location, item no, description, SWL "<kg>KG/SHELF", overload applied 10%, manufacturer (UNKNOWN when unknown), remarks SAFE / UNSAFE FOR USE AT TIME OF TEST + the item's note (and the unsafe reason), TESTED BY name + signature (LMI if any, no understudy), test date, previous / next test date, 6 monthly thorough inspection date and the signing blocks by the job's 6 / 3 monthly setting (6 monthly: THOROUGH INSPECTION; 3 monthly: INSPECTION, THOROUGH INSPECTION, INSPECTION) – the same rules as the lifting machinery load test; LME 017 line. Numbered like the other certificates.
 
+## Breakdown job card (rule)
+- A job card with Breakdown in its task has no File box (file updated / new file needed) on the sign-off page or the PDF; the PDF shows BREAKDOWN in that space (17 Dec 2026). Test: tests/browser/bill-hours.test.js.
+
+## Admin redraw (rule)
+- A redraw of Admin keeps the cursor (and selection) in the input or text box being typed in, so letters typed during a redraw aren't lost (17 Dec 2026). Test: tests/browser/paper-search.test.js.
+
 ## Two technicians (paper jobs and phone jobs)
 - On a paper job each group (category) has a 👷 technician picker at its top (from Admin → Technicians). Default: the paper job's technician. A group given to another technician (`l.gtech[group] = tech id`, snapshot in `l.techsx`) gets that technician's name, signature and LMI on its certificates (understudy line when they have no LMI). The yellow paper card lists the other technicians.
 - Phone jobs too (17 Dec 2026): each open group on the technician's phone has the same 👷 picker (the phone's own technician is the default and is not in the list). Admin → Jobs → **👷 Who did which groups** sets it per group for a phone job, also after sign-off; kept in `office/job-gtech` (`lists[listId] = { gtech, techsx }`), not on the technician's list, and put on the list by `stampJob`, so the Certificates button, All files, Job PDF, the Print run and Client inventories' 📄 Cert agree. The understudy rule stays the same: a picked technician with an LMI number has no understudy; without one, the job's understudy. Test: tests/browser/two-tech-job.test.js.
+- Admin's 👷 box (17 Dec 2026): only groups with items marked Safe / Unsafe are shown (`BCE.groupsOf`); tick several (or All), pick a technician and **Set ticked groups**, then Save. Groups not shown keep their earlier choice.
 

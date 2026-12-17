@@ -1,6 +1,11 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'17 Dec (I)', office:[
+    '👷 Who did which groups: tick several groups (or All), pick the technician and press Set ticked groups. Only groups with items marked Safe or Unsafe are shown.',
+    'Breakdown job cards no longer have the File box (file updated / new file needed).',
+    'Typing fast in a search box no longer loses letters.' ],
+    tech:[ 'Breakdown job cards no longer have the File box (file updated / new file needed).' ] },
   { v:'17 Dec (H)', office:[
     'Settings → Descriptions: every standard name can now be changed – name, group and words (* means anything in between), or switched off with Use; ↺ puts a row back.',
     'Settings → Descriptions → Certificates per group: pick Load test or Inspection certificate for a group when certificates are made. Forklifts & stackers included (Inspection certificate replaces the one from the forklift report).' ] },
