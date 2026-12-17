@@ -57,7 +57,7 @@ service cloud.firestore {
     // and settings/technicians (names, emails, LMI numbers, signatures). Read by staff only; changed by admins only.
     match /settings/{id} {
       allow read: if isAdmin();
-      allow read: if (id == 'email' || id == 'technicians') && isTech();
+      allow read: if (id == 'email' || id == 'technicians' || id == 'descNames') && isTech();
       allow write: if isAdmin();
     }
 
