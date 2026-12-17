@@ -580,6 +580,8 @@
   const isInspCert = r => { if (isForklift(r)) return flInsp(r); if (isShelving(r)) return false; const k = certKind(r); if (k) return k === 'insp';
     return isManCage(r) || isHarness(r) || isTackle(r) || !MACHINE.test(r.desc || ''); };
   const isHarness = r => isFP(r);   // every fall protection item (FP-01 … FP-08) follows the safety harness rules
+  // a breakdown job card has no File box (file updated / new file needed)
+  const isBD = t => BC.taskParts(t).includes('Breakdown');
   const isCertItem = r => (!isForklift(r) || flInsp(r)) && !!(r.desc || r.serial) && (flInsp(r) || isInspCert(r) || isShelving(r) || MACHINE.test(r.desc || '') || certKind(r) === 'lt');
   // certificate numbers follow the item's place on the inventory (item 1 → C<job>/1); once given, a number stays with its item
   // inventory text in capitals (rule: README "Inventory – capitals"): a copy of the list for the PDFs and Excel, old entries included
@@ -1221,7 +1223,7 @@
       ${BC.taskAllIn(d.type, NO_MATS) || DN ? '' : `<section class="card"><h2>Materials used</h2>
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
         <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>`}
-      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `${co ? '' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>`}
+      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `${co || isBD(d.type) ? '' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>`}
       <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Time record</h2>
         <label class="sw"><input type="checkbox" id="soTimeOn" ${d.timeOn ? 'checked' : ''}><span></span> Add time record</label></div>
         ${d.timeOn ? (d.time.length ? `<table class="sot"><tr><th>Day</th><th>Date</th><th>Travel</th><th>Site</th><th>Work</th><th>Total</th></tr>
@@ -1278,7 +1280,7 @@
       if (!d.sig){ toast('The client still has to sign'); return; }
       if (d.email && !okEmail(d.email)){ toast('That email address doesn\'t look right'); $('soEmail').focus(); return; }
       const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
-        materials:BC.taskAllIn(d.type, NO_MATS) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV ? '' : d.fileUpd, newFile:d.type === DELIV ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
+        materials:BC.taskAllIn(d.type, NO_MATS) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV || isBD(d.type) ? '' : d.fileUpd, newFile:d.type === DELIV || isBD(d.type) ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
         site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
       if (l.callout){ const co = calloutOf(l); card.callout = { date:(co && co.date) || l.date || '', hours:calloutHours(co) }; }   // the card says CALLOUT – 4 HOURS; extra hours are added afterwards
       const so = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
@@ -1401,6 +1403,7 @@
     doc.rect(L, y, 60, fh); doc.rect(L + 60, y, 60, fh); doc.rect(L + 120, y, W - 120, fh); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
     if (DN){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('ITEMS ABOVE DELIVERED / SUPPLIED BY BLUE CRANES', L + 2, y + 9); }
     else if (c.callout){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('STANDBY CALLOUT', L + 2, y + 9); }   // a callout: no file updated / new file needed
+    else if (isBD(c.type)){ doc.setFillColor(255, 255, 255); doc.rect(L, y, 120, fh, 'FD'); doc.text('BREAKDOWN', L + 2, y + 9); }   // a breakdown: no file updated / new file needed
     else [['FILE UPDATED:', c.fileUpd, L], ['NEW FILE NEEDED:', c.newFile, L + 60]].forEach(([t, v, x]) => { doc.text(t, x + 14, y + 4.5); box(x + 10, y + 11, v === 'yes'); doc.text('YES', x + 15, y + 11); box(x + 32, y + 11, v === 'no'); doc.text('NO', x + 37, y + 11); });
     doc.text("TECHNICIAN'S SIGNATURE:", L + 123, y + 4.5); if (c.techSig) try { doc.addImage(c.techSig, 'PNG', L + 126, y + 5.5, 34, 9, undefined, 'FAST'); } catch(e){}
     y += fh;
@@ -2364,7 +2367,7 @@
       // a job the client has not signed (rule: README "Job card – Admin download"): the card as the sign-off screen would fill it in, without the client's name and signature
       draftCard: (l, sheets, tech) => { const t = taskOf(l), type = CARD_TYPES.includes(t) ? t : 'Inspection', order = String(l.order || '').trim(), on = type !== DELIV && autoTime(l, type, order);
         return { type, order, reportTo:String(l.contact || '').trim(), equipment:cardEquip(l), work:cardWork(l, type), materials:[], fileUpd:'', newFile:'', timeOn:on, time:on ? cardTimes(l, sheets) : [],
-          site:l.location || '', tech:(tech && tech.name) || l.tech || '', techSig:(tech && tech.signature) || '' }; }, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), groupsOf: l => { const m = new Map(); (l.rows || []).forEach(r => { if (!r || !(r.serial || r.desc) || !certItemOf(l, r)) return; const g = groupOf(r); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, n]) => ({ g, name:gname(l, g), n })); }, setSigns: m => { S.signExt = m || null; },
+          site:l.location || '', tech:(tech && tech.name) || l.tech || '', techSig:(tech && tech.signature) || '' }; }, cardWork: (l, type) => cardWork(l, type), certInfos: l => certInfos(l), groupsOf: l => { const m = new Map(); (l.rows || []).forEach(r => { if (!r || !(r.serial || r.desc) || !certItemOf(l, r) || !['SAFE', 'UNSAFE', 'REFURB'].includes(r.status)) return; const g = groupOf(r); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, n]) => ({ g, name:gname(l, g), n })); }, setSigns: m => { S.signExt = m || null; },
       flCertNo: (l, st) => flCertNo(l, st), flCertSt: (l, st, ut) => withFlNo(l, st, ut), flInspAll: () => flInspAll(), itemCertParts: (l, tech, ut, only) => itemCertParts(l, { tech, noSave:true, only:only ? new Set(only) : null, ut: (ut && (ut.name || ut.sig)) ? ut : ((l.ut && (l.ut.name || l.ut.sig)) ? l.ut : null) }), mergeCerts: (l, parts) => mergeCerts(l, parts) };
   } else
   (async function start(){
