@@ -123,6 +123,13 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'supply-')), SHOTS = process.e
   check('chain block: load test certificate, 3 monthly (INSPECTION, THOROUGH INSPECTION, INSPECTION), signer\'s LMI, no understudy', /LOAD TEST/i.test(flat) && /THOROUGH INSPECTION/.test(flat) && /LMI-0420/.test(flat) && !/UNDERSTUDY/i.test(flat), (flat.match(/.{60}THOROUGH INSPECTION.{60}/) || [''])[0]);
   check('shackle and sling: lifting tackle inspection certificates', (flat.match(/LIFTING TACKLE/gi) || []).length >= 2, (flat.match(/LIFTING TACKLE/gi) || []).length + 'x');
   check('signed in the name of Office Admin, client and items on the certificates', /OFFICE ADMIN/i.test(flat) && /SPIER WINES/.test(flat) && /SW-004/.test(flat) && /SW-005/.test(flat) && /SW-006/.test(flat), ['OFFICE ADMIN', 'SPIER WINES', 'SW-004', 'SW-005', 'SW-006'].map(x => x + ':' + new RegExp(x, 'i').test(flat)).join(' ') + ' | rows ' + rows.map(r => r.serial + '/' + r.desc).join(', '));
+  // ---- the supply's inventory list: the client's whole inventory with the supplied items marked NEW ITEM ----
+  { await p.evaluate(async () => { for (let i = 0; i < 60 && !(window.Cloud && (await window.Cloud.listRegister()).length); i++) await new Promise(r => setTimeout(r, 500)); });
+    const [dl2] = await Promise.all([p.waitForEvent('download', { timeout:60000 }), p.click('[data-sudl][data-w="inv"]')]);
+    const pdf2 = path.join(OUT, 'inv-' + dl2.suggestedFilename()); await dl2.saveAs(pdf2); const it = execFileSync('pdftotext', ['-layout', pdf2, '-']).toString();
+    if (process.env.SHOT_DIR) fs.copyFileSync(pdf2, path.join(process.env.SHOT_DIR, 'sup-inv.pdf'));
+    check('supply inventory list: the whole inventory (SW-001 … SW-003) plus the 3 supplied items', ['SW-001', 'SW-002', 'SW-003', 'SW-004', 'SW-005', 'SW-006'].every(x => it.includes(x)) && !/TW-01/.test(it), ['SW-001', 'SW-002', 'SW-003', 'SW-004', 'SW-005', 'SW-006'].filter(x => !it.includes(x)).join(',') || 'all');
+    check('supply inventory list: the supplied items say NEW ITEM, the old ones keep their result', (it.match(/NEW ITEM/g) || []).length === 3 && /SW-001[^\n]*/.test(it), (it.match(/NEW ITEM/g) || []).length + 'x'); }
   // ---- not on Paper jobs; joins Client inventories without changing anything there ----
   // ---- is the client's inventory updated? ----
   { const st = await p.getAttribute('[data-suinv]', 'data-suinv'), tx = await p.innerText('[data-suinv]'), at = await p.innerText('#suRegAt');

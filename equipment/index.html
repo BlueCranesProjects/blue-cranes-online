@@ -1778,7 +1778,7 @@
   function censusItems(l){
     const rows = clientRows(l);
     const items = rows.map(r => { const make = String(r.make || '').trim(); const desc = String(r.desc || '').trim();
-      return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, desc).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl), len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(r.loc || '').toUpperCase(), unsafe:r.status === 'UNSAFE', refurb:r.status === 'REFURB', report:repNo(r) || (r.status === 'UNSAFE' ? (String(r.reason || '').trim().toUpperCase() || 'UNSAFE') : r.status === 'REFURB' ? 'REFURBISH' : '') }; });   // no report (tackle, harnesses…): why it is unsafe
+      return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, desc).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl), len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(r.loc || '').toUpperCase(), unsafe:r.status === 'UNSAFE', refurb:r.status === 'REFURB', report:repNo(r) || (r.supplied ? 'NEW ITEM' : '') || (r.status === 'UNSAFE' ? (String(r.reason || '').trim().toUpperCase() || 'UNSAFE') : r.status === 'REFURB' ? 'REFURBISH' : '') }; });   // no report (tackle, harnesses…): why it is unsafe
     // grouped by type (all eye bolts together…), each group with its heading
     let n = 0; return groupRows(rows.map((r, k) => [r, k])).map(([g, rs]) => Object.assign(rs.map(([, k]) => Object.assign(items[k], { no:++n })), { title:gname(l, g).toUpperCase() }));
   }
@@ -1813,11 +1813,21 @@
     return towns.map(t => ({ name:t.name, sites:t.sites.map(st => { const groups = groupRows(st.pairs.map(p => [p[0], p])).map(([g, ps]) => Object.assign(ps.map(([, p]) => { const r = p[0], make = String(r.make || '').trim();
       const why = String(r.reason || '').trim().replace(/^SEE REPORT\s+\S+\s*[–-]?\s*/i, '').toUpperCase(), rn = repNo(r);
       return { serial:String(r.serial || '').toUpperCase(), desc:withSize(r, String(r.desc || '').trim()).toUpperCase(), make:make && !/^unknown$/i.test(make) ? make.toUpperCase() : '', ton:tonText(r.swl),
-        len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(p[2] || '').toUpperCase(), report:rn || (r.status === 'REFURB' ? 'REFURBISH' : ''),
+        len:isSling(r) ? lenText(r.len) : isFallArrest(r) && r.hol ? lenText(r.hol) : '', loc:String(p[2] || '').toUpperCase(), report:rn || (r.supplied ? 'NEW ITEM' : '') || (r.status === 'REFURB' ? 'REFURBISH' : ''),
         find:r.status === 'UNSAFE' ? [why || (rn ? '' : 'UNSAFE'), rn ? 'SEE REPORT ' + rn : ''].filter(Boolean).join(' – ') : r.status === 'REFURB' ? 'TO BE REFURBISHED' : '' }; }), { title:gname(l, g).toUpperCase() }));
       return { name:st.name, groups, items:groups.flat() }; }) }));
   }
-  async function listDoc(l){ l = upL(l);
+  // a supply's inventory list (rule: README "Supply equipment"): the client's whole inventory (Client inventories, as shared) with the supplied items added, marked NEW ITEM
+  async function supWhole(l){ if (!l || !l.supply || !l.customer) return l;
+    let reg = S.reg; const cl = [window.Cloud, (() => { try { return window.parent !== window && window.parent.Cloud; } catch(e){ return null; } })()].find(c => c && c.user && c.user() && c.listRegister);
+    if (!reg && cl){ try { reg = await cl.listRegister(); } catch(e){ reg = null; } }
+    const c = (reg || []).find(x => x.key === BC.custKey(l.customer)); const sup = (l.rows || []).map(r => Object.assign({}, r, { supplied:true }));
+    if (!c) return Object.assign({}, l, { rows:sup });
+    const mine = new Set((l.rows || []).filter(r => r && (String(r.serial || '').trim() || String(r.desc || '').trim())).map(r => BC.regItemKey(r)));
+    const old = (c.items || []).filter(it => it && !mine.has(it.k) && !mine.has(BC.regItemKey(it))).map((it, i) => ({ id:'reg' + i, serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', len:it.len || '', hol:it.hol || '',
+      size:it.size || '', loc:it.loc || '', status:it.status || '', reason:it.reason || '', report:it.report ? { no:it.report } : undefined, regOld:true }));
+    return Object.assign({}, l, { rows:old.concat(sup) }); }
+  async function listDoc(l){ l = upL(await supWhole(l));
     await layoutsP(); if (layoutOf(l) === 'site') return siteDoc(l);
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
     const L = 15, W = [22, 40, 30, 19, 16, 30, 23], X = W.map((w, k) => L + W.slice(0, k).reduce((a, b) => a + b, 0)), R = L + 180, INK = [0, 0, 0], RED = [220, 0, 0], PH = 287;
@@ -1931,7 +1941,7 @@
   // the same layout as an Excel file (red text for unsafe items)
   let exReady = null;
   function excelJS(){ return exReady = exReady || new Promise((res, rej) => { if (window.ExcelJS) return res(window.ExcelJS); const sc = document.createElement('script'); sc.src = '../vendor/exceljs.min.js'; sc.onload = () => res(window.ExcelJS); sc.onerror = () => { exReady = null; rej(new Error('Excel tool not loaded')); }; document.head.appendChild(sc); }); }
-  async function listXlsx(l){ l = upL(l);
+  async function listXlsx(l){ l = upL(await supWhole(l));
     await layoutsP(); if (layoutOf(l) === 'site') return siteXlsx(l);
     const EX = await excelJS(); const wb = new EX.Workbook(); wb.creator = 'Blue Cranes Online';
     const ws = wb.addWorksheet(String(l.customer || 'Inventory').toUpperCase().replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 28) || 'INVENTORY', { pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0 } });
