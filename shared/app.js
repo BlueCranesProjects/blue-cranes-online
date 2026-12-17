@@ -454,7 +454,8 @@
   // One document per client (office/reg-edit-…): items = { <item key>: { set:{ serial, desc, make, swl, loc, len, hol, site },
   // del, add, why, at, by, name } }. They are put on top of the list built from the jobs every time, so a rebuild keeps them.
   // A technician's job on a later day than the correction wins for that item (newest wins, like the results).
-  // Results (Safe / Unsafe / condemned / report) only ever come from the jobs. Past jobs and certificates never change.
+  // Results (Safe / Unsafe / condemned / report) come from the jobs – except after repairs: the office can set Safe / Unsafe with the repair date
+  // (e.repair = { status, reason, date, job, by, byName }; rule: README "Client inventories – after repairs"). Past jobs and their certificates never change.
   BC.regEditDocId = key => 'reg-edit-' + BC.regDocId(key);
   BC.dayOf = at => { const d = new Date(at || 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   BC.REG_EDIT_FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'site'];
@@ -470,6 +471,8 @@
           it = { k, serial:'', desc:'', make:'', swl:'', loc:'', len:'', hol:'', size:'', site:'', status:'', reason:'', report:'', condemned:false, resDate:'', job:'', date:'', tech:'', src:'admin', nf:'' };
           c.items.push(it); i = c.items.length - 1; }
         BC.REG_EDIT_FIELDS.forEach(f => { if (e.set && e.set[f] != null) it[f] = String(e.set[f]).trim(); });
+        if (e.repair && e.repair.status){ const rp = e.repair; it.status = rp.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE'; it.reason = it.status === 'UNSAFE' ? String(rp.reason || it.reason || '') : '';
+          if (it.status === 'SAFE') it.condemned = false; it.repair = Object.assign({}, rp); if (rp.date) it.resDate = rp.date; }
         it.edit = { at:e.at || 0, name:e.name || e.by || '', add:!!e.add && it.src === 'admin' };
         if (e.del){ c.items.splice(i, 1); c.removed.push(Object.assign({}, it, { removedAt:e.at || 0, removedBy:e.name || e.by || '', why:e.why || '' })); } });
       // an item number the office changed and a technician has since used: one item – the newest
