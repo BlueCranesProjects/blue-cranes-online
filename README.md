@@ -235,6 +235,13 @@ Everything for a person is under `users/{uid}/items/`:
 ## Client inventories – reports (rule)
 - Admin → Client inventories (15 Dec 2026): an item whose report number is F… / S… (forklift / stacker), CR… (crane / hoist), MC… (man cage), MS… (manual stacker), PT… (pallet truck) or TP… (tipper) has **⬇ Report**. `regReport` finds the newest saved report with that doc no among the technicians' items (`listKindOf`, cached in `S._repc`, looked up again once when not found) and builds its PDF with the report page's own `buildPdf` (hidden tool). Not found → a message that the phone may not have sent it yet. Test: tests/browser/reg-report.test.js.
 
+## Standard descriptions (rule)
+- Every Excel import (new jobs, paper jobs, client inventories) gives each item its standard name (BC.STD_NAMES in shared/app.js, checked top to bottom): "crawl beam", "load beam complete with crawl", "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" → CRAWL BEAM. A known make goes to Manufacturer; an SWL in the description to SWL and a sling's length to Length (only when those are empty); chain and wire rope slings keep their legs (CHAIN SLING 2 LEG). Unknown descriptions stay as typed. The import preview shows "was: …".
+- Each standard name has a fixed group (BC.STD_GROUP: CRAWL BEAM → Crawl beams, SCISSOR LIFT / CHERRY PICKER → MEWPs …); the office's own names have the group the office picks.
+- The office's list is settings/descNames: { custom:[{ name, also, group }], extra:{ NAME:[words] }, learned:{ 'OLD TEXT':'NAME' } } – checked in the order learned, own names, extra words, standard list. Edited in Admin → ⚙ Settings → Descriptions. Technicians may read it (firestore.rules) for the groups.
+- Learning: a description corrected by hand in Admin (✎ on a client's inventory) is remembered – the same old text gets the new name on the next import or tidy. ✕ in Settings forgets it.
+- 🧹 Tidy descriptions (Admin → Client inventories → a client): before → after for every item that is not standard; the ticked ones are saved as corrections (one regedit write). 🧹 Tidy descriptions & groups on a paper job (not signed): the same, and moved items / renamed groups go back to the standard groups when ticked.
+
 ## What's new (rule)
 - Admin shows a 🆕 What's new box the first time it opens on a computer after an update: the changes since that computer last looked (only the latest on a computer that never looked). "Got it" remembers the version; 🆕 at the top opens it again.
 - The technician's phone shows the same box once after an update (time sheet page, bco-news-seen-tech), with only the versions that have technician changes.
