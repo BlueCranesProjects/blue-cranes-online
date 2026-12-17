@@ -940,7 +940,8 @@
         if (c){ S.nj = Object.assign({ sign:'1' }, fill); useReg('nj', c, j.site && c.sites.includes(j.site) ? j.site : '', false); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); return; } }
       S.tab = 'jobs'; S.editJob = '__new'; S._jcq = null; S.ed = fill; render(); window.scrollTo(0, 0); toast('Check the job and add its job card number'); }; }
   // jump to a job on the Jobs list: open its day (and older jobs when needed), scroll to it and flash it
-  function goJob(id){ const j = (S.jobs || []).find(x => x.id === id); if (!j) return; S.tab = 'jobs'; S.techFilter = '';
+  function goJob(id){ if (String(id).startsWith('co|')){ const cc = document.getElementById('coCard'); if (cc) cc.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
+    const j = (S.jobs || []).find(x => x.id === id); if (!j) return; S.tab = 'jobs'; S.techFilter = '';
     if (j.date < keyOf(new Date(Date.now() - 7 * 864e5))) S.allJobs = true; dayState[j.date] = true; keepDays(); render();
     setTimeout(() => { const tr = document.querySelector('[data-jobrow="' + id + '"]'); if (!tr) return; tr.scrollIntoView({ block:'center', behavior:'smooth' });
       tr.style.transition = 'background .4s'; tr.style.background = '#FFF4C2'; setTimeout(() => { tr.style.background = ''; }, 2200); }, 60); }
@@ -950,7 +951,7 @@
   function attention(){ const from = keyOf(new Date(Date.now() - 30 * 864e5)), real = (S.jobs || []).filter(j => !j.unplanned && !j.internal && (j.sheetDate || j.date || '') >= from);
     const office = j => INT_NAME.test(String(j.customer || ''));
     const unsigned = real.filter(j => j.status === 'done' && !S.signs[j.id] && !(S.paper && S.paper[j.id]) && !office(j));
-    const mail = real.filter(j => mailState(j) === 'waiting'), lt = real.filter(ltMissing), print = waitingPrint();
+    const mail = real.filter(j => mailState(j) === 'waiting').concat(coJobs().filter(j => j.date >= from && mailState(j) === 'waiting')), lt = real.filter(ltMissing), print = waitingPrint();
     return { unsigned, mail, lt, print, backup:backupDue(), n:unsigned.length + mail.length + lt.length + (print.length ? 1 : 0) + (backupDue() ? 1 : 0) }; }
   function attentionCard(){ const a = attention(), jl = (list, act) => list.slice(0, 6).map(j => `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gojob="${esc(j.id)}" title="${esc(act)}">${esc(j.customer || 'Job')} · ${esc(j.card || '–')} · ${esc(shortDay(j.sheetDate || j.date))}</button>`).join(' ') + (list.length > 6 ? ` <span class="hint">+ ${list.length - 6} more</span>` : '');
     const line = (icon, text, body) => `<div class="att" style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span style="min-width:250px;flex:0 0 auto"><b>${icon} ${text}</b></span><span style="display:flex;gap:6px;flex-wrap:wrap;flex:1">${body}</span></div>`;
@@ -1787,19 +1788,7 @@
       if ((S.tab === 'jobs' || S.tab === 'inv') && !(S.jobs || []).length) refreshJobs().then(() => render()).catch(() => {}); },
     render: () => render() });
   // What's new (rule: README "What's new"): once after an update, the changes since this computer last looked
-  function showNews(all){ const list = window.BC_NEWS || []; if (!list.length || (window.__noNews && !all)) return; let seen = null; try { seen = localStorage.getItem('bco-news-seen'); } catch(e){}
-    let items = all ? list.slice(0, 8) : (() => { const i = list.findIndex(n => n.v === seen); return i < 0 ? list.slice(0, seen ? 5 : 1) : list.slice(0, i); })();
-    if (!items.length || document.getElementById('newsBox')) return;
-    const ov = document.createElement('div'); ov.id = 'newsBox'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', "What's new");
-    ov.style.cssText = 'position:fixed;inset:0;z-index:320;background:rgba(11,53,117,.45);display:flex;align-items:center;justify-content:center;padding:16px';
-    ov.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)">
-      <div style="display:flex;align-items:center;gap:10px"><span style="font-size:26px">🆕</span><div><div style="font-weight:800;font-size:19px;color:var(--navyDeep)">What's new</div><div class="hint">The app was updated – App version ${esc(list[0].v)}</div></div></div>
-      ${items.map(n => `<div style="border-top:1px solid var(--line);padding-top:10px"><div style="font-weight:800;color:var(--navyDeep);margin-bottom:4px">${esc(n.v)}</div>
-        <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;line-height:1.4">${(n.office || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('')}
-      <button class="btn primary" type="button" id="newsOk">Got it</button></div>`;
-    document.body.appendChild(ov);
-    const close = () => { try { localStorage.setItem('bco-news-seen', list[0].v); } catch(e){} ov.remove(); };
-    ov.querySelector('#newsOk').onclick = close; ov.onclick = e => { if (e.target === ov) close(); }; ov.querySelector('#newsOk').focus(); }
+  const showNews = all => window.BC_showNews && window.BC_showNews('office', 'bco-news-seen', all);
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); setTimeout(() => { if (!S.noAdmin) showNews(); }, 900); }
     app.innerHTML = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad()); wire(); if (NAVON) NAV.note(); }
   function wire(){
@@ -2052,6 +2041,10 @@
     const cos = []; await Promise.all((S.users || []).map(async u => { let list = []; try { list = (await C.listKindOf(u.uid, 'callout')).map(d => d.data || {}); } catch(e){ return; }
       list.filter(c => c && c.id && !c.del && c.date >= from).forEach(c => cos.push(Object.assign({}, c, { uid:u.uid, email:u.email, techName:c.tech || u.name || u.email }))); }));
     S.callouts = cos.sort((a, b) => String(b.date + (b.homeOut || '')).localeCompare(String(a.date + (a.homeOut || ''))));
+    // the signed job card of each callout (the technician's inventory list for that callout) and the office's email record
+    await Promise.all([...new Set(cos.map(c => c.uid))].map(async u => { let ls = []; try { ls = (await C.listKindOf(u, 'equipment')).map(d => d.data || {}).filter(l => l.callout); } catch(e){ return; }
+      cos.filter(c => c.uid === u).forEach(c => { const l = ls.find(x => x.callout === c.id); c.list = l || null; c.so = l && l.signoff && l.signoff.sig ? l.signoff : null; }); }));
+    try { S.coMail = (await C.getSetting('coMail')) || {}; } catch(e){ S.coMail = S.coMail || {}; }
   }
   const coMins = c => { const t = ['homeOut', 'siteIn', 'siteOut', 'homeIn'].map(k => { const m = /^(\d{1,2}):(\d{2})/.exec(c[k] || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; });
     let add = 0, prev = null; return t.map(v => { if (v == null) return null; if (prev != null && v + add < prev) add += 1440; prev = v + add; return v + add; }); };
@@ -2207,11 +2200,19 @@
   async function prepMail(){ try { S.mailCfg = (await window.Cloud.getSetting('email')) || {}; } catch(e){ S.mailCfg = {}; } S.mailReady = true;
     S.mailVer = null; if (S.mailCfg.url) scriptVersion(S.mailCfg.url).then(v => { S.mailVer = v; if (S.tab === 'mail') render(); });
     if (S.tab === 'mail') render(); progAt = 0; loadProgress(); }
-  const mailState = j => { const so = S.signs[j.id]; if (!so) return null; if (j.mailSentAt || so.mail === 'sent') return 'sent'; return so.email ? 'waiting' : 'none'; };
+  // callouts in the Email tab (rule: README "Standby callout"): their signed job card, emailed like a breakdown
+  const coKey = c => c.uid + '|' + c.id;
+  const coJobs = () => (S.callouts || []).filter(c => c.so).map(c => { const m = (S.coMail || {})[coKey(c)] || {};
+    return { id:'co|' + coKey(c), date:c.date, customer:c.customer, card:c.card, site:c.site, tech:c.techName, callout:c, mailSentAt:m.at || '', mailTo:m.to || '' }; });
+  const soOf = j => j && (j.callout ? j.callout.so : S.signs[j.id]);
+  async function coCardFile(c){ const l = c.list; if (!l || !(l.signoff && l.signoff.card)) return null;
+    const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
+    try { const f = await t.api.timeCard(JSON.parse(JSON.stringify(l))); return f ? { name:f.name, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }) } : null; } finally { t.done(); } }
+  const mailState = j => { const so = soOf(j); if (!so) return null; if (j.mailSentAt || so.mail === 'sent') return 'sent'; return so.email ? 'waiting' : 'none'; };
   function vMail(){
     const c = S.mailCfg || {}, on = !!c.url, v2 = S.mailVer >= 2 && !c.key;
-    const from = keyOf(new Date(Date.now() - 30 * 864e5)); const list = S.jobs.filter(j => (j.date || '') >= from && S.signs[j.id]).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const row = j => { const so = S.signs[j.id], st = mailState(j);
+    const from = keyOf(new Date(Date.now() - 30 * 864e5)); const list = S.jobs.filter(j => (j.date || '') >= from && S.signs[j.id]).concat(coJobs().filter(j => (j.date || '') >= from)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const row = j => { const so = soOf(j), st = mailState(j);
       return `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:220px"><b>${esc(j.customer || 'Job')}</b> <span class="hint">· Job ${esc(j.card || '–')} · ${esc(niceDate(j.date))} · ${esc(nameOf(j.tech) || j.tech || '')}</span>
         <div class="hint">${st === 'sent' ? `<span style="color:var(--ok);font-weight:700">✓ Emailed</span> to ${esc(j.mailTo || so.email)}` : st === 'waiting' ? `<span style="color:var(--warn);font-weight:700">⏳ Waiting</span> to ${esc(so.email)}${so.mailErr ? ' – ' + esc(so.mailErr) : ''}${so.mailTry ? ` <span style="color:var(--label)">(phone tried ${so.mailTries || 1}×, last ${esc(new Date(so.mailTry).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}${(so.mailTries || 0) >= 3 ? ' – it has stopped trying: press Send now' : ''})</span>` : ' <span style="color:var(--label)">(the phone has not tried yet – press Send now, or it goes when the technician opens the inventory with signal)</span>'}` : 'No email address given at sign-off'}</div></span>
         ${st === 'waiting' && on ? `<button class="btn secondary" data-mailnow="${esc(j.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto">Send now</button>` : ''}${st === 'sent' && on ? `<button class="btn secondary" data-mailnow="${esc(j.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto">Send again</button>` : ''}</div>`; };
@@ -2247,8 +2248,8 @@
   function mailBodyFor(j, so, files){
     const first = String((so && so.name) || '').trim().split(/\s+/)[0] || '', c = (so && so.card) || {};
     const what = BC.taskParts(c.type).map(t => ({ 'Inspection':'inspection', 'Service':'service', 'Load test':'load test', 'Repairs':'repairs', 'Installation / repairs':'installation / repairs', 'Breakdown':'breakdown', 'Delivery / supply':'delivery' }[t] || 'work')).join(' and ') || 'work', jc = ['Repairs', 'Installation / repairs', 'Breakdown'].includes(BC.taskParts(c.type)[0]), dn = c.type === 'Delivery / supply';
-    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${dn ? 'signed delivery note' : jc ? 'signed job card' : 'reports'} for the ${what} Blue Cranes did on ${niceDate(j.date)}${j.site ? ' at ' + j.site : ''} (job ${j.card || ''}).`, '', 'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', c.tech || nameOf(j.tech) || '', 'Blue Cranes – Material Handling & Lifting Equipment'];
-    return { subject:`Blue Cranes – ${dn ? 'Delivery note' : (c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (jc ? 'job card' : 'reports')} – Job ${j.card || ''} – ${j.customer || ''}`, text:lines.join('\n'), html:'<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('') + '</div>' };
+    const lines = [`Good day${first ? ' ' + first : ''},`, '', `Please find attached the ${dn ? 'signed delivery note' : jc ? 'signed job card' : 'reports'} for the ${j && j.callout ? 'standby callout' : what} Blue Cranes did on ${niceDate(j.date)}${j.site ? ' at ' + j.site : ''} (job ${j.card || ''}).`, '', 'Attached:', ...files.map(f => '• ' + f.name), '', 'Kind regards', c.tech || nameOf(j.tech) || '', 'Blue Cranes – Material Handling & Lifting Equipment'];
+    return { subject:`Blue Cranes – ${dn ? 'Delivery note' : (j && j.callout ? 'Callout' : c.type && c.type !== 'N/A' ? c.type : 'Job') + ' ' + (jc ? 'job card' : 'reports')} – Job ${j.card || ''} – ${j.customer || ''}`, text:lines.join('\n'), html:'<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + lines.map(x => x === '' ? '<br>' : esc(x) + '<br>').join('') + '</div>' };
   }
   function wireMail($){
     if (S.tab !== 'mail') return;
@@ -2267,9 +2268,9 @@
     const ts = $('mlTest'); if (ts) ts.onclick = async () => { ts.disabled = true; ts.textContent = 'Sending…';
       const r = await BC.sendMail(S.mailCfg, { to:window.Cloud.email(), subject:'Blue Cranes Online – test email', text:'This is a test from Blue Cranes Online. Client emails after sign-off are working.', test:true });
       toast(r.ok ? '✓ Test email sent to ' + window.Cloud.email() : 'Not sent: ' + r.error); ts.disabled = false; ts.textContent = 'Send a test email to me'; };
-    app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow), so = j && S.signs[j.id]; if (!so || !so.email) return;
+    app.querySelectorAll('[data-mailnow]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.mailnow) || coJobs().find(x => x.id === b.dataset.mailnow), so = soOf(j); if (!so || !so.email) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Making the PDFs…';
-      try { const files = []; for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ if (w === 'inv' && (['Breakdown', 'Delivery / supply'].includes(j.task) || ['Breakdown', 'Delivery / supply'].includes(so.card && so.card.type))) continue; try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
+      try { const files = []; if (j.callout){ const f = await coCardFile(j.callout); if (f) files.push(f); } else for (const w of ['inv', 'card', 'fl', 'cr', 'mc', 'pt', 'tp', 'ms']){ if (w === 'inv' && (['Breakdown', 'Delivery / supply'].includes(j.task) || ['Breakdown', 'Delivery / supply'].includes(so.card && so.card.type))) continue; try { (await jobFiles(j.id, w)).forEach(f => { if (!/^TECHNICIAN_/.test(f.name)) files.push(f); }); } catch(e){ console.error(w, e); } }
         const mail = Object.assign({ to:so.email, files, ref:'so:' + (so.at || j.id), resend:mailState(j) === 'sent', job:j.card || '', jobId:j.id }, mailBodyFor(j, so, files));
         // check before sending: the email and every attachment are shown first; nothing goes until "Send email"
         const go = await new Promise(res => { const m = exportBox(`<h2>Check the email before it goes</h2><span class="hint" style="font-size:14px"><b>To:</b> ${esc(so.email)}<br><b>Subject:</b> ${esc(mail.subject)}</span>
@@ -2284,7 +2285,10 @@
         // the script is not sure an earlier try reached the client: the office checks the log and decides (addresses already sent are still skipped)
         if (!r.ok && r.unsure && confirm('Not sure if an earlier try of this email reached ' + so.email + '.\n\nOpen the Google Sheet "Blue Cranes – email log" in the reports Gmail\'s Drive and look for it.\n\nSend it now anyway?'))
           r = await BC.sendMail(S.mailCfg, Object.assign({}, mail, { resend: mail.resend || 'unsure' }));
-        if (r.ok){ const now = new Date().toISOString(); await window.Cloud.putJobs([{ id:j.id, mailSentAt:now, mailTo:so.email, updatedAt:now }]); j.mailSentAt = now; j.mailTo = so.email; toast('✓ Emailed to ' + so.email); render(); }
+        if (r.ok){ const now = new Date().toISOString();
+          if (j.callout){ S.coMail = Object.assign({}, S.coMail || {}, { [coKey(j.callout)]:{ at:now, to:so.email } }); await window.Cloud.setSetting('coMail', S.coMail); }
+          else { await window.Cloud.putJobs([{ id:j.id, mailSentAt:now, mailTo:so.email, updatedAt:now }]); j.mailSentAt = now; j.mailTo = so.email; }
+          toast('✓ Emailed to ' + so.email); render(); }
         else toast('Not sent: ' + r.error);
       } catch(e){ console.error(e); toast('Could not send'); } finally { b.disabled = false; b.textContent = old; } });
   }

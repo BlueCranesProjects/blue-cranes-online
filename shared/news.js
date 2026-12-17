@@ -1,19 +1,22 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
-// Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice (short, plain words).
+// Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'17 Dec (C)', office:[
+    'Callouts are in the Email tab: their signed job card can be emailed to the client with Send now, like a breakdown. Waiting callout emails show in Needs attention.' ],
+    tech:[ 'New: this What\'s new box. It shows once after an update.' ] },
   { v:'17 Dec (B)', office:[
-    'Pay: a public holiday on a weekday that was not worked now counts 8 h normal in the technician\'s pay period and hours report (PAID HOLIDAY). Worked: only the worked hours, at double.' ] },
+    'Pay: a public holiday on a weekday that was not worked now counts 8 h normal in the technician\'s pay period and hours report (PAID HOLIDAY). Worked: only the worked hours, at double.' ], tech:[ 'A public holiday on a weekday that you did not work now counts 8 h normal in History, your pay period and the hours report. Worked: the hours you worked, at double.' ] },
   { v:'17 Dec (A)', office:[
     'New: this What\'s new box. It shows once after every update; the 🆕 button at the top opens it again.' ] },
   { v:'16 Dec (C)', office:[
     'Client inventories: the inventory list can be grouped by item location, with the equipment type headings inside each site.' ] },
   { v:'16 Dec (B)', office:[
     'Callouts: the job card shows the hours when the client signs – travel there and back plus site time, rounded up, 4 hours at least.',
-    'Callouts can have an assistant; it shows on the callout sheet, in the 📞 Standby callouts box and in the export.' ] },
+    'Callouts can have an assistant; it shows on the callout sheet, in the 📞 Standby callouts box and in the export.' ], tech:[ 'Callouts: the job card works out the hours when the client signs – travel there and back plus site time, rounded up, 4 hours at least.', 'You can add an assistant to a callout.' ] },
   { v:'16 Dec (A)', office:[
     'New: 📞 Standby callouts box on the Jobs tab. Each callout has ⬇ Job card (the signed client copy) and ⬇ Callout sheet (times and km from home and back).',
     'Callouts without a job card number use the client\'s name and a number, e.g. DISTELL 01.',
-    'The jobs export has a Callouts sheet.' ] },
+    'The jobs export has a Callouts sheet.' ], tech:[ 'New: 📞 Standby callout on the start screen and under + Unplanned job – times and km from home to site and back, and the client signs the normal job card.', 'No job card number? Leave it empty – it becomes the client\'s name and a number, e.g. DISTELL 01.' ] },
   { v:'15 Dec (E)', office:[
     'Needs attention box at the top of Jobs: unsigned jobs, emails waiting, jobs not printed, a missing load test, a due backup.',
     'One search box under the tabs finds jobs, clients and inventory items.',
@@ -21,3 +24,24 @@ window.BC_NEWS = [
   { v:'15 Dec (D)', office:[ 'Client inventories: ⬇ Report downloads an item\'s report.' ] },
   { v:'15 Dec (C)', office:[ '⇄ Move a job to another day or technician.', 'Supply equipment: 🔢 Auto no. for serial numbers.' ] },
 ];
+
+// the What's new box (Admin: 'office', bco-news-seen; the phone: 'tech', bco-news-seen-tech). all = open it from the 🆕 button
+window.BC_showNews = function(field, key, all){
+  const list = (window.BC_NEWS || []).filter(n => n[field] && n[field].length); const latest = (window.BC_NEWS || [])[0];
+  if (!list.length || !latest || (window.__noNews && !all) || document.getElementById('newsBox')) return;
+  let seen = null; try { seen = localStorage.getItem(key); } catch(e){}
+  const vs = (window.BC_NEWS || []).map(n => n.v), si = vs.indexOf(seen);
+  const items = all ? list.slice(0, 8) : !seen ? list.slice(0, 1) : si < 0 ? list.slice(0, 5) : list.filter(n => vs.indexOf(n.v) < si);
+  if (!items.length){ try { localStorage.setItem(key, latest.v); } catch(e){} return; }
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const ov = document.createElement('div'); ov.id = 'newsBox'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', "What's new");
+  ov.style.cssText = 'position:fixed;inset:0;z-index:320;background:rgba(11,53,117,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:inherit;color:#13224F">'
+    + '<div style="display:flex;align-items:center;gap:10px"><span style="font-size:26px">🆕</span><div><div style="font-weight:800;font-size:19px;color:#0B3575">What\'s new</div><div style="font-size:13px;color:#5B6B8C">The app was updated – App version ' + esc(latest.v) + '</div></div></div>'
+    + items.map(n => '<div style="border-top:1px solid #DDE3EE;padding-top:10px"><div style="font-weight:800;color:#0B3575;margin-bottom:4px">' + esc(n.v) + '</div><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;line-height:1.4">'
+      + n[field].map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></div>').join('')
+    + '<button type="button" id="newsOk" style="background:#FBD220;color:#13224F;border:2px solid #13224F;border-radius:12px;font-weight:800;font-size:17px;font-family:inherit;padding:14px;cursor:pointer">Got it</button></div>';
+  document.body.appendChild(ov);
+  const close = () => { try { localStorage.setItem(key, latest.v); } catch(e){} ov.remove(); };
+  ov.querySelector('#newsOk').onclick = close; ov.onclick = e => { if (e.target === ov) close(); }; ov.querySelector('#newsOk').focus();
+};

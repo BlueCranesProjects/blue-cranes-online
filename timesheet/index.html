@@ -16,6 +16,7 @@
 <script src="../shared/firebase-config.js"></script>
 <script type="module" src="../shared/cloud.js"></script>
 <script src="../shared/app.js"></script>
+<script src="../shared/news.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -284,6 +285,8 @@
     try { const fn = JSON.parse(localStorage.getItem('bco-finish-now') || 'null'); localStorage.removeItem('bco-finish-now');
       if (fn && Date.now() - (fn.at || 0) < 15 * 60000 && state.sheets[fn.date] && (state.sheets[fn.date].jobs || [])[fn.idx]){ place = null; state.activeDate = fn.date === todayKey() ? null : fn.date; Object.assign(state, { view:'job', jobIdx:fn.idx, _finishing:true }); } } catch(e){}
     render(); if (place) setTimeout(() => window.scrollTo(0, place.y), 0);
+    // What's new (rule: README "What's new"): once after an update; not inside Admin's hidden helper page
+    if (!/[?&]embed=1/.test(location.search)) setTimeout(() => { if (window.BC_showNews) window.BC_showNews('tech', 'bco-news-seen-tech'); }, 1500);
     // cloud.js is a module, so it runs after this script: wait for the page to finish loading first
     if (!window.Cloud && document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once:true }));
     const cloudOn = window.Cloud ? await window.Cloud.ready : false;
