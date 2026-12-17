@@ -319,15 +319,13 @@
   // a workbook with several sheets (rule: README "Inventory import – several sheets"): every sheet with items is read – a sheet is a site;
   // the first is shown and the office picks another sheet: one job per site
   // standard descriptions (rule: README "Standard descriptions"): the office's list (settings/descNames) on top of BC.STD_NAMES
-  async function loadDescCfg(force){ if (S.descCfg && !force) return S.descCfg; try { S.descCfg = (await window.Cloud.getSetting('descNames')) || {}; } catch(e){ S.descCfg = S.descCfg || {}; } S.descList = null; return S.descCfg; }
+  async function loadDescCfg(force){ if (S.descCfg && !force) return S.descCfg; try { S.descCfg = (await window.Cloud.getSetting('descNames')) || {}; BC.setDescCached(S.descCfg); } catch(e){ S.descCfg = S.descCfg || BC.descCached(); } S.descList = null; return S.descCfg; }
+  // learning from the office's fixes (rule: README "Standard descriptions"): a description corrected by hand is remembered – the old text becomes the new name next time
+  async function learnDesc(from, to){ const f = BC.descKey(from), t = String(to || '').trim().toUpperCase(); if (!f || !t || f === BC.descKey(t)) return;
+    try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}); if (cfg.learned && cfg.learned[f] === t) return;
+      cfg.learned = Object.assign({}, cfg.learned || {}, { [f]:t }); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.descEd = null; BC.setDescCached(cfg); } catch(e){ console.warn('learn description', e); } }
   const descList = () => S.descList || (S.descList = BC.stdList(S.descCfg || {}));
-  // an item's tidy version: the standard name, a known make to Manufacturer, an SWL or a sling's length in the description to their own boxes (only when empty)
-  function tidyRow(r){ const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, descList()); if (!td.known) return null;
-    const p = { desc:td.desc, make:td.make };
-    if (!String(r.swl || '').trim()){ const m = /(\d+(?:[.,]\d+)?)\s*(kgs?|t|tons?|tonnes?)\b/i.exec(d); if (m) p.swl = swlText(m[1] + (/^kg/i.test(m[2]) ? 'kg' : 't')); }
-    if (/SLING/.test(td.desc) && !String(r.len || '').trim()){ const m = /(\d+(?:[.,]\d+)?)\s*m\b/i.exec(d); if (m) p.len = m[1].replace(',', '.'); }
-    const ch = Object.keys(p).filter(k => String(p[k] || '') !== String(r[k] || ''));
-    return ch.length ? p : null; }
+  const tidyRow = r => BC.tidyRow(r, descList());
   async function readInv(file){
     await loadDescCfg();
     const wb = await readBook(file), names = wb.SheetNames || [];
@@ -533,6 +531,7 @@
     const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
     doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
     const old = doc.items[k] || {};
+    { const it = c.items.find(x => x.k === k); if (it && patch.set && patch.set.desc && it.desc && BC.descKey(it.desc) !== BC.descKey(patch.set.desc)) learnDesc(it.desc, patch.set.desc); }
     doc.items[k] = Object.assign({}, old, patch, { set:Object.assign({}, old.set || {}, patch.set || {}), at:Date.now(), by:window.Cloud.email(), name:meName() });
     await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); render();
@@ -668,9 +667,9 @@
     return `<section class="card wide" id="tidyCard" style="border:2px solid var(--navy)"><h2 style="margin:0">🧹 Tidy descriptions – ${esc(c.name)}</h2>
       ${todo.length ? `<span class="hint">${todo.length} item${todo.length === 1 ? '' : 's'} can get the standard name. Untick any you want to leave as they are. The make, SWL and a sling's length move to their own boxes when those are empty.</span>
         <div class="row" style="gap:8px"><button class="x" id="tdAll">Tick all</button><button class="x" id="tdNone">Untick all</button></div>
-        <div class="scroll"><table><thead><tr><th></th><th>Item no</th><th>Description</th><th>Make</th><th>SWL</th><th>Length</th></tr></thead><tbody>
+        <div class="scroll"><table><thead><tr><th></th><th>Item no</th><th>Description</th><th>Make</th><th>SWL</th><th>Length</th><th>Group</th></tr></thead><tbody>
         ${todo.map(({ it, p }) => `<tr><td><input type="checkbox" data-tdk="${esc(it.k)}" ${sel.has(it.k) ? 'checked' : ''} aria-label="Tidy ${esc(it.serial || it.desc)}"></td><td>${esc(it.serial || '–')}</td>
-          <td>${cell(it.desc, p.desc)}</td><td>${cell(it.make, p.make)}</td><td>${cell(it.swl, p.swl)}</td><td>${cell(it.len, p.len)}</td></tr>`).join('')}</tbody></table></div>
+          <td>${cell(it.desc, p.desc)}</td><td>${cell(it.make, p.make)}</td><td>${cell(it.swl, p.swl)}</td><td>${cell(it.len, p.len)}</td><td class="hint">${esc(String(BC.stdGroupOf(p.desc, S.descCfg) || '').replace(/^FP-\d+\s+/, ''))}</td></tr>`).join('')}</tbody></table></div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="tdGo" style="width:auto">Change ${sel.size} ticked item${sel.size === 1 ? '' : 's'}</button><button class="btn secondary" id="tdNo" style="width:auto">Close</button></div>`
         : `<b style="color:var(--ok)">✓ Every recognised description is already standard.</b><button class="btn secondary" id="tdNo" style="width:auto">Close</button>`}
       ${oddL.length ? `<details class="howto"><summary>${oddL.length} description${oddL.length === 1 ? '' : 's'} not recognised – left as they are</summary><span class="hint">Give them a standard name in ⚙ Settings → Descriptions (as a new name, or as an "also called" word of an existing one), then tidy again.</span>
@@ -2739,15 +2738,19 @@
       <section class="card wide"><h2>Standard descriptions</h2>
         <span class="hint" style="font-size:14px;line-height:1.5">Every Excel import (new jobs, paper jobs, client inventories) and <b>🧹 Tidy descriptions</b> on a client's inventory give each item its <b>standard name</b> – "crawl beam", "load beam complete with crawl" and "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" all become <b>CRAWL BEAM</b>. A known make goes to Manufacturer; an SWL or a sling's length in the description goes to its own box. Your own names and words are checked first.</span>
         <div class="field"><label for="dsTry">Try a description</label><input id="dsTry" value="${esc(t)}" placeholder="e.g. load beam complete with crawl" autocomplete="off"></div>
-        ${r ? `<div style="font-size:15px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' · make <b>' + esc(r.make) + '</b>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not recognised – stays as it is. Add it below.</span>'}</div>` : ''}</section>
+        ${r ? `<div style="font-size:15px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' · make <b>' + esc(r.make) + '</b>' : ''}${BC.stdGroupOf(r.desc, e) ? ' · group <b>' + esc(BC.stdGroupOf(r.desc, e).replace(/^FP-\d+\s+/, '')) + '</b>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not recognised – stays as it is. Add it below.</span>'}</div>` : ''}</section>
       <section class="card wide"><h2>Your own names</h2>
         <span class="hint">A name that is not in the standard list, e.g. <b>SPREADER FRAME</b>, with the words that mean it (comma between them).</span>
         ${(e.custom || []).map((c, i) => `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1;min-width:180px"><label for="dcN${i}">Name</label><input id="dcN${i}" data-dcn="${i}" value="${esc(c.name || '')}" style="text-transform:uppercase" autocomplete="off"></div>
-          <div class="field" style="flex:2;min-width:220px"><label for="dcA${i}">Also called</label><input id="dcA${i}" data-dca="${i}" value="${esc((c.also || []).join(', '))}" autocomplete="off"></div><button class="x" data-dcdel="${i}" aria-label="Remove ${esc(c.name || 'name')}" style="margin-bottom:6px">✕</button></div>`).join('') || '<span class="hint">None yet.</span>'}
+          <div class="field" style="flex:2;min-width:220px"><label for="dcA${i}">Also called</label><input id="dcA${i}" data-dca="${i}" value="${esc((c.also || []).join(', '))}" autocomplete="off"></div>
+          <div class="field" style="flex:1;min-width:190px"><label for="dcG${i}">Group</label><select id="dcG${i}" data-dcg="${i}"><option value="" ${c.group ? '' : 'selected'}>Its own group</option>${BC.GROUP_LIST.map(g => `<option value="${esc(g)}" ${c.group === g ? 'selected' : ''}>${esc(g.replace(/^FP-\d+\s+/, ''))}</option>`).join('')}</select></div><button class="x" data-dcdel="${i}" aria-label="Remove ${esc(c.name || 'name')}" style="margin-bottom:6px">✕</button></div>`).join('') || '<span class="hint">None yet.</span>'}
         <button class="btn secondary" id="dcAdd" style="width:auto">＋ Add a name</button></section>
+      <section class="card wide"><h2>Learned from your fixes</h2>
+        <span class="hint">When someone in the office corrects an item's description by hand (✎ on a client's inventory), the app remembers it: the next time that exact text comes in, it gets the new name by itself. ✕ forgets one.</span>
+        ${Object.keys(e.learned || {}).length ? `<div class="scroll"><table><thead><tr><th>When the description is</th><th>It becomes</th><th></th></tr></thead><tbody>${Object.entries(e.learned).sort((a, b) => a[0].localeCompare(b[0])).map(([f, t]) => `<tr><td>${esc(f)}</td><td><b>${esc(t)}</b></td><td><button class="x" data-dlforget="${esc(f)}" aria-label="Forget ${esc(f)}">✕</button></td></tr>`).join('')}</tbody></table></div>` : '<span class="hint"><i>Nothing learned yet.</i></span>'}</section>
       <section class="card wide"><h2>Standard names</h2><span class="hint">Checked top to bottom – the first that fits wins. Add your own words in the last column (comma between them).</span>
-        <div class="scroll"><table><thead><tr><th>Name</th><th>Words it knows</th><th>Your extra words</th></tr></thead><tbody>
-        ${BC.STD_NAMES.map(([n, re], i) => `<tr><td><b>${esc(n)}</b>${BC.STD_LEGS.includes(n) ? '<div class="hint">+ number of legs</div>' : ''}</td><td class="hint">${esc(plain(re))}</td><td><input data-dxn="${esc(n)}" value="${esc(((e.extra || {})[n] || []).join(', '))}" aria-label="Extra words for ${esc(n)}" autocomplete="off" style="min-width:180px"></td></tr>`).join('')}
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Group</th><th>Words it knows</th><th>Your extra words</th></tr></thead><tbody>
+        ${BC.STD_NAMES.map(([n, re], i) => `<tr><td><b>${esc(n)}</b>${BC.STD_LEGS.includes(n) ? '<div class="hint">+ number of legs</div>' : ''}</td><td class="hint">${esc(String(BC.STD_GROUP[n] || '').replace(/^FP-\d+\s+/, ''))}</td><td class="hint">${esc(plain(re))}</td><td><input data-dxn="${esc(n)}" value="${esc(((e.extra || {})[n] || []).join(', '))}" aria-label="Extra words for ${esc(n)}" autocomplete="off" style="min-width:180px"></td></tr>`).join('')}
         </tbody></table></div></section>
       <section class="card wide" style="position:sticky;bottom:0;z-index:5"><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="dsSave" style="width:auto">Save</button><button class="btn secondary" id="dsUndo" style="width:auto">Undo changes</button><span class="hint" id="dsNote">${S.descDirty ? 'Not saved yet' : 'Saved – used by the next import and Tidy'}</span></div></section>
     </div></main>`; }
@@ -2756,12 +2759,14 @@
     const tr = $('dsTry'); if (tr) tr.onchange = () => { S.descTry = tr.value; render(); const x = $('dsTry'); if (x){ x.focus(); x.setSelectionRange(x.value.length, x.value.length); } };
     app.querySelectorAll('[data-dcn]').forEach(x => x.oninput = () => { e.custom[Number(x.dataset.dcn)].name = x.value.toUpperCase(); dirty(); });
     app.querySelectorAll('[data-dca]').forEach(x => x.oninput = () => { e.custom[Number(x.dataset.dca)].also = words(x.value); dirty(); });
+    app.querySelectorAll('[data-dcg]').forEach(x => x.onchange = () => { const c = e.custom[Number(x.dataset.dcg)]; if (x.value) c.group = x.value; else delete c.group; dirty(); });
+    app.querySelectorAll('[data-dlforget]').forEach(x => x.onclick = () => { e.learned = Object.assign({}, e.learned || {}); delete e.learned[x.dataset.dlforget]; S.descDirty = true; render(); });
     app.querySelectorAll('[data-dcdel]').forEach(x => x.onclick = () => { e.custom.splice(Number(x.dataset.dcdel), 1); S.descDirty = true; render(); });
     app.querySelectorAll('[data-dxn]').forEach(x => x.oninput = () => { e.extra = e.extra || {}; const w = words(x.value); if (w.length) e.extra[x.dataset.dxn] = w; else delete e.extra[x.dataset.dxn]; dirty(); });
     const ad = $('dcAdd'); if (ad) ad.onclick = () => { e.custom = e.custom || []; e.custom.push({ name:'', also:[] }); S.descDirty = true; render(); const l = app.querySelector('[data-dcn="' + (e.custom.length - 1) + '"]'); if (l) l.focus(); };
     const un = $('dsUndo'); if (un) un.onclick = () => { S.descEd = null; S.descDirty = false; render(); };
-    const sv = $('dsSave'); if (sv) sv.onclick = async () => { const cfg = { custom:(e.custom || []).filter(c => String(c.name || '').trim()).map(c => ({ name:String(c.name).trim().toUpperCase(), also:c.also || [] })), extra:e.extra || {}, at:Date.now(), by:window.Cloud.email() };
-      sv.disabled = true; try { await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.descEd = null; S.descDirty = false; toast('✓ Descriptions saved'); render(); } catch(err){ console.error(err); toast('Could not save – check the internet'); sv.disabled = false; } }; }
+    const sv = $('dsSave'); if (sv) sv.onclick = async () => { const cfg = { custom:(e.custom || []).filter(c => String(c.name || '').trim()).map(c => Object.assign({ name:String(c.name).trim().toUpperCase(), also:c.also || [] }, c.group ? { group:c.group } : {})), extra:e.extra || {}, learned:e.learned || {}, at:Date.now(), by:window.Cloud.email() };
+      sv.disabled = true; try { await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.descEd = null; S.descDirty = false; BC.setDescCached(cfg); toast('✓ Descriptions saved'); render(); } catch(err){ console.error(err); toast('Could not save – check the internet'); sv.disabled = false; } }; }
   function vTechs(){
     const list = (S.techs || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), e = S.te;
     const notIn = S.users.filter(u => !techRecOf(u.email));

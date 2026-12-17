@@ -423,6 +423,7 @@
   const GROUPS = [
     ...FP_CATS.map(([n]) => [n, r => fpCat(r) === n]),
     ['Man cages', r => isManCage(r)], ['Forklifts & stackers', r => isForklift(r) || isManStacker(r)],
+    ['Crawl beams', r => /crawl|craw\s*beam/i.test(r.desc || '')],
     ['Load beams & spreaders', r => /load\s*beam|lifting\s*beam|spreader|lifting\s*frame/i.test(r.desc || '')],
     ['Cranes & gantries', r => /crane|gantry|\bjib\b|monorail|runway|davit|a\s*-?\s*frame/i.test(r.desc || '')],
     ['Chain blocks', r => /chain\s*block|block\s*(and|&)\s*tackle|\bc\s*\/?\s*b\b/i.test(r.desc || '')],
@@ -446,7 +447,7 @@
   // that already have numbers set the style (SH 14 → SH 15, VEO-101 → VEO-102); with none yet, the type's own code starts at 1 (SH 1)
   const NO_CODE = { 'Shackles':'SH', 'Eye bolts':'EB', 'Eye nuts':'EN', 'Endless round slings':'RS', 'Web slings':'WS', 'Chain slings':'CS', 'Wire rope slings':'WR', 'Other slings':'SL',
     'Hooks, links & swivels':'HK', 'Chain blocks':'CB', 'Lever hoists':'LH', 'Hoists':'HO', 'Winches & Tirfors':'WT', 'Beam trolleys':'BT', 'Beam clamps':'BCL', 'Plate & drum clamps':'PC',
-    'Load beams & spreaders':'LB', 'Cranes & gantries':'CR', 'Man cages':'MC', 'Forklifts & stackers':'FL',
+    'Load beams & spreaders':'LB', 'Crawl beams':'CRB', 'MEWPs':'MW', 'Pallet trucks':'PT', 'Bin tippers':'BTP', 'Drum handlers':'DH', 'Cranes & gantries':'CR', 'Man cages':'MC', 'Forklifts & stackers':'FL',
     'FP-01 Harnesses & body support':'HN', 'FP-02 Lanyards & connecting equipment':'LY', 'FP-03 Self-retracting lifelines (SRLs)':'FA', 'FP-05 Horizontal & vertical lifeline systems':'LL',
     'FP-08 Rescue & confined-space equipment':'RE', 'FP-06 Ropes & rope-access equipment':'RP', 'FP-04 Anchorage equipment':'AN' };
   const noKey = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
@@ -467,7 +468,10 @@
   // the fall protection groups keep their FP-0n key inside (order, saved moves and names) but are shown without the code
   const plainG = g => String(g || '').replace(/^FP-\d+\s+/, '');
   const gname = (l, g) => (l && l.gnames && String(l.gnames[g] || '').trim()) || plainG(g);
-  const groupAuto = r => { const g = GROUPS.find(([, t]) => t(r)); if (g) return g[0];
+  // standard descriptions (rule: README "Standard descriptions"): a standard name has a fixed group; the office's own names their chosen group
+  let DESC_CFG = (BC.descCached && BC.descCached()) || {};
+  const groupAuto = r => { const sg = BC.stdGroupOf ? BC.stdGroupOf(r && r.desc, DESC_CFG) : ''; if (sg) return sg;
+    const g = GROUPS.find(([, t]) => t(r)); if (g) return g[0];
     // anything else: its own description without the sizes, e.g. "DRUM HANDLER 500KG" → "Drum handler"
     const d = String(r.desc || '').replace(/\b\d+([.,]\d+)?\s*(t|ton|tons|kg|m|mm|cm|lt?)?\b/gi, ' ').replace(/[-–\/,]+\s*$/, '').replace(/\s+/g, ' ').trim();
     return d ? d.charAt(0).toUpperCase() + d.slice(1).toLowerCase() : 'New items'; };
@@ -922,7 +926,7 @@
       ${isSup(l) ? `<section class="card" style="gap:4px;background:#E8F3EC;border-color:#15703a"><b>📦 Supply – new equipment for ${esc(l.customer || 'the client')}</b><span class="hint" style="font-size:13.5px">Add each item supplied: choose the description from the list, then the manufacturer, SWL (and length or HOL). New items start as <b>Safe</b> and get the client's next item number – change it if needed. Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved</span>'}, dated ${esc(niceDate(l.date))}. The items join ${esc(l.customer || 'the client')}'s inventory (Admin → Client inventories). Not in the print run – download below.</span>${updLine(l)}
         <div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">${l.paperType ? 'Lifting machinery:' : '<b style="color:var(--bad)">Choose for the lifting machinery:</b>'}</span>${[['INSPECTION', 'Inspection'], ['LOAD TEST', 'Load test']].map(([k, t]) => `<button type="button" class="btn ${l.paperType === k ? 'primary' : 'secondary'} small" data-ptype="${k}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>
         ${l.paperType === 'LOAD TEST' ? `<div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Inspections:</span>${[[6, '6 monthly'], [3, '3 monthly']].map(([n, t]) => `<button type="button" class="btn ${(Number(l.freq) === 3 ? 3 : 6) === n ? 'primary' : 'secondary'} small" data-pfreq="${n}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>` : ''}</section>`
-      : PAPER ? `<section class="card" style="gap:4px;background:#FFF8D6;border-color:#F5B826"><b>📝 Paper job – typed in by the office</b><span class="hint" style="font-size:13.5px">Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved for this technician</span>'}, dated ${esc(niceDate(l.date))}. Not in the print run – download below.${l.gtech && Object.keys(l.gtech).length ? '<br>Other technicians: ' + Object.entries(l.gtech).map(([g, id]) => `<b>${esc((l.techsx[id] || {}).name || '')}</b> (${esc(gname(l, g))})`).join(', ') : ''} <i>Another technician did a group? Pick them at the top of that group (👷).</i></span>${updLine(l)}
+      : PAPER ? `<section class="card" style="gap:4px;background:#FFF8D6;border-color:#F5B826"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">📝 Paper job – typed in by the office</b>${l.signoff ? '' : '<button type="button" class="btn secondary small" id="tidyList" style="width:auto">🧹 Tidy descriptions &amp; groups</button>'}</div><span class="hint" style="font-size:13.5px">Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved for this technician</span>'}, dated ${esc(niceDate(l.date))}. Not in the print run – download below.${l.gtech && Object.keys(l.gtech).length ? '<br>Other technicians: ' + Object.entries(l.gtech).map(([g, id]) => `<b>${esc((l.techsx[id] || {}).name || '')}</b> (${esc(gname(l, g))})`).join(', ') : ''} <i>Another technician did a group? Pick them at the top of that group (👷).</i></span>${updLine(l)}
         ${l.paperType === 'LOAD TEST' ? `<div class="field" style="margin-top:4px"><label for="ptJob">Previous test date for the whole job <span style="font-weight:400">(as on the paper – an item can have its own)</span></label><input id="ptJob" value="${esc(l.prevTest || '')}" placeholder="e.g. 14/05/2025 or May 2025"></div>` : ''}
         <div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">${l.paperType ? 'Lifting machinery:' : '<b style="color:var(--bad)">Choose for the lifting machinery:</b>'}</span>${[['INSPECTION', 'Inspection'], ['LOAD TEST', 'Load test']].map(([k, t]) => `<button type="button" class="btn ${l.paperType === k ? 'primary' : 'secondary'} small" data-ptype="${k}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>
         ${l.paperType === 'LOAD TEST' ? `<div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Inspections:</span>${[[6, '6 monthly'], [3, '3 monthly']].map(([n, t]) => `<button type="button" class="btn ${(Number(l.freq) === 3 ? 3 : 6) === n ? 'primary' : 'secondary'} small" data-pfreq="${n}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>` : ''}</section>` : ''}
@@ -1468,7 +1472,20 @@
     if (NAVON) NAV.note();
     if (!same && to > 0) [150, 500].forEach(ms => setTimeout(() => { if (lastView === S.view && Math.abs(window.scrollY - to) > 40) window.scrollTo(0, to); }, ms));
   }
+  // 🧹 Tidy descriptions & groups on a paper job (rule: README "Standard descriptions"): standard names, makes, SWL and lengths; moved / renamed groups back to the standard ones
+  function tidyList(l){ const list = BC.stdList(DESC_CFG), ch = (l.rows || []).map(r => ({ r, p:(r.serial || r.desc) ? BC.tidyRow(r, list) : null })).filter(x => x.p);
+    const moved = (l.rows || []).filter(r => r.grp).length, renamed = Object.keys(l.gnames || {}).length;
+    if (!ch.length && !moved && !renamed){ toast('✓ Every description and group is already standard'); return; }
+    const m = modal(`<div style="font-size:16px;font-weight:700">🧹 Tidy descriptions &amp; groups</div>
+      <div style="max-height:50vh;overflow:auto;font-size:14px;line-height:1.45">${ch.map(({ r, p }) => `<div style="padding:4px 0;border-top:1px solid var(--line)">${esc(r.serial || '–')}: <s style="color:var(--label)">${esc(r.desc || '')}</s> → <b>${esc(p.desc)}</b>${p.make && p.make !== r.make ? ' · make <b>' + esc(p.make) + '</b>' : ''}${p.swl && p.swl !== r.swl ? ' · SWL <b>' + esc(p.swl) + '</b>' : ''}${p.len && p.len !== r.len ? ' · <b>' + esc(p.len) + ' m</b>' : ''}</div>`).join('') || '<span class="hint">All descriptions are already standard.</span>'}</div>
+      ${moved || renamed ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" id="tgGrp" checked style="width:22px;height:22px;flex:none"><span>Also put ${moved ? moved + ' moved item' + (moved === 1 ? '' : 's') : ''}${moved && renamed ? ' and ' : ''}${renamed ? renamed + ' renamed group' + (renamed === 1 ? '' : 's') : ''} back in the standard groups</span></label>` : ''}
+      <button class="btn primary" id="tgGo">Tidy ${ch.length} item${ch.length === 1 ? '' : 's'}</button><button class="btn secondary" id="tgNo">Cancel</button>`);
+    m.querySelector('#tgNo').onclick = () => m.remove();
+    m.querySelector('#tgGo').onclick = () => { const grp = m.querySelector('#tgGrp'); ch.forEach(({ r, p }) => Object.assign(r, p));
+      if (grp && grp.checked){ (l.rows || []).forEach(r => { delete r.grp; }); delete l.gnames; }
+      m.remove(); saveList(l, true); render(); toast('✓ Tidied'); }; }
   function wire(){
+    { const tb = document.getElementById('tidyList'); if (tb && S.cur) tb.onclick = () => tidyList(S.cur); }
     if (S.view === 'signoff' && S.cur){ wireSignoff(S.cur); return; }
     app.querySelectorAll('[data-cont]').forEach(b => b.onclick = () => continueList(b.dataset.cont));
     app.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { S.more = S.more || {}; S.more[b.dataset.more] = (S.more[b.dataset.more] || 10) + 10; render(); });
@@ -1769,6 +1786,8 @@
   // set per client in Admin → Client inventories (settings/layouts, read here by admins only), stamped on each office job (job.layout),
   // and switchable per job on the inventory page (l.layout: 'site' / 'type')
   const ckey = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  // the office's description list: technicians may read it (settings/descNames); kept on this phone for offline
+  setTimeout(() => { try { if (cloudOK() && Cloud.getSetting) Cloud.getSetting('descNames').then(d => { if (d){ DESC_CFG = d; BC.setDescCached(d); } }).catch(() => {}); } catch(e){} }, 1500);
   let LAYOUTS = null; const layoutsP = () => LAYOUTS ? Promise.resolve(LAYOUTS) : (cloudOK() && Cloud.getSetting ? Cloud.getSetting('layouts').then(d => (LAYOUTS = (d && d.by) || {})).catch(() => (LAYOUTS = {})) : Promise.resolve(LAYOUTS = {}));
   const LAYS = ['type', 'loc', 'site'];   // by type (standard), by item location (by type inside each location), by site
   const layoutOf = l => { if (!l) return 'type'; if (LAYS.includes(l.layout)) return l.layout; let sx = null; try { sx = !l.paper && typeof schedOf === 'function' ? schedOf(l) : null; } catch(e){}
