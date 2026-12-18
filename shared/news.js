@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (E)', office:[
+    'Settings → Descriptions: Your own names, Groups and Certificates per group under each other; tap any heading to fold a box up (remembered on this computer).',
+    'Your own names now pull through: they show at the top of Standard names (marked own), and a name on its own group gets that group in Groups and Certificates per group.' ] },
   { v:'18 Dec (D)', office:[
     'Settings → Descriptions → Groups: change any group\'s name (it shows that way on the inventories and lists), ✕ removes a group, ↺ brings a removed standard group back.' ] },
   { v:'18 Dec (C)', office:[
