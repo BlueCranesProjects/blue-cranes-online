@@ -96,6 +96,24 @@
   const big = (t) => `<header class="big"><img class="logo" src="icons/logo.png" alt="Blue Cranes"><div class="sub">Blue Cranes</div><h1>${t}</h1></header>`;
 
   // ---------- views ----------
+  // 📅 Today card on top of the home screen (rule: README "Home – Today card"): one big button for what comes next –
+  // Start day, Continue job (with the client's inventory), Next job, or End day – read from the time sheet on this phone
+  function todayCard(){ let st = null, act = null; try { st = JSON.parse(localStorage.getItem('dts-v1') || 'null'); } catch(e){} try { act = JSON.parse(localStorage.getItem('bco-active-job') || 'null'); } catch(e){}
+    const d = new Date(), key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const sh = st && st.sheets && st.sheets[key], started = !!(sh && (sh.startedAt || sh.clockIn || (sh.firstOdo !== '' && sh.firstOdo != null))), ended = !!(sh && sh.status === 'submitted');
+    const jobs = (sh && sh.jobs) || [], inJobs = new Set(jobs.map(j => j.sched).filter(Boolean));
+    const plan = Object.entries((st && st.schedule) || {}).filter(([id, x]) => x && !x.done && x.status !== 'done' && !inJobs.has(id) && (x.date === key || x.cont || (x.date < key && (Number(x.days) || 1) > 1 && !(x.parts || []).includes(key)))).map(([, x]) => x)
+      .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+    const busy = jobs.find(j => !j.done && !j.internal), name = x => [x.customer || x.desc || 'Job', x.card].filter(Boolean).join(' · ');
+    const card = (title, line, btns) => `<section class="card today" style="gap:10px;border:2px solid var(--yellow)"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:22px" aria-hidden="true">📅</span><h2 style="margin:0">${title}</h2></div>${line ? `<div style="font-size:15px">${line}</div>` : ''}${btns}</section>`;
+    const go = (href, t, sec) => `<a class="btn ${sec ? 'secondary' : 'primary'}" href="${href}" style="text-decoration:none${sec ? ';height:46px;border:1.5px solid var(--navy);color:var(--navyDeep);background:#fff' : ''}">${t}</a>`;
+    const n = plan.length + jobs.filter(j => !j.done && !j.internal).length;
+    if (ended) return card('Today', '✓ Day ended – well done.', '');
+    if (!started) return card('Today', n ? `${n} ${n === 1 ? 'job' : 'jobs'} planned${plan[0] ? ' – first: <b>' + esc(name(plan[0])) + '</b>' : ''}` : 'No jobs planned yet.', go('timesheet/', 'Start day ›'));
+    if (busy){ const inv = act && act.date === key && !act.callout && (act.card || '') === (busy.card || '');
+      return card('Busy with', '<b>' + esc(name(busy)) + '</b>', go('timesheet/', 'Continue job ›') + (inv ? go('equipment/', 'Client\'s inventory', true) : '')); }
+    if (plan.length) return card('Next job', '<b>' + esc(name(plan[0])) + '</b>' + (plan.length > 1 ? ` <span class="hint">+ ${plan.length - 1} more</span>` : ''), go('timesheet/', 'Open jobs ›'));
+    return card('Today', 'All of today\'s jobs are done.', go('timesheet/', 'End day ›')); }
   function vVerify(){
     return big('Online') + `<main><div class="card">
       <h2>Confirm your email</h2>
@@ -147,6 +165,7 @@
     const first = String(p.name || '').split(' ')[0];
     return `<header><img class="logo" src="icons/logo.png" alt="Blue Cranes"><div style="flex:1;min-width:0"><div class="sub">${new Date().toLocaleDateString('en-ZA',{weekday:'long',day:'numeric',month:'long'})}</div><h1>${esc(hi)}${first ? ', ' + esc(first) : ''}</h1></div></header>
       <main>
+        ${todayCard()}
         ${window.BC && BC.seasonBanner ? BC.seasonBanner() : ''}
         ${S.admin ? `<a class="tile" href="admin/" style="grid-column:1/-1;min-height:auto;flex-direction:row;align-items:center;background:var(--navyDeep);color:#fff"><span class="ic" style="background:var(--yellow);color:var(--navyDeep)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg></span><span style="display:flex;flex-direction:column;gap:4px"><b style="color:#fff">Admin</b><span style="color:#C9D5EA">Schedule jobs · print run · paper jobs · exports</span></span></a>` : ''}
         ${`<div class="tiles">${TOOLS.map(t => t.gate
