@@ -672,8 +672,8 @@ BC.stdList = cfg => { const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]
   const out = []; Object.entries((cfg && cfg.learned) || {}).forEach(([from, to]) => { const f = BC.descKey(from); if (f && to) out.push([String(to).toUpperCase(), '^\\W*' + f.split(' ').map(esc).join('\\W+') + '\\W*$', true]); }); ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });
   // the standard names with the office's changes (cfg.std[NAME] = { name, group, words, off }): renamed, own words in place of the standard ones, or switched off
   const std = (cfg && cfg.std) || {};
-  BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off) return; const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([o.name || n, w.join('|'), true, n]); });
-  BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off) return; const w = words(o.words); out.push([o.name || n, w.length ? w.join('|') : re, !!w.length, n]); });
+  BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([o.name || n, w.join('|'), true, n]); });
+  BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(o.words); out.push([o.name || n, w.length ? w.join('|') : re, !!w.length, n]); });
   return out.map(([n, re, own, orig]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '' }; } catch(e){ return null; } }).filter(Boolean); };
 // an item's tidy version: standard name, a known make to Manufacturer, an SWL / a sling's length in the description to their own boxes (only when empty) – null when nothing changes
 BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
