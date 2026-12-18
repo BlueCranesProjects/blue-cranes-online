@@ -1492,11 +1492,18 @@
     const moved = (l.rows || []).filter(r => r.grp).length, renamed = Object.keys(l.gnames || {}).length;
     if (!ch.length && !moved && !renamed){ toast('✓ Every description and group is already standard'); return; }
     const m = modal(`<div style="font-size:16px;font-weight:700">🧹 Tidy descriptions &amp; groups</div>
-      <div style="max-height:50vh;overflow:auto;font-size:14px;line-height:1.45">${ch.map(({ r, p }) => `<div style="padding:4px 0;border-top:1px solid var(--line)">${esc(r.serial || '–')}: <s style="color:var(--label)">${esc(r.desc || '')}</s> → <b>${esc(p.desc)}</b>${p.make && p.make !== r.make ? ' · make <b>' + esc(p.make) + '</b>' : ''}${p.swl && p.swl !== r.swl ? ' · SWL <b>' + esc(p.swl) + '</b>' : ''}${p.len && p.len !== r.len ? ' · <b>' + esc(p.len) + ' m</b>' : ''}</div>`).join('') || '<span class="hint">All descriptions are already standard.</span>'}</div>
+      ${ch.length > 1 ? `<div class="row" style="gap:8px"><button class="btn secondary small" id="tgAll" style="width:auto">Tick all</button><button class="btn secondary small" id="tgNone" style="width:auto">Untick all</button></div>` : ''}
+      <div style="max-height:50vh;overflow:auto;font-size:14px;line-height:1.45">${ch.map(({ r, p }, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line);cursor:pointer"><input type="checkbox" data-tg="${i}" checked style="width:22px;height:22px;flex:none;margin-top:1px"><span>${esc(r.serial || '–')}: <s style="color:var(--label)">${esc(r.desc || '')}</s> → <b>${esc(p.desc || r.desc || '')}</b>${p.make && p.make !== r.make ? ' · make <b>' + esc(p.make) + '</b>' : ''}${p.swl && p.swl !== r.swl ? ' · SWL <b>' + esc(p.swl) + '</b>' : ''}${p.len && p.len !== r.len ? ' · <b>' + esc(p.len) + ' m</b>' : ''}${p.size && p.size !== r.size ? ' · size <b>' + esc(p.size) + '</b>' : ''}</span></label>`).join('') || '<span class="hint">All descriptions are already standard.</span>'}</div>
       ${moved || renamed ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" id="tgGrp" checked style="width:22px;height:22px;flex:none"><span>Also put ${moved ? moved + ' moved item' + (moved === 1 ? '' : 's') : ''}${moved && renamed ? ' and ' : ''}${renamed ? renamed + ' renamed group' + (renamed === 1 ? '' : 's') : ''} back in the standard groups</span></label>` : ''}
       <button class="btn primary" id="tgGo">Tidy ${ch.length} item${ch.length === 1 ? '' : 's'}</button><button class="btn secondary" id="tgNo">Cancel</button>`);
     m.querySelector('#tgNo').onclick = () => m.remove();
-    m.querySelector('#tgGo').onclick = () => { const grp = m.querySelector('#tgGrp'); ch.forEach(({ r, p }) => Object.assign(r, p));
+    // tick / untick items (18 Dec 2026): only the ticked ones are changed
+    const ticks = () => [...m.querySelectorAll('[data-tg]')], count = () => { const n = ticks().filter(x => x.checked).length, g = m.querySelector('#tgGrp'); m.querySelector('#tgGo').textContent = n ? 'Tidy ' + n + ' item' + (n === 1 ? '' : 's') : (g && g.checked ? 'Put the groups back' : 'Nothing ticked'); };
+    ticks().forEach(x => x.onchange = count); if (m.querySelector('#tgGrp')) m.querySelector('#tgGrp').onchange = count;
+    if (m.querySelector('#tgAll')){ m.querySelector('#tgAll').onclick = () => { ticks().forEach(x => x.checked = true); count(); }; m.querySelector('#tgNone').onclick = () => { ticks().forEach(x => x.checked = false); count(); }; }
+    m.querySelector('#tgGo').onclick = () => { const grp = m.querySelector('#tgGrp'), on = new Set(ticks().filter(x => x.checked).map(x => +x.dataset.tg));
+      if (!on.size && !(grp && grp.checked)) return toast('Tick the items to tidy');
+      ch.forEach(({ r, p }, i) => { if (on.has(i)) Object.assign(r, p); });
       if (grp && grp.checked){ (l.rows || []).forEach(r => { delete r.grp; }); delete l.gnames; }
       m.remove(); saveList(l, true); render(); toast('✓ Tidied'); }; }
   function wire(){
