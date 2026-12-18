@@ -261,6 +261,7 @@ Everything for a person is under `users/{uid}/items/`:
 - Admin → Settings → Descriptions → Groups (18 Dec 2026): the office adds its own groups (settings/descNames `groups`); `BC.groupList(cfg)` = the standard groups + these. Every Group list there ends with + New group…; own groups show in Certificates per group and in an inventory item's Group list. ✕ removes one (names that used it go back to their standard group).
 
 ## Move a job – the day picked (rule)
+- On the phone a job carried on from an earlier day (`cont`) shows today only when the office did not move it: today in `skip`, or a later day in `add`, means it waits for that day (18 Dec 2026). Test: tests/browser/move-sat-phone.test.js.
 - ⇄ Move uses the date picked, also a Saturday, Sunday or public holiday: such a day is kept in `job.add` and `BC.jobDays` counts it as a job day (18 Dec 2026). Next working day still skips weekends and public holidays. Test: tests/browser/move-job.test.js.
 
 ## Standard descriptions (rule)

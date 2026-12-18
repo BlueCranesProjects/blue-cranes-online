@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (F)', office:[
+    'A started job moved to a later day (e.g. a Saturday) now shows only on that day on the technician\'s phone – no longer also under today.' ],
+    tech:[ 'A job the office moved to another day (also a Saturday) shows only on that day – not under today any more.' ] },
   { v:'18 Dec (E)', office:[
     'Settings → Descriptions: Your own names, Groups and Certificates per group under each other; tap any heading to fold a box up (remembered on this computer).',
     'Your own names now pull through: they show at the top of Standard names (marked own), and a name on its own group gets that group in Groups and Certificates per group.' ] },
