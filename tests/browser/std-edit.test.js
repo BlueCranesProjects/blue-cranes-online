@@ -29,6 +29,15 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('before: crane on a load test certificate, spreader and shackle on inspection certificates', k['OC 1'] === 'LT' && k['SB 1'] === 'INSP' && k['SH 1'] === 'INSP' && !k['FL 1'], JSON.stringify(k));
   // ---- Settings → Descriptions ----
   await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500);
+  { const order = await a.$$eval('section.dsf h2', h => h.map(x => x.textContent.replace(/[▾▸]/g, '').trim()));
+    check('boxes in order: own names, groups, certificates per group under each other', order.join('|') === 'Standard descriptions|Your own names|Groups|Certificates per group|Learned from your fixes|Standard names', order.join('|'));
+    await a.click('section.dsf[data-dsf="Standard names"] h2'); await a.waitForTimeout(200);
+    const folded = await a.locator('[data-dsn="CRAWL BEAM"]').isHidden(); await a.click('section.dsf[data-dsf="Standard names"] h2'); await a.waitForTimeout(200);
+    check('tap a heading folds the box, tap again opens it', folded && await a.locator('[data-dsn="CRAWL BEAM"]').isVisible());
+    await a.click('section.dsf[data-dsf="Learned from your fixes"] h2'); await a.waitForTimeout(200); await a.reload(); await a.waitForTimeout(4000);
+    await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500);
+    check('a folded box stays folded after reopening Admin', await a.getAttribute('section.dsf[data-dsf="Learned from your fixes"] h2', 'aria-expanded') === 'false');
+    if (SH){ await a.screenshot({ path:SH + '/fold.png', fullPage:false }); } }
   check('every standard row has Use, Name, Group and Words to change', await a.locator('[data-dsn]').count() > 40 && await a.locator('[data-dsg]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dsw]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dso]').count() === await a.locator('[data-dsn]').count());
   const w = await a.inputValue('[data-dsw="ELECTRIC CHAIN HOIST"]'), wm = await a.inputValue('[data-dsw="MAN CAGE"]'), ww = await a.inputValue('[data-dsw="WINCH"]');
   check('words read plainly (no code), the old extra words included', w === 'electric * hoist, hoist * electric, elec * hoist' && /personnel cage, personnel basket/.test(wm) && ww === 'winch, capstan', [w, wm, ww].join(' | '));
