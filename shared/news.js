@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (L)', office:[
+    '🧹 Tidy now takes the manufacturer out of the description (WEB SLING - VITALIFT - 2 METERS → WEB SLING, make VITALIFT, length 2). It fills Make, Length and Size when they are empty or "Unknown". Makes known: the standard ones, every make already typed on a client inventory, and your own – see ⚙ Settings → Descriptions → Manufacturers (✕ to remove, + to add).' ] },
   { v:'18 Dec (K)', office:[
     'A crane keeps the hoist that is on it, with a comma (no C/W): OVERHEAD CRANE, CHAIN HOIST · JIB CRANE, CHAIN HOIST · GANTRY CRANE, CHAIN BLOCK · MONORAIL, CHAIN HOIST. Two hoists: OVERHEAD CRANE, ROPE HOIST, CHAIN BLOCK. Press 🧹 Tidy on a client to update.' ] },
   { v:'18 Dec (J)', office:[
