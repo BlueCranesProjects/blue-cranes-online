@@ -381,7 +381,8 @@
     if (parts.includes(key) || (last && key <= last)) return false;
     // a job already started: a past day it was not worked on is not one of its days (rule: README "Schedule – day numbers")
     if (parts.length && key < todayKey()) return false;
-    if (x.cont && key === todayKey()) return true;
+    // a job carried on from an earlier day shows today – unless the office moved its next day (today left out, or a later day picked)
+    if (x.cont && key === todayKey() && !(x.skip || []).includes(key) && !(x.add || []).some(d => d > key)) return true;
     return x.date === key || ((Number(x.days) || 1) > 1 && workDays(x).includes(key)); }
   const dayNo = x => (x && (x.parts || []).length) ? x.parts.length + 1 : 1;
   const daysText = x => { const d = Number(x && x.days) || 1, n = dayNo(x); return n > 1 || d > 1 ? 'Day ' + n + (d > 1 ? ' of ' + d : '') : ''; };

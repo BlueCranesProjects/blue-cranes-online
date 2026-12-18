@@ -102,7 +102,7 @@
     const d = new Date(), key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const sh = st && st.sheets && st.sheets[key], started = !!(sh && (sh.startedAt || sh.clockIn || (sh.firstOdo !== '' && sh.firstOdo != null))), ended = !!(sh && sh.status === 'submitted');
     const jobs = (sh && sh.jobs) || [], inJobs = new Set(jobs.map(j => j.sched).filter(Boolean));
-    const plan = Object.entries((st && st.schedule) || {}).filter(([id, x]) => x && !x.done && x.status !== 'done' && !inJobs.has(id) && (x.date === key || x.cont || (x.date < key && (Number(x.days) || 1) > 1 && !(x.parts || []).includes(key)))).map(([, x]) => x)
+    const plan = Object.entries((st && st.schedule) || {}).filter(([id, x]) => x && !x.done && x.status !== 'done' && !inJobs.has(id) && (x.date === key || (x.cont && !(x.skip || []).includes(key) && !(x.add || []).some(d => d > key)) || (x.date < key && (Number(x.days) || 1) > 1 && !(x.parts || []).includes(key)))).map(([, x]) => x)
       .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
     const busy = jobs.find(j => !j.done && !j.internal), name = x => [x.customer || x.desc || 'Job', x.card].filter(Boolean).join(' · ');
     const card = (title, line, btns) => `<section class="card today" style="gap:10px;border:2px solid var(--yellow)"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:22px" aria-hidden="true">📅</span><h2 style="margin:0">${title}</h2></div>${line ? `<div style="font-size:15px">${line}</div>` : ''}${btns}</section>`;
