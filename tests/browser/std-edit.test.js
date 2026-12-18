@@ -50,10 +50,20 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.fill('#dgNew', 'Gearbox jacks'); await a.click('#dgAdd'); await a.waitForTimeout(300);
   check('+ Add group: in every Group list and in Certificates per group', await a.locator('[data-dsg="ENGINE CRANE"] option[value="Gearbox jacks"]').count() === 1 && await a.locator('[data-dck="Gearbox jacks"]').count() === 1 && /Gearbox jacks/.test(await a.innerText('main')));
   await a.selectOption('[data-dsg="ENGINE CRANE"]', 'Gearbox jacks');
+  // rename a standard group, remove a standard group, bring it back; remove an own group
+  await a.fill('[data-dgn="Shackles"]', 'Shackles & pins'); await a.dispatchEvent('[data-dgn="Shackles"]', 'input');
+  await a.click('[data-dgx="Bin tippers"]'); await a.waitForTimeout(300);
+  check('✕ removes Bin tippers from Groups and the Group lists; listed to bring back', await a.locator('[data-dgn="Bin tippers"]').count() === 0 && await a.locator('[data-dsg="SHACKLE"] option[value="Bin tippers"]').count() === 0 && await a.locator('[data-dgon="Bin tippers"]').count() === 1);
+  await a.click('[data-dgx="Eye nuts"]'); await a.waitForTimeout(200); await a.click('[data-dgon="Eye nuts"]'); await a.waitForTimeout(200);
+  check('↺ brings Eye nuts back', await a.locator('[data-dgn="Eye nuts"]').count() === 1);
+  await a.fill('#dgNew', 'Temp group'); await a.click('#dgAdd'); await a.waitForTimeout(200); await a.click('[data-dgx="Temp group"]'); await a.waitForTimeout(200);
+  check('✕ deletes an own group', await a.locator('[data-dgn="Temp group"]').count() === 0);
+  check('renamed group shows its new name in the Group lists', /Shackles & pins/.test(await a.locator('[data-dsg="SHACKLE"] option:checked').innerText()));
+  if (SH){ await a.locator('[data-dgon="Bin tippers"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/groups-edit.png' }); }
   if (SH){ await a.locator('#dgNew').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/groups.png' }); }
   await a.click('#dsSave'); await a.waitForTimeout(1500);
   const cfg = DB['settings/descNames'];
-  check('saved: only what changed', cfg.std && cfg.std['CRAWL BEAM'].name === 'RUNWAY BEAM' && cfg.std['CRAWL BEAM'].group === 'Load beams & spreaders' && cfg.std['JIB CRANE'].words.join('|') === 'jib|swing crane' && cfg.std['DAVIT'].off === true && !cfg.std['SHACKLE'] && cfg.certKind.Shackles === 'lt' && cfg.certKind['Load beams & spreaders'] === 'lt' && cfg.certKind['Cranes & gantries'] === 'insp' && JSON.stringify(cfg.groups) === '["Gearbox jacks"]' && cfg.std['ENGINE CRANE'].group === 'Gearbox jacks' && cfg.std['TIRFOR'].removed === true && !(cfg.std['WINCH'] && cfg.std['WINCH'].removed), JSON.stringify(cfg.std) + ' ' + JSON.stringify(cfg.certKind));
+  check('saved: only what changed', cfg.std && cfg.std['CRAWL BEAM'].name === 'RUNWAY BEAM' && cfg.std['CRAWL BEAM'].group === 'Load beams & spreaders' && cfg.std['JIB CRANE'].words.join('|') === 'jib|swing crane' && cfg.std['DAVIT'].off === true && !cfg.std['SHACKLE'] && cfg.certKind.Shackles === 'lt' && cfg.certKind['Load beams & spreaders'] === 'lt' && cfg.certKind['Cranes & gantries'] === 'insp' && JSON.stringify(cfg.groups) === '["Gearbox jacks"]' && cfg.std['ENGINE CRANE'].group === 'Gearbox jacks' && cfg.std['TIRFOR'].removed === true && cfg.groupNames.Shackles === 'Shackles & pins' && JSON.stringify(cfg.groupOff) === '["Bin tippers"]' && !(cfg.std['WINCH'] && cfg.std['WINCH'].removed), JSON.stringify(cfg.std) + ' ' + JSON.stringify(cfg.certKind));
   const t = await a.evaluate(c => { const L = BC.stdList(c), d = x => BC.tidyDesc(x, '', L).desc; return [d('crawl beam'), d('swing crane 2t'), d('davit arm'), BC.stdGroupOf('RUNWAY BEAM', c), d('electric chain hoist'), d('tirfor 1.6t')]; }, cfg);
   check('tidy uses them: crawl → RUNWAY BEAM (load beams group), swing crane → JIB CRANE, davit switched off', t[0] === 'RUNWAY BEAM' && t[1] === 'JIB CRANE' && t[2] === 'davit arm' && t[3] === 'Load beams & spreaders' && t[4] === 'ELECTRIC CHAIN HOIST' && t[5] !== 'TIRFOR', t.join(' | '));
   // ↺ puts a row back

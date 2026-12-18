@@ -647,13 +647,17 @@ BC.GROUP_LIST = ['Man cages', 'Forklifts & stackers', 'MEWPs', 'Crawl beams', 'L
   'Plate & drum clamps', 'Drum handlers', 'Pallet trucks', 'Bin tippers', 'Shackles', 'Eye bolts', 'Eye nuts', 'Endless round slings', 'Web slings', 'Chain slings', 'Wire rope slings', 'Hooks, links & swivels', 'Other slings',
   'FP-01 Harnesses & body support', 'FP-02 Lanyards & connecting equipment', 'FP-03 Self-retracting lifelines (SRLs)', 'FP-04 Anchorage equipment', 'FP-05 Horizontal & vertical lifeline systems', 'FP-06 Ropes & rope-access equipment', 'FP-08 Rescue & confined-space equipment'];
 // the groups to pick from: the standard ones and the office's own (Admin → Settings → Descriptions, cfg.groups)
-BC.groupList = cfg => { const out = BC.GROUP_LIST.slice(); ((cfg && cfg.groups) || []).forEach(g => { g = String(g || '').trim(); if (g && !out.some(x => x.toLowerCase() === g.toLowerCase())) out.push(g); }); return out; };
+// a group's name as shown (the office may rename any group: cfg.groupNames) and the groups switched off (cfg.groupOff)
+BC.groupName = (g, cfg) => { const n = cfg && cfg.groupNames && String(cfg.groupNames[g] || '').trim(); return n || String(g || '').replace(/^FP-\d+\s+/, ''); };
+BC.groupOff = (g, cfg) => !!(cfg && (cfg.groupOff || []).includes(g));
+BC.groupList = cfg => { const out = BC.GROUP_LIST.filter(g => !BC.groupOff(g, cfg)); ((cfg && cfg.groups) || []).forEach(g => { g = String(g || '').trim(); if (g && !out.some(x => x.toLowerCase() === g.toLowerCase())) out.push(g); }); return out; };
 BC.descKey = d => String(d || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 // the office's list on this device (Admin saves it; phones read settings/descNames when allowed) – for the groups on the inventory page
 BC.descCached = () => { try { return JSON.parse(localStorage.getItem('bco-descnames') || 'null') || {}; } catch(e){ return {}; } };
 BC.setDescCached = cfg => { try { localStorage.setItem('bco-descnames', JSON.stringify(cfg || {})); } catch(e){} };
 // a standard description's group: the office's own name's group, else the standard one ('' = not a standard description)
-BC.stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = cfg || {};
+BC.stdGroupOf = (desc, cfg) => { const g = BC._stdGroupOf(desc, cfg); return g && BC.groupOff(g, cfg) ? '' : g; };   // a removed group: the item finds its group the normal way
+BC._stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = cfg || {};
   const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return own.group || '';
   const base = k.replace(/ \d LEG$/, ''), std = cfg.std || {};
   const ren = Object.keys(std).find(o => std[o] && std[o].name && BC.descKey(std[o].name) === base); if (ren) return std[ren].group || BC.STD_GROUP[ren] || '';

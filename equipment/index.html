@@ -466,12 +466,12 @@
     return out;
   }
   // the fall protection groups keep their FP-0n key inside (order, saved moves and names) but are shown without the code
-  const plainG = g => String(g || '').replace(/^FP-\d+\s+/, '');
+  const plainG = g => (BC.groupName ? BC.groupName(g, DESC_CFG) : String(g || '').replace(/^FP-\d+\s+/, ''));   // the office's name for the group (Settings → Descriptions → Groups)
   const gname = (l, g) => (l && l.gnames && String(l.gnames[g] || '').trim()) || plainG(g);
   // standard descriptions (rule: README "Standard descriptions"): a standard name has a fixed group; the office's own names their chosen group
   let DESC_CFG = (BC.descCached && BC.descCached()) || {};
   const groupAuto = r => { const sg = BC.stdGroupOf ? BC.stdGroupOf(r && r.desc, DESC_CFG) : ''; if (sg) return sg;
-    const g = GROUPS.find(([, t]) => t(r)); if (g) return g[0];
+    const g = GROUPS.find(([n, t]) => !(BC.groupOff && BC.groupOff(n, DESC_CFG)) && t(r)); if (g) return g[0];   // removed groups are passed over
     // anything else: its own description without the sizes, e.g. "DRUM HANDLER 500KG" → "Drum handler"
     const d = String(r.desc || '').replace(/\b\d+([.,]\d+)?\s*(t|ton|tons|kg|m|mm|cm|lt?)?\b/gi, ' ').replace(/[-–\/,]+\s*$/, '').replace(/\s+/g, ' ').trim();
     return d ? d.charAt(0).toUpperCase() + d.slice(1).toLowerCase() : 'New items'; };
