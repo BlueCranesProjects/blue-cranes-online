@@ -329,6 +329,8 @@
     try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}); if (cfg.learned && cfg.learned[f] === t) return;
       cfg.learned = Object.assign({}, cfg.learned || {}, { [f]:t }); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; BC.setDescCached(cfg); } catch(e){ console.warn('learn description', e); } }
   const descList = () => S.descList || (S.descList = BC.stdList(S.descCfg || {}));
+  // every make typed in a Manufacturer box on the client inventories is known to 🧹 Tidy (BC.seenMakes)
+  function regMakes(){ const m = new Set(); ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (!BC.noMake(it.make)) m.add(BC.makeFix(it.make)); })); BC.seenMakes = [...m]; S.descList = null; S.tidyN = null; }
   const tidyRow = r => BC.tidyRow(r, descList());
   async function readInv(file){
     await loadDescCfg();
@@ -521,6 +523,7 @@
         S.signRaw = raw; S.signMapR = null; S.regSrc = new Map(src.filter(x => x.src !== 'office' && x.list && x.list.id).map(x => [x.list.id, x]));
         S.regBase = BC.buildRegister(src);
         S.reg = { clients:BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase)), edits), at:Date.now(), share:'busy' };
+        regMakes();
         try { localStorage.setItem('bco-reg-built', String(S.reg.at)); } catch(e){}
         if (S.tab === 'clients' || S.tab === 'inv' || S.invAdd) render();
         await regShareLatest();
@@ -538,7 +541,7 @@
     { const it = c.items.find(x => x.k === k); if (it && patch.set && patch.set.desc && it.desc && BC.descKey(it.desc) !== BC.descKey(patch.set.desc)) learnDesc(it.desc, patch.set.desc); }
     doc.items[k] = Object.assign({}, old, patch, { set:Object.assign({}, old.set || {}, patch.set || {}), at:Date.now(), by:window.Cloud.email(), name:meName() });
     await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
-    S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); render();
+    S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render();
     regShareLatest(); }
   // share with the technicians one at a time, always the newest list (two quick corrections can't arrive in the wrong order)
   function regShareLatest(){ S.regShareDirty = true; S.reg.share = 'busy';
@@ -2829,7 +2832,7 @@
     const t = S.descTry || '', r = t ? BC.tidyDesc(t, '', BC.stdList(e)) : null;
     return `<main><div class="steps" style="grid-template-columns:1fr">
       <section class="card wide dsf" data-dsf="Standard descriptions"><h2>Standard descriptions</h2>
-        <span class="hint" style="font-size:14px;line-height:1.5">Every Excel import (new jobs, paper jobs, client inventories) and <b>🧹 Tidy descriptions</b> on a client's inventory give each item its <b>standard name</b> – "crawl beam", "load beam complete with crawl" and "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" all become <b>CRAWL BEAM</b>. A known make goes to Manufacturer; an SWL or a sling's length in the description goes to its own box. Your own names and words are checked first.</span>
+        <span class="hint" style="font-size:14px;line-height:1.5">Every Excel import (new jobs, paper jobs, client inventories) and <b>🧹 Tidy descriptions</b> on a client's inventory give each item its <b>standard name</b> – "crawl beam", "load beam complete with crawl" and "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" all become <b>CRAWL BEAM</b>. A known make goes to Manufacturer (see Manufacturers); an SWL or a sling's length in the description goes to its own box. Your own names and words are checked first.</span>
         <div class="field"><label for="dsTry">Try a description</label><input id="dsTry" value="${esc(t)}" placeholder="e.g. load beam complete with crawl" autocomplete="off"></div>
         ${r ? `<div style="font-size:15px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' · make <b>' + esc(r.make) + '</b>' : ''}${BC.stdGroupOf(r.desc, e) ? ' · group <b>' + esc(BC.stdGroupOf(r.desc, e).replace(/^FP-\d+\s+/, '')) + '</b>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not recognised – stays as it is. Add it below.</span>'}</div>` : ''}</section>
       <section class="card wide dsf" data-dsf="Your own names"><h2>Your own names</h2>
@@ -2851,6 +2854,11 @@
         <div class="scroll"><table><thead><tr><th>Group</th><th>Certificate</th></tr></thead><tbody>
         ${BC.groupList(e).map(g => { const k = (e.certKind || {})[g] || ''; return `<tr><td><b>${esc(BC.groupName(g, e))}</b></td><td><select data-dck="${esc(g)}" aria-label="Certificate for ${esc(g)}" style="min-width:220px"><option value="" ${k ? '' : 'selected'}>Standard rule</option><option value="lt" ${k === 'lt' ? 'selected' : ''}>Load test certificate${g === 'Forklifts & stackers' ? ' (from the forklift report)' : ''}</option><option value="insp" ${k === 'insp' ? 'selected' : ''}>Inspection certificate</option></select></td></tr>`; }).join('')}
         </tbody></table></div></section>
+      <section class="card wide dsf" data-dsf="Manufacturers"><h2>Manufacturers</h2><span class="hint">🧹 Tidy and every import look for these names in the description and put the make in <b>Manufacturer</b> when it is empty or "Unknown" (WEB SLING - 2m - VITALIFT → make VITALIFT, length 2). <b>From inventories</b> = already typed in a Manufacturer box on a client's inventory. ✕ removes a make that is not really one; add your own at the bottom.</span>
+        ${(() => { const L = BC.makeList(e), tag = { std:'', own:' <span class="pill" style="padding:1px 6px;border-radius:999px;background:#FBD220;font-size:11px">own</span>', seen:' <span class="pill" style="padding:1px 6px;border-radius:999px;background:#EEF2F7;font-size:11px">from inventories</span>' };
+          return `<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">${L.slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => `<span style="display:inline-flex;align-items:center;gap:4px;border:1px solid #D6DEEA;border-radius:999px;padding:3px 4px 3px 10px;font-size:13px"><b>${esc(m.name)}</b>${tag[m.from] || ''}<button class="x" data-dmx="${esc(m.name)}" aria-label="Remove make ${esc(m.name)}" style="min-width:28px;min-height:28px">✕</button></span>`).join('')}</div>
+          ${(e.makesOff || []).length ? `<div class="hint"><b>Removed (${e.makesOff.length}):</b> tap one to bring it back.</div><div class="row" style="gap:6px;flex-wrap:wrap">${e.makesOff.map(m => `<button class="btn secondary small" data-dmon="${esc(m)}" style="width:auto">↺ ${esc(m)}</button>`).join('')}</div>` : ''}`; })()}
+        <div class="row" style="gap:8px"><input id="dmNew" placeholder="New make, e.g. GIANT" autocomplete="off" style="flex:1;min-width:200px;text-transform:uppercase"><button class="btn small" id="dmAdd" style="width:auto">+ Add make</button></div></section>
       <section class="card wide dsf" data-dsf="Learned from your fixes"><h2>Learned from your fixes</h2>
         <span class="hint">When someone in the office corrects an item's description by hand (✎ on a client's inventory), the app remembers it: the next time that exact text comes in, it gets the new name by itself. ✕ forgets one.</span>
         ${Object.keys(e.learned || {}).length ? `<div class="scroll"><table><thead><tr><th>When the description is</th><th>It becomes</th><th></th></tr></thead><tbody>${Object.entries(e.learned).sort((a, b) => a[0].localeCompare(b[0])).map(([f, t]) => `<tr><td>${esc(f)}</td><td><b>${esc(t)}</b></td><td><button class="x" data-dlforget="${esc(f)}" aria-label="Forget ${esc(f)}">✕</button></td></tr>`).join('')}</tbody></table></div>` : '<span class="hint"><i>Nothing learned yet.</i></span>'}</section>
@@ -2917,10 +2925,15 @@
     app.querySelectorAll('[data-dsdel]').forEach(x => x.onclick = () => { const n = x.dataset.dsdel; if (!confirm('Remove ' + n + '? It is no longer used to tidy descriptions. You can bring it back under the table.')) return; so(n).removed = true; S.descDirty = true; render(); toast(n + ' removed – press Save to keep it'); });
     app.querySelectorAll('[data-dsback]').forEach(x => x.onclick = () => { const n = x.dataset.dsback; if (e.std && e.std[n]){ delete e.std[n].removed; tidyStd(n); } S.descDirty = true; render(); });
     app.querySelectorAll('[data-dsr]').forEach(x => x.onclick = () => { const n = x.dataset.dsr; if (e.std) delete e.std[n]; if (e.extra) delete e.extra[n]; S.descDirty = true; render(); });
+    // Manufacturers (cfg.makes own, cfg.makesOff removed)
+    if ($('dmAdd')) $('dmAdd').onclick = () => { const v = BC.makeFix($('dmNew').value); if (!v) return toast('Type the make first'); e.makesOff = (e.makesOff || []).filter(m => m !== v); if (!BC.makeList(e).some(m => m.name === v)) e.makes = (e.makes || []).concat(v); S.descDirty = true; render(); toast(v + ' added – press Save to keep it'); };
+    if ($('dmNew')) $('dmNew').onkeydown = ev => { if (ev.key === 'Enter') $('dmAdd').click(); };
+    app.querySelectorAll('[data-dmx]').forEach(x => x.onclick = () => { const v = x.dataset.dmx; if ((e.makes || []).includes(v)) e.makes = e.makes.filter(m => m !== v); else e.makesOff = (e.makesOff || []).concat(v); S.descDirty = true; render(); });
+    app.querySelectorAll('[data-dmon]').forEach(x => x.onclick = () => { e.makesOff = (e.makesOff || []).filter(m => m !== x.dataset.dmon); S.descDirty = true; render(); });
     app.querySelectorAll('[data-dck]').forEach(x => x.onchange = () => { e.certKind = Object.assign({}, e.certKind || {}); if (x.value) e.certKind[x.dataset.dck] = x.value; else delete e.certKind[x.dataset.dck]; dirty(); });
     const ad = $('dcAdd'); if (ad) ad.onclick = () => { e.custom = e.custom || []; e.custom.push({ name:'', also:[] }); S.descDirty = true; render(); const l = app.querySelector('[data-dcn="' + (e.custom.length - 1) + '"]'); if (l) l.focus(); };
     const un = $('dsUndo'); if (un) un.onclick = () => { S.descEd = null; S.descDirty = false; render(); };
-    const sv = $('dsSave'); if (sv) sv.onclick = async () => { const cfg = { custom:(e.custom || []).filter(c => String(c.name || '').trim()).map(c => Object.assign({ name:String(c.name).trim().toUpperCase(), also:c.also || [] }, c.group ? { group:c.group } : {})), extra:e.extra || {}, learned:e.learned || {}, std:Object.fromEntries(Object.entries(e.std || {}).filter(([, o]) => o && Object.keys(o).length)), certKind:e.certKind || {}, groups:(e.groups || []).filter(Boolean), groupNames:e.groupNames || {}, groupOff:e.groupOff || [], at:Date.now(), by:window.Cloud.email() };
+    const sv = $('dsSave'); if (sv) sv.onclick = async () => { const cfg = { custom:(e.custom || []).filter(c => String(c.name || '').trim()).map(c => Object.assign({ name:String(c.name).trim().toUpperCase(), also:c.also || [] }, c.group ? { group:c.group } : {})), extra:e.extra || {}, learned:e.learned || {}, std:Object.fromEntries(Object.entries(e.std || {}).filter(([, o]) => o && Object.keys(o).length)), certKind:e.certKind || {}, groups:(e.groups || []).filter(Boolean), groupNames:e.groupNames || {}, groupOff:e.groupOff || [], makes:e.makes || [], makesOff:e.makesOff || [], at:Date.now(), by:window.Cloud.email() };
       sv.disabled = true; try { await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; S.descDirty = false; BC.setDescCached(cfg); toast('✓ Descriptions saved'); render(); } catch(err){ console.error(err); toast('Could not save – check the internet'); sv.disabled = false; } }; }
   function vTechs(){
     const list = (S.techs || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), e = S.te;

@@ -1488,7 +1488,7 @@
     if (!same && to > 0) [150, 500].forEach(ms => setTimeout(() => { if (lastView === S.view && Math.abs(window.scrollY - to) > 40) window.scrollTo(0, to); }, ms));
   }
   // 🧹 Tidy descriptions & groups on a paper job (rule: README "Standard descriptions"): standard names, makes, SWL and lengths; moved / renamed groups back to the standard ones
-  function tidyList(l){ const list = BC.stdList(DESC_CFG), ch = (l.rows || []).map(r => ({ r, p:(r.serial || r.desc) ? BC.tidyRow(r, list) : null })).filter(x => x.p);
+  function tidyList(l){ const list = BC.stdList(DESC_CFG, BC.seenMakes.concat((l.rows || []).map(r => r.make).filter(m => !BC.noMake(m)))), ch = (l.rows || []).map(r => ({ r, p:(r.serial || r.desc) ? BC.tidyRow(r, list) : null })).filter(x => x.p);
     const moved = (l.rows || []).filter(r => r.grp).length, renamed = Object.keys(l.gnames || {}).length;
     if (!ch.length && !moved && !renamed){ toast('✓ Every description and group is already standard'); return; }
     const m = modal(`<div style="font-size:16px;font-weight:700">🧹 Tidy descriptions &amp; groups</div>

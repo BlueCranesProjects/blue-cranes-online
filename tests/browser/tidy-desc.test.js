@@ -63,6 +63,16 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   check('descriptions: own names come first → SPREADER FRAME', /→ SPREADER FRAME\b/.test(await p.innerText('main')));
   check('descriptions: the standard list shows its words', await p.inputValue('[data-dsn="LOAD BEAM, CRAWL"]') === 'LOAD BEAM, CRAWL' && await p.inputValue('[data-dsw="LOAD BEAM, CRAWL"]') === 'crawl, craw beam', '');
   if (SH) await p.screenshot({ path:SH + '/td-settings.png' });
+  // 18 Dec: Manufacturers – own make added and saved; a make in the description goes to Manufacturer when it is empty or Unknown, with the length (2 METERS) and thread size
+  await p.fill('#dmNew', 'gaint lifting'); await p.click('#dmAdd'); await p.waitForTimeout(300);
+  if (SH){ await p.setViewportSize({ width:420, height:900 }); await p.evaluate(() => document.querySelector('[data-dsf="Manufacturers"]').scrollIntoView()); await p.screenshot({ path:SH + '/td-makes.png' }); await p.setViewportSize({ width:1200, height:900 }); }
+  check('manufacturers: the box lists makes and the new own one', /Manufacturers/.test(await p.innerText('main')) && !!(await p.$('[data-dmx="GAINT LIFTING"]')), '');
+  await p.click('[data-dmx="TOYOTA"]'); await p.waitForTimeout(200); await p.click('#dsSave'); await p.waitForTimeout(1200);
+  { const c = await p.evaluate(() => window.Cloud.getSetting('descNames')); check('manufacturers: own make and removed make saved', (c.makes || []).includes('GAINT LIFTING') && (c.makesOff || []).includes('TOYOTA'), JSON.stringify([c.makes, c.makesOff])); }
+  { const t = await p.evaluate(() => { const L = BC.stdList({}, ['TOCO']); const r = (d, mk, x) => JSON.stringify(BC.tidyRow(Object.assign({ desc:d, make:mk, swl:'1000' }, x || {}), L));
+      return [r('WEB SLING - VITALIFT - 2 METERS', 'Unknown'), r('WEB SLING - 1m (TOCO)', ''), r('EYE BOLT M16 - GAINT', '-'), r('WEB SLING - 3m', 'Unknown'), r('CHAIN BLOCK - KITO', 'YALE')]; });
+    check('manufacturers: VITALIFT + len 2; TOCO from the inventories; GAINT → GIANT + size M16; 3m is a length not 3M; a make already filled stays',
+      t[0] === '{"desc":"WEB SLING","make":"VITALIFT","len":"2"}' && t[1] === '{"desc":"WEB SLING","make":"TOCO","len":"1"}' && t[2] === '{"desc":"EYE BOLT","make":"GIANT","size":"M16"}' && t[3] === '{"desc":"WEB SLING","make":"Unknown","len":"3"}' && t[4] === '{"desc":"CHAIN BLOCK","make":"YALE"}', t.join(' ')); }
   // 4. learning from a fix: ✎ an item's description by hand → the next import knows it
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(4000); if (await p.$('#regBack')){ await p.click('#regBack'); await p.waitForTimeout(500); } await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800);
   const k = await p.evaluate(() => { const b = [...document.querySelectorAll('[data-regedit]')].find(x => /X1/.test(x.getAttribute('aria-label') || '')); return b && b.dataset.regedit; });

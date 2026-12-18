@@ -655,7 +655,20 @@ BC.hoistsOf = d => { let t = String(d || ''); const got = [];
 BC.HOIST_SUFFIX = /( (ELECTRIC CHAIN HOIST|CHAIN HOIST|CHAIN BLOCK|ROPE HOIST|AIR HOIST|ELECTRIC HOIST|HOIST))+$/;
 BC.MAKES = ['GUNNEBO', 'YALE', 'KITO', 'CROSBY', 'VITAL', 'HITACHI', 'DEMAG', 'STAHL', 'ABUS', 'KONECRANES', 'HADEF', 'LIFTKET', 'PFEIFER', 'CAMLOK', 'TOYOTA', 'HYSTER', 'LINDE', 'JUNGHEINRICH',
   'STILL', 'CROWN', 'NISSAN', 'TCM', 'MITSUBISHI', 'DOOSAN', 'HELI', 'HANGCHA', 'PLANETA', 'ELEPHANT', 'TIGER', 'GIS', 'SWF', 'MSA', 'DBI', 'PETZL', 'KARAM', 'DROMEX', 'TRACTEL', 'BRIDON', 'CASAR',
-  'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'ILULA', 'BOVA', 'IRONMAN', 'STARKRAFT', 'PROSTAR', 'TEREX', 'STAX', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
+  'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'ILULA', 'BOVA', 'IRONMAN', 'STARKRAFT', 'PROSTAR', 'TEREX', 'STAX', 'VITALIFT', 'GIANT', 'TITAN', 'VERTEX', 'DONSA', 'CASLAD', 'CBL', 'PFAFF', 'SCAW METALS', 'TAURUS', 'CONDRA', 'SURELIFT', 'TOCO', 'CLARK', 'INUFA', 'HYDRALIFT', 'TSALA', 'MAC AFRICA', 'TUSKER', 'HYWEMA', 'UNICARRIERS', 'FASTLIFT', '3M', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
+// manufacturers (18 Dec 2026): a make in the description goes to Manufacturer when it is empty or "Unknown". Known makes = BC.MAKES + every make already typed in a Manufacturer box (BC.seenMakes, from the client inventories) + the office's own (cfg.makes), less the removed ones (cfg.makesOff)
+BC.MAKE_FIX = { 'GAINT':'GIANT', 'HITATCHI':'HITACHI', 'NITATCHI':'HITACHI', 'HITACHII':'HITACHI', 'MOBIJACK':'MOBI JACK', 'VITAL LIFT':'VITALIFT', 'VITA LIFT':'VITALIFT', 'MAC AFRIC':'MAC AFRICA', 'STARCRAFT':'STARKRAFT', 'IRON MAN':'IRONMAN', 'TOYOYA':'TOYOTA' };
+BC.noMake = m => { const s = String(m || '').trim(); return !s || /^(unknown|unkown|unknow|n\/?a|none|-+|–|\?+)$/i.test(s); };
+BC.makeFix = m => { const u = String(m || '').trim().toUpperCase().replace(/\s+/g, ' '); return BC.MAKE_FIX[u] || u; };
+BC.seenMakes = [];
+BC.makeList = (cfg, seen) => { cfg = cfg || {}; const off = new Set((cfg.makesOff || []).map(BC.makeFix)), stdN = new Set(BC.STD_NAMES.map(x => x[0]));
+  const all = new Map(); const add = (m, from) => { const u = BC.makeFix(m); if (!u || BC.noMake(u) || u.length < 2 || /^\d+$/.test(u) || stdN.has(u) || /\d{3,}/.test(u) || off.has(u)) return; if (!all.has(u)) all.set(u, from); };
+  BC.MAKES.forEach(m => add(m, 'std')); (cfg.makes || []).forEach(m => add(m, 'own')); (seen || BC.seenMakes || []).forEach(m => add(m, 'seen'));
+  return [...all.entries()].map(([name, from]) => ({ name, from })).sort((a, b) => b.name.length - a.name.length || a.name.localeCompare(b.name)); };
+// the make named in a description (whole words; longest name first; a misspelling such as GAINT gives GIANT) – '' when none
+BC.makeIn = (d, makes) => { const u = ' ' + String(d || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ', w = m => ' ' + m.replace(/[^A-Z0-9]+/g, ' ').trim() + ' ';
+  const f = (makes || BC.makeList(null)).find(m => !/^\d+(M|MM|T|KG|TON)$/.test(m.name) && u.includes(w(m.name))); if (f) return f.name;   // 3M is a make but 3m in a description is a length
+  const k = Object.keys(BC.MAKE_FIX).find(m => u.includes(w(m))); return k ? BC.MAKE_FIX[k] : ''; };
 // the group each standard name goes in on the inventory list (the same names as the inventory page's groups; new ones: Crawl beams, MEWPs, …)
 BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'LOAD BEAM, CRAWL':'Crawl beams', 'LOAD BEAM, CRAWL, CHAIN BLOCK':'Crawl beams', 'A-FRAME, CRAWL, CHAIN BLOCK':'Cranes & gantries', 'MOBILE A-FRAME, CRAWL, CHAIN BLOCK':'Cranes & gantries', 'CHAIN HOIST':'Hoists', 'MOBILE A-FRAME, CRAWL, CHAIN HOIST':'Cranes & gantries', 'MOBILE A-FRAME, CRAWL':'Cranes & gantries', 'A-FRAME, CRAWL, CHAIN HOIST':'Cranes & gantries', 'A-FRAME, CRAWL':'Cranes & gantries', 'MOBILE A-FRAME':'Cranes & gantries', 'LOAD BEAM, CRAWL, CHAIN HOIST':'Crawl beams', 'SPREADER BEAM':'Load beams & spreaders', 'LIFTING FRAME':'Load beams & spreaders', 'LOAD BEAM':'Load beams & spreaders', 'MAN CAGE':'Man cages',
   'SCISSOR LIFT':'MEWPs', 'CHERRY PICKER':'MEWPs', 'OVERHEAD CRANE':'Cranes & gantries', 'GANTRY CRANE':'Cranes & gantries', 'JIB CRANE':'Cranes & gantries', 'ENGINE CRANE':'Cranes & gantries',
@@ -705,20 +718,20 @@ BC.stdCfgFix = cfg => { if (!cfg || cfg._fixed) return cfg; const c = Object.ass
   if (c.extra){ c.extra = Object.assign({}, c.extra); Object.keys(R).forEach(o => { if (c.extra[o] && !c.extra[R[o]]) c.extra[R[o]] = c.extra[o]; delete c.extra[o]; }); }
   if (c.learned){ const l = {}; Object.entries(c.learned).forEach(([k, v]) => { l[k] = R[v] || v; }); c.learned = l; }
   return c; };
-BC.stdList = cfg => { cfg = BC.stdCfgFix(cfg); const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*').replace(/\\\*/g, '[\\s\\S]*');
+BC.stdList = (cfg, seen) => { cfg = BC.stdCfgFix(cfg); const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*').replace(/\\\*/g, '[\\s\\S]*');
   const words = list => (list || []).map(w => String(w || '').trim()).filter(Boolean).map(esc);
   const out = []; Object.entries((cfg && cfg.learned) || {}).forEach(([from, to]) => { const f = BC.descKey(from); if (f && to) out.push([String(to).toUpperCase(), '^\\W*' + f.split(' ').map(esc).join('\\W+') + '\\W*$', true]); }); ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });
   // the standard names with the office's changes (cfg.std[NAME] = { name, group, words, off }): renamed, own words in place of the standard ones, or switched off
   const std = (cfg && cfg.std) || {};
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([o.name || n, w.join('|'), true, n]); });
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(o.words); out.push([o.name || n, w.length ? w.join('|') : re, !!w.length, n]); });
-  return out.map(([n, re, own, orig]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '' }; } catch(e){ return null; } }).filter(Boolean); };
+  const L = out.map(([n, re, own, orig]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '' }; } catch(e){ return null; } }).filter(Boolean); L.makes = BC.makeList(cfg, seen); return L; };
 // an item's tidy version: standard name, a known make to Manufacturer, an SWL / a sling's length in the description to their own boxes (only when empty) – null when nothing changes
 BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
   const p = { desc:td.desc, make:td.make };
-  if (!String(r.swl || '').trim()){ const m = /(\d+(?:[.,]\d+)?)\s*(kgs?|t|tons?|tonnes?)\b/i.exec(d); if (m){ const n = Number(m[1].replace(',', '.')); p.swl = String(Math.round(/^kg/i.test(m[2]) ? n : n * 1000)); } }
-  if (!String(r.size || '').trim()){ const m = /\bM\s?(\d{1,2})\b/i.exec(d); if (m && /EYE (BOLT|NUT)|SHACKLE|SWIVEL|TURNBUCKLE|HOOK/.test(td.desc)) p.size = 'M' + m[1]; }   // an eye bolt's thread size stays (EYE BOLT - M16 → size M16)
-  if (/SLING/.test(td.desc) && !String(r.len || '').trim()){ const m = /(\d+(?:[.,]\d+)?)\s*m\b/i.exec(d); if (m) p.len = m[1].replace(',', '.'); }
+  if (BC.noMake(r.swl)){ const m = /(\d+(?:[.,]\d+)?)\s*(kgs?|t|tons?|tonnes?)\b/i.exec(d); if (m){ const n = Number(m[1].replace(',', '.')); p.swl = String(Math.round(/^kg/i.test(m[2]) ? n : n * 1000)); } }
+  if (BC.noMake(r.size)){ const m = /\bM\s?(\d{1,2})\b/i.exec(d); if (m && /EYE (BOLT|NUT)|SHACKLE|SWIVEL|TURNBUCKLE|HOOK/.test(td.desc)) p.size = 'M' + m[1]; }   // an eye bolt's thread size stays (EYE BOLT - M16 → size M16)
+  if (/SLING/.test(td.desc) && BC.noMake(r.len)){ const m = /(\d+(?:[.,]\d+)?)\s*(m|mt|mtr|mtrs|meters?|metres?)\b/i.exec(d); if (m) p.len = m[1].replace(',', '.'); }
   return Object.keys(p).some(k => String(p[k] || '') !== String(r[k] || '')) ? p : null; };
 // → { desc, make, changed, known } – desc unchanged when nothing fits (known:false)
 BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
@@ -726,5 +739,5 @@ BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 =
   let name = hit.name;
   if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)(ged|s)?\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; else if (/\bsingle\s*-?\s*leg/i.test(d)) name += ' 1 LEG'; }
   if (BC.STD_HOISTED.includes(hit.orig || name) && !/HOIST|BLOCK/.test(name)){ const h = BC.hoistsOf(d); if (h) name += ', ' + h; }
-  let mk = mk0; if (!mk){ const u = ' ' + d.toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' '; const f = BC.MAKES.find(m => u.includes(' ' + m + ' ')); if (f) mk = f; }
+  let mk = BC.noMake(mk0) ? mk0 : (BC.MAKE_FIX[mk0.toUpperCase().replace(/\s+/g, ' ')] || mk0); if (BC.noMake(mk0)){ const f = BC.makeIn(d, list && list.makes); if (f) mk = f; }
   return { desc:name, make:mk, changed:name !== d.toUpperCase().replace(/\s+/g, ' ') || mk !== mk0, known:true }; };
