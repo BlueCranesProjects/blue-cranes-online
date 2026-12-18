@@ -50,9 +50,10 @@
   BC.holidayName = k => (k && BC.holidays(Number(String(k).slice(0, 4)))[k]) || '';
   // the working days of a job: the first day always counts, then Mon–Fri; public holidays are skipped only when the office said so (j.skipHol);
   // days the office removed from the job (j.skip, rule: README "Remove a day") are left out
-  BC.jobDays = (j, max) => { const n = Math.min(max || 30, Math.max(1, Number(j && j.days) || 1)); const out = [j.date]; const d = new Date(j.date + 'T12:00:00'), sk = new Set(j.skip || []);
-    while (out.length < n){ d.setDate(d.getDate() + 1); const k = d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate()), wd = d.getDay();
-      if (wd !== 0 && wd !== 6 && !(j.skipHol && BC.holidayName(k)) && !sk.has(k)) out.push(k); } return out; };
+  // the days of a job: Mon–Fri from its date; j.add = weekend or holiday days the office picked on purpose (e.g. moved to a Saturday)
+  BC.jobDays = (j, max) => { const n = Math.min(max || 30, Math.max(1, Number(j && j.days) || 1)); const out = [j.date]; const d = new Date(j.date + 'T12:00:00'), sk = new Set(j.skip || []), ad = new Set(j.add || []);
+    for (let i = 0; out.length < n && i < 400; i++){ d.setDate(d.getDate() + 1); const k = d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate()), wd = d.getDay();
+      if (sk.has(k)) continue; if (ad.has(k) || (wd !== 0 && wd !== 6 && !(j.skipHol && BC.holidayName(k)))) out.push(k); } return out; };
   BC.season = (d) => { const q = /[?&]xmas=([01])/.exec(location.search); if (q) return q[1] === '1'; d = d || new Date(); const m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); };
   const SVG = b => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + b + '</svg>');
   const TREE = (x, y, k) => '<g transform="translate(' + x + ' ' + y + ') scale(' + k + ')"><rect x="8" y="22" width="4" height="5" fill="#7A4A21"/><path d="M10 2 L19 23 H1 Z" fill="#1E7A46"/><path d="M10 2 L16 15 H4 Z" fill="#2E9B5A"/>'
@@ -645,6 +646,8 @@ BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'SPREADER BEAM':'Load beams & sprea
 BC.GROUP_LIST = ['Man cages', 'Forklifts & stackers', 'MEWPs', 'Crawl beams', 'Load beams & spreaders', 'Cranes & gantries', 'Chain blocks', 'Lever hoists', 'Hoists', 'Winches & Tirfors', 'Beam trolleys', 'Beam clamps',
   'Plate & drum clamps', 'Drum handlers', 'Pallet trucks', 'Bin tippers', 'Shackles', 'Eye bolts', 'Eye nuts', 'Endless round slings', 'Web slings', 'Chain slings', 'Wire rope slings', 'Hooks, links & swivels', 'Other slings',
   'FP-01 Harnesses & body support', 'FP-02 Lanyards & connecting equipment', 'FP-03 Self-retracting lifelines (SRLs)', 'FP-04 Anchorage equipment', 'FP-05 Horizontal & vertical lifeline systems', 'FP-06 Ropes & rope-access equipment', 'FP-08 Rescue & confined-space equipment'];
+// the groups to pick from: the standard ones and the office's own (Admin → Settings → Descriptions, cfg.groups)
+BC.groupList = cfg => { const out = BC.GROUP_LIST.slice(); ((cfg && cfg.groups) || []).forEach(g => { g = String(g || '').trim(); if (g && !out.some(x => x.toLowerCase() === g.toLowerCase())) out.push(g); }); return out; };
 BC.descKey = d => String(d || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 // the office's list on this device (Admin saves it; phones read settings/descNames when allowed) – for the groups on the inventory page
 BC.descCached = () => { try { return JSON.parse(localStorage.getItem('bco-descnames') || 'null') || {}; } catch(e){ return {}; } };
