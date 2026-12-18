@@ -649,8 +649,10 @@ BC.GROUP_LIST = ['Man cages', 'Forklifts & stackers', 'MEWPs', 'Crawl beams', 'L
 // the groups to pick from: the standard ones and the office's own (Admin → Settings → Descriptions, cfg.groups)
 // a group's name as shown (the office may rename any group: cfg.groupNames) and the groups switched off (cfg.groupOff)
 BC.groupName = (g, cfg) => { const n = cfg && cfg.groupNames && String(cfg.groupNames[g] || '').trim(); return n || String(g || '').replace(/^FP-\d+\s+/, ''); };
+// an own name's group: the group picked, else its own group named after it ("SPREADER FRAME" → "Spreader frame")
+BC.ownGroupOf = c => { if (!c) return ''; if (c.group) return c.group; const n = String(c.name || '').trim().toLowerCase(); return n ? n.charAt(0).toUpperCase() + n.slice(1) : ''; };
 BC.groupOff = (g, cfg) => !!(cfg && (cfg.groupOff || []).includes(g));
-BC.groupList = cfg => { const out = BC.GROUP_LIST.filter(g => !BC.groupOff(g, cfg)); ((cfg && cfg.groups) || []).forEach(g => { g = String(g || '').trim(); if (g && !out.some(x => x.toLowerCase() === g.toLowerCase())) out.push(g); }); return out; };
+BC.groupList = cfg => { const out = BC.GROUP_LIST.filter(g => !BC.groupOff(g, cfg)); ((cfg && cfg.groups) || []).concat(((cfg && cfg.custom) || []).filter(c => !c.group).map(BC.ownGroupOf)).forEach(g => { g = String(g || '').trim(); if (g && !out.some(x => x.toLowerCase() === g.toLowerCase())) out.push(g); }); return out; };
 BC.descKey = d => String(d || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 // the office's list on this device (Admin saves it; phones read settings/descNames when allowed) – for the groups on the inventory page
 BC.descCached = () => { try { return JSON.parse(localStorage.getItem('bco-descnames') || 'null') || {}; } catch(e){ return {}; } };
@@ -658,7 +660,7 @@ BC.setDescCached = cfg => { try { localStorage.setItem('bco-descnames', JSON.str
 // a standard description's group: the office's own name's group, else the standard one ('' = not a standard description)
 BC.stdGroupOf = (desc, cfg) => { const g = BC._stdGroupOf(desc, cfg); return g && BC.groupOff(g, cfg) ? '' : g; };   // a removed group: the item finds its group the normal way
 BC._stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = cfg || {};
-  const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return own.group || '';
+  const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return BC.ownGroupOf(own);
   const base = k.replace(/ \d LEG$/, ''), std = cfg.std || {};
   const ren = Object.keys(std).find(o => std[o] && std[o].name && BC.descKey(std[o].name) === base); if (ren) return std[ren].group || BC.STD_GROUP[ren] || '';
   return (std[base] && std[base].group) || BC.STD_GROUP[base] || ''; };

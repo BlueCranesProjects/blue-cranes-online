@@ -29,7 +29,8 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   const p = await t.newPage(); p.on('pageerror', e => errs.push(String(e)));
   await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('tiaan@bc.co.za', 'x'); }); await p.waitForTimeout(800);
   const tv = await (async () => { await p.goto(B + 'shared/news.js'); return p.evaluate(() => { eval(document.body.innerText); return window.BC_NEWS.map(n => ({ v:n.v, t:!!(n.tech && n.tech.length) })); }); })();
-  const old = tv.find((n, i) => i >= 3 && n.t) || tv[tv.length - 1];
+  // a version the phone saw with at least one newer technician change after it (office-only releases in between are fine)
+  const old = tv.find((n, i) => i >= 3 && tv.slice(0, i).some(x => x.t)) || tv[tv.length - 1];
   await p.goto(B); await p.evaluate(v => localStorage.setItem('bco-news-seen-tech', v), old.v); await p.goto(B + 'timesheet/'); await p.waitForTimeout(3500);
   const tb = await p.innerText('#newsBox').catch(() => '');
   const want = tv.slice(0, tv.findIndex(n => n.v === old.v)).filter(n => n.t).map(n => n.v), skip = tv.slice(0, tv.findIndex(n => n.v === old.v)).filter(n => !n.t).map(n => n.v);
