@@ -256,6 +256,12 @@ Everything for a person is under `users/{uid}/items/`:
 - Order: Standard descriptions (try a description), Your own names, Groups, Certificates per group, Learned from your fixes, Standard names; every box folds from its heading, remembered per computer in localStorage `bco-desc-fold` (18 Dec 2026).
 - Own names pull through: they show first in the Standard names table (marked own, same fields), and an own name without a group gets its own group named after it (`BC.ownGroupOf`, e.g. GEARBOX LIFTER → Gearbox lifter) – listed in Groups ("from your own name", can be renamed) and in Certificates per group, and used by `BC.stdGroupOf`.
 
+## Inspection certificate title (rule)
+- Every inspection certificate (fall protection / harnesses, man cages, other equipment) is titled INSPECTION CERTIFICATE, and its line under the title reads "INSPECTION CERTIFICATE IN ACCORDANCE WITH …" (18 Dec 2026). Lifting tackle keeps "CERTIFICATE OF TEST AND INSPECTION …" and lifting machinery "CERTIFICATE OF THOROUGH INSPECTION …".
+
+## Tidy marks on Client inventories (rule)
+- Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
+
 ## Own groups (rule)
 - Edit and remove groups (18 Dec 2026): any group can get another name shown (settings/descNames `groupNames[group]`, used by `BC.groupName` – inventories, the inventory list PDF, Group lists). ✕ deletes an own group; a standard group is switched off (`groupOff`): it leaves the lists and `BC.stdGroupOf` / the inventory's automatic grouping pass it over, so its items find their group the normal way; ↺ brings it back.
 - Admin → Settings → Descriptions → Groups (18 Dec 2026): the office adds its own groups (settings/descNames `groups`); `BC.groupList(cfg)` = the standard groups + these. Every Group list there ends with + New group…; own groups show in Certificates per group and in an inventory item's Group list. ✕ removes one (names that used it go back to their standard group).
