@@ -643,6 +643,16 @@ BC.STD_NAMES = [
   ['HOOK', 'hook']];
 // slings keep their number of legs: CHAIN SLING 2 LEG
 BC.STD_LEGS = ['CHAIN SLING', 'WIRE ROPE SLING'];
+// a crane keeps the hoist that is on it: OVERHEAD CRANE C/W CHAIN HOIST, JIB CRANE C/W CHAIN BLOCK (18 Dec 2026)
+BC.STD_HOISTED = ['OVERHEAD CRANE', 'JIB CRANE', 'GANTRY CRANE', 'MONORAIL', 'DAVIT', 'A-FRAME', 'MOBILE A-FRAME', 'LOAD BEAM'];
+BC.HOIST_KINDS = [['ELECTRIC CHAIN HOIST', /electric[\s\S]*chain\s*hoist|elec\b[\s\S]*chain\s*hoist/i], ['CHAIN HOIST', /chain\s*hoist|c\s*\/\s*hoist/i], ['CHAIN BLOCK', /chain\s*block|\bc\s*\/\s*b\b/i],
+  ['ROPE HOIST', /rope\s*hoist/i], ['AIR HOIST', /air\s*hoist/i], ['ELECTRIC HOIST', /electric\s*hoist/i], ['HOIST', /\bhoist\b/i]];
+// the hoists named in a description, in the order written (ROPE HOIST AND CHAIN BLOCK → ROPE HOIST & CHAIN BLOCK); a plain HOIST only when nothing else fits
+BC.hoistsOf = d => { let t = String(d || ''); const got = [];
+  BC.HOIST_KINDS.slice(0, -1).forEach(([n, re]) => { const g = new RegExp(re.source, 'ig'); let m; while ((m = g.exec(t))){ if (!got.some(x => x.n === n)) got.push({ n, i:m.index }); t = t.slice(0, m.index) + ' '.repeat(m[0].length) + t.slice(m.index + m[0].length); g.lastIndex = m.index + m[0].length; } });
+  if (!got.length && BC.HOIST_KINDS[BC.HOIST_KINDS.length - 1][1].test(t)) return 'HOIST';
+  return got.sort((a, b) => a.i - b.i).map(x => x.n).join(' & '); };
+BC.HOIST_SUFFIX = / C W [A-Z ]*(HOIST|BLOCK)$/;
 BC.MAKES = ['GUNNEBO', 'YALE', 'KITO', 'CROSBY', 'VITAL', 'HITACHI', 'DEMAG', 'STAHL', 'ABUS', 'KONECRANES', 'HADEF', 'LIFTKET', 'PFEIFER', 'CAMLOK', 'TOYOTA', 'HYSTER', 'LINDE', 'JUNGHEINRICH',
   'STILL', 'CROWN', 'NISSAN', 'TCM', 'MITSUBISHI', 'DOOSAN', 'HELI', 'HANGCHA', 'PLANETA', 'ELEPHANT', 'TIGER', 'GIS', 'SWF', 'MSA', 'DBI', 'PETZL', 'KARAM', 'DROMEX', 'TRACTEL', 'BRIDON', 'CASAR',
   'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'ILULA', 'BOVA', 'IRONMAN', 'STARKRAFT', 'PROSTAR', 'TEREX', 'STAX', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
@@ -675,7 +685,7 @@ BC.setDescCached = cfg => { try { localStorage.setItem('bco-descnames', JSON.str
 BC.stdGroupOf = (desc, cfg) => { const g = BC._stdGroupOf(desc, cfg); return g && BC.groupOff(g, cfg) ? '' : g; };   // a removed group: the item finds its group the normal way
 BC._stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = BC.stdCfgFix(cfg || {}) || {};
   const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return BC.ownGroupOf(own);
-  const base = k.replace(/ \d LEG$/, ''), std = cfg.std || {};
+  const base = k.replace(/ \d LEG$/, '').replace(BC.HOIST_SUFFIX, ''), std = cfg.std || {};
   const ren = Object.keys(std).find(o => std[o] && std[o].name && BC.descKey(std[o].name) === base); if (ren) return std[ren].group || BC.STD_GROUP[ren] || '';
   const sk = Object.keys(BC.STD_GROUP).find(n => BC.descKey(n) === base) || base;   // names with signs (C/W, A-FRAME) match by their key
   return (std[sk] && std[sk].group) || BC.STD_GROUP[sk] || ''; };
@@ -715,5 +725,6 @@ BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 =
   const hit = (list || BC.stdList(null)).find(e => e.re.test(d)); if (!hit) return { desc:d, make:mk0, changed:false, known:false };
   let name = hit.name;
   if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)(ged|s)?\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; else if (/\bsingle\s*-?\s*leg/i.test(d)) name += ' 1 LEG'; }
+  if (BC.STD_HOISTED.includes(hit.orig || name) && !/ C\/W /.test(name)){ const h = BC.hoistsOf(d); if (h) name += ' C/W ' + h; }
   let mk = mk0; if (!mk){ const u = ' ' + d.toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' '; const f = BC.MAKES.find(m => u.includes(' ' + m + ' ')); if (f) mk = f; }
   return { desc:name, make:mk, changed:name !== d.toUpperCase().replace(/\s+/g, ' ') || mk !== mk0, known:true }; };
