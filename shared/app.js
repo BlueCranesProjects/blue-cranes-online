@@ -646,6 +646,8 @@ BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'SPREADER BEAM':'Load beams & sprea
 BC.GROUP_LIST = ['Man cages', 'Forklifts & stackers', 'MEWPs', 'Crawl beams', 'Load beams & spreaders', 'Cranes & gantries', 'Chain blocks', 'Lever hoists', 'Hoists', 'Winches & Tirfors', 'Beam trolleys', 'Beam clamps',
   'Plate & drum clamps', 'Drum handlers', 'Pallet trucks', 'Bin tippers', 'Shackles', 'Eye bolts', 'Eye nuts', 'Endless round slings', 'Web slings', 'Chain slings', 'Wire rope slings', 'Hooks, links & swivels', 'Other slings',
   'FP-01 Harnesses & body support', 'FP-02 Lanyards & connecting equipment', 'FP-03 Self-retracting lifelines (SRLs)', 'FP-04 Anchorage equipment', 'FP-05 Horizontal & vertical lifeline systems', 'FP-06 Ropes & rope-access equipment', 'FP-08 Rescue & confined-space equipment'];
+// the groups to pick from: the standard ones and the office's own (Admin → Settings → Descriptions, cfg.groups)
+BC.groupList = cfg => { const out = BC.GROUP_LIST.slice(); ((cfg && cfg.groups) || []).forEach(g => { g = String(g || '').trim(); if (g && !out.some(x => x.toLowerCase() === g.toLowerCase())) out.push(g); }); return out; };
 BC.descKey = d => String(d || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 // the office's list on this device (Admin saves it; phones read settings/descNames when allowed) – for the groups on the inventory page
 BC.descCached = () => { try { return JSON.parse(localStorage.getItem('bco-descnames') || 'null') || {}; } catch(e){ return {}; } };

@@ -1004,7 +1004,7 @@
               <div class="mkSug" id="mks${i}" role="listbox" aria-label="Manufacturers"></div></div>
             <div class="field"><label for="w${i}">SWL (kg)</label><div style="position:relative"><input id="w${i}" data-f="swl" value="${esc(r.swl)}" inputmode="decimal" placeholder="e.g. 2000" style="padding-right:40px" ${ro}><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">kg</span></div></div>
           </div>
-          ${(r.serial || r.desc) ? (() => { const auto = groupAuto(r), keys = [...new Set((l.rows || []).filter(x => x.serial || x.desc).map(groupOf).concat(auto))].sort((a, b) => gname(l, a).localeCompare(gname(l, b)));
+          ${(r.serial || r.desc) ? (() => { const auto = groupAuto(r), keys = [...new Set((l.rows || []).filter(x => x.serial || x.desc).map(groupOf).concat(auto, (DESC_CFG && DESC_CFG.groups) || []))].sort((a, b) => gname(l, a).localeCompare(gname(l, b)));
             return `<div class="field"><label for="gs${i}">Group</label><select id="gs${i}" data-grpsel="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%">
               <option value="__auto" ${!r.grp ? 'selected' : ''}>Automatic – ${esc(gname(l, auto))}</option>${keys.filter(k => k !== auto).map(k => `<option value="${esc(k)}" ${r.grp === k ? 'selected' : ''}>${esc(gname(l, k))}</option>`).join('')}
               <option value="__new">+ New group…</option></select></div>`; })() : ''}

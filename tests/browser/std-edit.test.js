@@ -40,9 +40,14 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('Certificates per group: a choice per group, forklifts and stackers included', await a.locator('[data-dck]').count() > 25 && await a.locator('[data-dck="Forklifts & stackers"]').count() === 1);
   await a.selectOption('[data-dck="Shackles"]', 'lt'); await a.selectOption('[data-dck="Load beams & spreaders"]', 'lt'); await a.selectOption('[data-dck="Cranes & gantries"]', 'insp'); await a.selectOption('[data-dck="Forklifts & stackers"]', 'insp');
   if (SH){ await a.locator('[data-dsn="CRAWL BEAM"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-table.png' }); await a.locator('[data-dck="Shackles"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-certs.png' }); }
+  // own groups: + Add group, then pick it for a name; it shows in Certificates per group too
+  await a.fill('#dgNew', 'Gearbox jacks'); await a.click('#dgAdd'); await a.waitForTimeout(300);
+  check('+ Add group: in every Group list and in Certificates per group', await a.locator('[data-dsg="ENGINE CRANE"] option[value="Gearbox jacks"]').count() === 1 && await a.locator('[data-dck="Gearbox jacks"]').count() === 1 && /Gearbox jacks/.test(await a.innerText('main')));
+  await a.selectOption('[data-dsg="ENGINE CRANE"]', 'Gearbox jacks');
+  if (SH){ await a.locator('#dgNew').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/groups.png' }); }
   await a.click('#dsSave'); await a.waitForTimeout(1500);
   const cfg = DB['settings/descNames'];
-  check('saved: only what changed', cfg.std && cfg.std['CRAWL BEAM'].name === 'RUNWAY BEAM' && cfg.std['CRAWL BEAM'].group === 'Load beams & spreaders' && cfg.std['JIB CRANE'].words.join('|') === 'jib|swing crane' && cfg.std['DAVIT'].off === true && !cfg.std['SHACKLE'] && cfg.certKind.Shackles === 'lt' && cfg.certKind['Load beams & spreaders'] === 'lt' && cfg.certKind['Cranes & gantries'] === 'insp', JSON.stringify(cfg.std) + ' ' + JSON.stringify(cfg.certKind));
+  check('saved: only what changed', cfg.std && cfg.std['CRAWL BEAM'].name === 'RUNWAY BEAM' && cfg.std['CRAWL BEAM'].group === 'Load beams & spreaders' && cfg.std['JIB CRANE'].words.join('|') === 'jib|swing crane' && cfg.std['DAVIT'].off === true && !cfg.std['SHACKLE'] && cfg.certKind.Shackles === 'lt' && cfg.certKind['Load beams & spreaders'] === 'lt' && cfg.certKind['Cranes & gantries'] === 'insp' && JSON.stringify(cfg.groups) === '["Gearbox jacks"]' && cfg.std['ENGINE CRANE'].group === 'Gearbox jacks', JSON.stringify(cfg.std) + ' ' + JSON.stringify(cfg.certKind));
   const t = await a.evaluate(c => { const L = BC.stdList(c), d = x => BC.tidyDesc(x, '', L).desc; return [d('crawl beam'), d('swing crane 2t'), d('davit arm'), BC.stdGroupOf('RUNWAY BEAM', c), d('electric chain hoist')]; }, cfg);
   check('tidy uses them: crawl → RUNWAY BEAM (load beams group), swing crane → JIB CRANE, davit switched off', t[0] === 'RUNWAY BEAM' && t[1] === 'JIB CRANE' && t[2] === 'davit arm' && t[3] === 'Load beams & spreaders' && t[4] === 'ELECTRIC CHAIN HOIST', t.join(' | '));
   // ↺ puts a row back
