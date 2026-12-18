@@ -99,7 +99,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
     check('new names: SHELVING, STAIRCASE, MOBILE STAIRCASE, TRESTLE, MOBI JACK, AXLE STAND, LIFTING TABLE, SNATCH BLOCK, CAT LADDER; KBK gantry stays GANTRY CRANE; fork extension not a ladder; pallet jack stays PALLET TRUCK',
       t.join('|') === 'SHELVING|STAIRCASE|MOBILE STAIRCASE|TRESTLE|MOBI JACK|AXLE STAND|LIFTING TABLE|SNATCH BLOCK|CAT LADDER|GANTRY CRANE|OVERHEAD CRANE|SINGLE FORK EXTENSION|PALLET TRUCK|Jacks & stands|true', t.join('|')); }
   // 18 Dec: a beam with a crawl and a chain hoist is one item: LOAD BEAM, CRAWL, CHAIN HOIST (a gantry stays a gantry)
-  { const t = await p.evaluate(() => { const L = BC.stdList({}), n = d => BC.tidyDesc(d, '', L).desc; return [n('BEAM; CRAWL AND CHAIN HOIST'), n('LOAD BEAM C/W CRAWL & CHAIN BLOCK'), n('CRAWL BEAM C/W CHAIN HOIST - 9MM'), n('LOAD BEAM C/W CRAWL'), n('GANTRY, CRAWL BEAM, CRAWL AND CHAIN HOIST - 4MM'), BC.stdGroupOf('LOAD BEAM, CRAWL, CHAIN HOIST', {})]; });
+  { const t = await p.evaluate(() => { const L = BC.stdList({}), n = d => BC.tidyDesc(d, '', L).desc; return [n('BEAM; CRAWL AND CHAIN HOIST'), n('LOAD BEAM C/W CRAWL & CHAIN HOIST'), n('CRAWL BEAM C/W CHAIN HOIST - 9MM'), n('LOAD BEAM C/W CRAWL'), n('GANTRY, CRAWL BEAM, CRAWL AND CHAIN HOIST - 4MM'), BC.stdGroupOf('LOAD BEAM, CRAWL, CHAIN HOIST', {})]; });
     check('LOAD BEAM, CRAWL, CHAIN HOIST for beam + crawl + chain hoist; crawl alone is LOAD BEAM, CRAWL; gantry unchanged', t.join('|') === 'LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL|LOAD BEAM, CRAWL|Crawl beams', t.join('|')); }
   // 18 Dec: CRAWL BEAM is now LOAD BEAM, CRAWL; A-frames the same way (A-FRAME, CRAWL / A-FRAME, CRAWL, CHAIN HOIST / MOBILE A-FRAME …); old changes under CRAWL BEAM carry over
   { const t = await p.evaluate(() => { const L = BC.stdList({}), n = d => BC.tidyDesc(d, '', L).desc;
@@ -107,7 +107,10 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
       return [n('CRAWL BEAM'), n('A-FRAME WITH CRAWL / 1MM'), n('A-FRAME, CRAWL & CHAIN BLOCK - 1MM'), n('MOBILE A-FRAME C/W CRAWL'), n('MOBILE A-FRAME C/W CRAWL AND CHAIN HOIST'), n('MOBILE A-FRAME - 2MM'), n('A-FRAME'),
         BC.tidyDesc('RUNWAY 2T', '', L2).desc, BC.stdGroupOf('A-FRAME, CRAWL', {}), BC.stdGroupOf('CRAWL BEAM', {})]; });
     check('LOAD BEAM, CRAWL; A-FRAME, CRAWL; A-FRAME, CRAWL, CHAIN HOIST; MOBILE A-FRAME (, CRAWL (, CHAIN HOIST)); a change saved under CRAWL BEAM still works',
-      t.join('|') === 'LOAD BEAM, CRAWL|A-FRAME, CRAWL|A-FRAME, CRAWL, CHAIN HOIST|MOBILE A-FRAME, CRAWL|MOBILE A-FRAME, CRAWL, CHAIN HOIST|MOBILE A-FRAME|A-FRAME|LOAD BEAM, CRAWL|Cranes & gantries|Crawl beams', t.join('|')); }
+      t.join('|') === 'LOAD BEAM, CRAWL|A-FRAME, CRAWL|A-FRAME, CRAWL, CHAIN BLOCK|MOBILE A-FRAME, CRAWL|MOBILE A-FRAME, CRAWL, CHAIN HOIST|MOBILE A-FRAME|A-FRAME|LOAD BEAM, CRAWL|Cranes & gantries|Crawl beams', t.join('|')); }
+  // a chain hoist and a chain block are different items: each keeps its own name
+  { const t = await p.evaluate(() => { const L = BC.stdList({}), n = d => BC.tidyDesc(d, '', L).desc; return [n('LOAD BEAM C/W CRAWL & CHAIN BLOCK'), n('A-FRAME, CRAWL & CHAIN BLOCK - 1MM'), n('MOBILE A-FRAME C/W CRAWL AND CHAIN BLOCK'), n('CHAIN HOIST - PROSTAR'), n('CHAIN BLOCK'), BC.stdGroupOf('CHAIN HOIST', {})]; });
+    check('… CHAIN BLOCK versions; CHAIN HOIST stays CHAIN HOIST (Hoists), CHAIN BLOCK stays CHAIN BLOCK', t.join('|') === 'LOAD BEAM, CRAWL, CHAIN BLOCK|A-FRAME, CRAWL, CHAIN BLOCK|MOBILE A-FRAME, CRAWL, CHAIN BLOCK|CHAIN HOIST|CHAIN BLOCK|Hoists', t.join('|')); }
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
