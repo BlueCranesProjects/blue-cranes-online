@@ -459,7 +459,7 @@
   // (e.repair = { status, reason, date, job, by, byName }; rule: README "Client inventories – after repairs"). Past jobs and their certificates never change.
   BC.regEditDocId = key => 'reg-edit-' + BC.regDocId(key);
   BC.dayOf = at => { const d = new Date(at || 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  BC.REG_EDIT_FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'site'];
+  BC.REG_EDIT_FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'site', 'size'];
   BC.applyRegEdits = (clients, docs) => {
     const by = new Map(clients.map(c => [c.key, c]));
     (docs || []).forEach(doc => { const ck = (doc && (doc.key || BC.custKey(doc.customer))) || ''; const ents = Object.entries((doc && doc.items) || {}); if (!ck || !ents.length) return;
@@ -621,18 +621,18 @@ BC.STD_NAMES = [
   ['ELECTRIC CHAIN HOIST', 'electric[\\s\\S]*hoist|hoist[\\s\\S]*electric|\\belec\\b[\\s\\S]*hoist'], ['CHAIN BLOCK', 'chain\\s*block|\\bc\\s*\\/\\s*b\\b|block\\s*(and|&)\\s*tackle|hand\\s*chain\\s*hoist'],
   ['LEVER HOIST', 'lever|ratchet\\s*hoist|come\\s*-?\\s*along|pull\\s*-?\\s*lift'], ['TIRFOR', 'tirfor|tifor'], ['WINCH', 'winch'],
   ['BEAM TROLLEY', 'trolley'], ['BEAM CLAMP', '(beam|girder)\\s*clamp'], ['PLATE CLAMP', 'plate\\s*(clamp|lifter)'], ['DRUM CLAMP', 'drum\\s*(clamp|lifter)'], ['DRUM HANDLER', 'drum\\s*handler'],
-  ['SHACKLE BOW', 'bow\\s*shackle|shackle[\\s\\S]*\\bbow\\b|^\\s*bow\\b'], ['SHACKLE DEE', 'dee\\s*shackle|shackle[\\s\\S]*\\bdee\\b|\\bd\\s*-?\\s*shackle|^\\s*dee\\b'], ['SHACKLE', 'shackle'],
+  ['SHACKLE BOW', 'bow\\s*shackle|shackle[\\s\\S]*\\bbow\\b|^\\s*bow\\b'], ['SHACKLE DEE', 'dee\\s*shackle|shackle[\\s\\S]*\\bdee\\b|\\bd[\\s"\\x27-]*shackle|^\\s*dee\\b'], ['SHACKLE', 'shackle'],
   ['EYE BOLT', 'eye\\s*-?\\s*bolt'], ['EYE NUT', 'eye\\s*-?\\s*nut'],
   ['ROUND SLING', 'round\\s*sling|endless'], ['WEB SLING', '\\bweb|flat\\s*sling|webbing'], ['CHAIN SLING', 'chain\\s*sling|chain[\\s\\S]*\\bleg'], ['WIRE ROPE SLING', 'wire|\\bswr\\b|rope\\s*sling'],
   ['MASTER LINK', 'master\\s*link'], ['SWIVEL', 'swivel'], ['TURNBUCKLE', 'turnbuckle|rigging\\s*screw'],
-  ['FULL BODY HARNESS', 'harness'], ['DOUBLE LANYARD', '(double|twin|\\by)\\s*-?\\s*lanyard'], ['LANYARD', 'lanyard'], ['INERTIA REEL', 'inertia|self[\\s-]*retract|\\bsrl\\b|fall\\s*arrest'],
+  ['FULL BODY HARNESS C/W DOUBLE LANYARD', 'harness[\\s\\S]*(double|dbl|twin|\\by\\b)[\\s\\S]*lanyard'], ['FULL BODY HARNESS C/W LANYARD', 'harness[\\s\\S]*lanyard'], ['FULL BODY HARNESS', 'harness'], ['DOUBLE LANYARD', '(double|twin|\\by)\\s*-?\\s*lanyard'], ['LANYARD', 'lanyard'], ['INERTIA REEL', 'inertia|self[\\s-]*retract|\\bsrl\\b|fall\\s*arrest'],
   ['FORKLIFT', 'fork\\s*-?\\s*lift|reach\\s*truck'], ['STACKER', 'stacker'], ['PALLET TRUCK', 'pallet\\s*(truck|jack|lifter)'], ['BIN TIPPER', 'bin\\s*tip'],
   ['HOOK', 'hook']];
 // slings keep their number of legs: CHAIN SLING 2 LEG
 BC.STD_LEGS = ['CHAIN SLING', 'WIRE ROPE SLING'];
 BC.MAKES = ['GUNNEBO', 'YALE', 'KITO', 'CROSBY', 'VITAL', 'HITACHI', 'DEMAG', 'STAHL', 'ABUS', 'KONECRANES', 'HADEF', 'LIFTKET', 'PFEIFER', 'CAMLOK', 'TOYOTA', 'HYSTER', 'LINDE', 'JUNGHEINRICH',
   'STILL', 'CROWN', 'NISSAN', 'TCM', 'MITSUBISHI', 'DOOSAN', 'HELI', 'HANGCHA', 'PLANETA', 'ELEPHANT', 'TIGER', 'GIS', 'SWF', 'MSA', 'DBI', 'PETZL', 'KARAM', 'DROMEX', 'TRACTEL', 'BRIDON', 'CASAR',
-  'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
+  'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'ILULA', 'BOVA', 'IRONMAN', 'STARKRAFT', 'PROSTAR', 'TEREX', 'STAX', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
 // the group each standard name goes in on the inventory list (the same names as the inventory page's groups; new ones: Crawl beams, MEWPs, …)
 BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'SPREADER BEAM':'Load beams & spreaders', 'LIFTING FRAME':'Load beams & spreaders', 'LOAD BEAM':'Load beams & spreaders', 'MAN CAGE':'Man cages',
   'SCISSOR LIFT':'MEWPs', 'CHERRY PICKER':'MEWPs', 'OVERHEAD CRANE':'Cranes & gantries', 'GANTRY CRANE':'Cranes & gantries', 'JIB CRANE':'Cranes & gantries', 'ENGINE CRANE':'Cranes & gantries',
@@ -640,7 +640,7 @@ BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'SPREADER BEAM':'Load beams & sprea
   'TIRFOR':'Winches & Tirfors', 'WINCH':'Winches & Tirfors', 'BEAM TROLLEY':'Beam trolleys', 'BEAM CLAMP':'Beam clamps', 'PLATE CLAMP':'Plate & drum clamps', 'DRUM CLAMP':'Plate & drum clamps',
   'DRUM HANDLER':'Drum handlers', 'SHACKLE BOW':'Shackles', 'SHACKLE DEE':'Shackles', 'SHACKLE':'Shackles', 'EYE BOLT':'Eye bolts', 'EYE NUT':'Eye nuts', 'ROUND SLING':'Endless round slings',
   'WEB SLING':'Web slings', 'CHAIN SLING':'Chain slings', 'WIRE ROPE SLING':'Wire rope slings', 'MASTER LINK':'Hooks, links & swivels', 'SWIVEL':'Hooks, links & swivels', 'TURNBUCKLE':'Hooks, links & swivels',
-  'HOOK':'Hooks, links & swivels', 'FULL BODY HARNESS':'FP-01 Harnesses & body support', 'DOUBLE LANYARD':'FP-02 Lanyards & connecting equipment', 'LANYARD':'FP-02 Lanyards & connecting equipment',
+  'HOOK':'Hooks, links & swivels', 'FULL BODY HARNESS':'FP-01 Harnesses & body support', 'FULL BODY HARNESS C/W DOUBLE LANYARD':'FP-01 Harnesses & body support', 'FULL BODY HARNESS C/W LANYARD':'FP-01 Harnesses & body support', 'DOUBLE LANYARD':'FP-02 Lanyards & connecting equipment', 'LANYARD':'FP-02 Lanyards & connecting equipment',
   'INERTIA REEL':'FP-03 Self-retracting lifelines (SRLs)', 'FORKLIFT':'Forklifts & stackers', 'STACKER':'Forklifts & stackers', 'PALLET TRUCK':'Pallet trucks', 'BIN TIPPER':'Bin tippers' };
 // the groups the office can pick for its own names (the fall protection groups keep their FP-0n key)
 BC.GROUP_LIST = ['Man cages', 'Forklifts & stackers', 'MEWPs', 'Crawl beams', 'Load beams & spreaders', 'Cranes & gantries', 'Chain blocks', 'Lever hoists', 'Hoists', 'Winches & Tirfors', 'Beam trolleys', 'Beam clamps',
@@ -663,7 +663,8 @@ BC._stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return '';
   const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return BC.ownGroupOf(own);
   const base = k.replace(/ \d LEG$/, ''), std = cfg.std || {};
   const ren = Object.keys(std).find(o => std[o] && std[o].name && BC.descKey(std[o].name) === base); if (ren) return std[ren].group || BC.STD_GROUP[ren] || '';
-  return (std[base] && std[base].group) || BC.STD_GROUP[base] || ''; };
+  const sk = Object.keys(BC.STD_GROUP).find(n => BC.descKey(n) === base) || base;   // names with signs (C/W, A-FRAME) match by their key
+  return (std[sk] && std[sk].group) || BC.STD_GROUP[sk] || ''; };
 // the office's choice of certificate for a group (Admin → Settings → Descriptions): 'lt' load test, 'insp' inspection, '' the standard rule
 BC.certKindOf = (group, cfg) => { const k = cfg && cfg.certKind && cfg.certKind[group]; return k === 'lt' || k === 'insp' ? k : ''; };
 // a standard name's words as plain text for the office ("personnel cage, personnel basket, electric * hoist"); * = anything in between
@@ -685,12 +686,13 @@ BC.stdList = cfg => { const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]
 BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
   const p = { desc:td.desc, make:td.make };
   if (!String(r.swl || '').trim()){ const m = /(\d+(?:[.,]\d+)?)\s*(kgs?|t|tons?|tonnes?)\b/i.exec(d); if (m){ const n = Number(m[1].replace(',', '.')); p.swl = String(Math.round(/^kg/i.test(m[2]) ? n : n * 1000)); } }
+  if (!String(r.size || '').trim()){ const m = /\bM\s?(\d{1,2})\b/i.exec(d); if (m && /EYE (BOLT|NUT)|SHACKLE|SWIVEL|TURNBUCKLE|HOOK/.test(td.desc)) p.size = 'M' + m[1]; }   // an eye bolt's thread size stays (EYE BOLT - M16 → size M16)
   if (/SLING/.test(td.desc) && !String(r.len || '').trim()){ const m = /(\d+(?:[.,]\d+)?)\s*m\b/i.exec(d); if (m) p.len = m[1].replace(',', '.'); }
   return Object.keys(p).some(k => String(p[k] || '') !== String(r[k] || '')) ? p : null; };
 // → { desc, make, changed, known } – desc unchanged when nothing fits (known:false)
 BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
   const hit = (list || BC.stdList(null)).find(e => e.re.test(d)); if (!hit) return { desc:d, make:mk0, changed:false, known:false };
   let name = hit.name;
-  if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; }
+  if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)(ged|s)?\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; else if (/\bsingle\s*-?\s*leg/i.test(d)) name += ' 1 LEG'; }
   let mk = mk0; if (!mk){ const u = ' ' + d.toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' '; const f = BC.MAKES.find(m => u.includes(' ' + m + ' ')); if (f) mk = f; }
   return { desc:name, make:mk, changed:name !== d.toUpperCase().replace(/\s+/g, ' ') || mk !== mk0, known:true }; };

@@ -90,6 +90,10 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.evaluate(() => { document.querySelectorAll('button').forEach(b => { if (/^\s*(✓ Completed|Completed)/i.test(b.textContent) && b.getAttribute('aria-expanded') === 'false') b.click(); }); const o = [...document.querySelectorAll('button')].find(b => /Open all/.test(b.textContent)); if (o) o.click(); }); await p.waitForTimeout(600);
   const g1 = await p.$eval('main', x => x.textContent);
   check('paper job: CRAWL BEAM is in its own group "Crawl beams"', /Crawl beams/i.test(g1), g1.replace(/\s+/g, ' ').slice(0, 600));
+  // 18 Dec: Tidy keeps what matters – an eye bolt's M size, the lanyard on a harness, a make like ILULA, a sling's legs, D shackles alike
+  { const t = await p.evaluate(() => { const L = BC.stdList({}), r = d => BC.tidyRow({ desc:d, make:'', swl:'', len:'', size:'' }, L) || {};
+      return [r('EYE BOLT - M16'), r('SAFETY HARNESS C/W DBL LANYARD'), r('CRAWL - ILULA'), r('2-LEGGED CHAIN SLING'), r('"D" SHACKLE'), r('D-SHACKLE'), BC.stdGroupOf('FULL BODY HARNESS C/W DOUBLE LANYARD', {})]; });
+    check('tidy keeps: M16 → size, DOUBLE LANYARD, make ILULA, 2 LEG, "D" SHACKLE = D-SHACKLE, harness group', t[0].desc === 'EYE BOLT' && t[0].size === 'M16' && t[1].desc === 'FULL BODY HARNESS C/W DOUBLE LANYARD' && t[2].make === 'ILULA' && t[3].desc === 'CHAIN SLING 2 LEG' && t[4].desc === 'SHACKLE DEE' && t[5].desc === 'SHACKLE DEE' && /Harness/.test(t[6]), JSON.stringify(t)); }
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
