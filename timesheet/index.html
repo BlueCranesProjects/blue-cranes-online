@@ -426,6 +426,10 @@
   function jobTotal(sh, i){ const j = ((sh && sh.jobs) || [])[i]; return j ? (Number(j.hrs) || 0) + jobTravel(sh, i) : 0; }
   function jobSplit(sh, i){ const tr = jobTravel(sh, i); return tr ? fmtHM(tr) + ' travel + ' + fmtHM(Number(sh.jobs[i].hrs) || 0) + ' on site' : ''; }
   function jobHours(sh){ return (sh.jobs||[]).reduce((a,j,i)=>a+jobTotal(sh, i),0); }
+  // the odometer to start a day with: the closing reading of the last earlier sheet with this vehicle (or its highest job reading)
+  function odoFor(reg, key){ const r = String(reg || '').trim().toUpperCase(); if (!r) return '';
+    const ks = Object.keys(state.sheets).filter(x => x < key && String(state.sheets[x].reg || '').trim().toUpperCase() === r).sort(); if (!ks.length) return '';
+    const sh = state.sheets[ks[ks.length - 1]], v = Number(sh.lastOdo) || lastOdo(sh); return v > 0 ? String(v) : ''; }
   function lastOdo(sh){ let v = Number(sh.firstOdo); (sh.jobs||[]).forEach(j=>{ const o = Number(j.odo); if (!isNaN(o) && o > v) v = o; }); return v; }
   function clockHours(a,b){
     const m = s => { const r = /^(\d{1,2})[:h.]?(\d{2})$/.exec(String(s||'').trim()); if (!r) return NaN; return Number(r[1])*60+Number(r[2]); };
@@ -624,8 +628,8 @@
     const kind = id === 'ireg' ? 'vehicles' : 'assistants';
     return `<div class="field"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><label for="${id}">${esc(label)}</label>
       ${options.length ? `<button type="button" data-manage="${kind}" data-sel="${id}" style="border:0;background:none;color:var(--accent);font-weight:700;font-size:13px;font-family:inherit;padding:10px 4px;cursor:pointer">Edit list</button>` : ''}</div>
-      <select id="${id}" data-pick>${none}${opts}<option value="__new" ${addSel}>+ ${esc(addText)}</option></select>
-      <input id="${id}New" placeholder="${esc(addText)}" style="display:${addSel ? 'block' : 'none'};${id === 'ireg' ? 'text-transform:uppercase' : ''}"></div>`;
+      <select id="${id}" data-pick${addSel ? ' hidden' : ''}>${none}${opts}<option value="__new" ${addSel}>+ ${esc(addText)}</option></select>
+      <input id="${id}New" placeholder="${esc(addSel ? (id === 'ireg' ? 'Registration, e.g. CA 123-456' : 'Name') : addText)}" aria-label="${esc(label)}" style="display:${addSel ? 'block' : 'none'};${id === 'ireg' ? 'text-transform:uppercase' : ''}"></div>`;
   }
   function pickValue(form, id){ const sel = form.querySelector('#' + id); if (sel.value === '__new') return form.querySelector('#' + id + 'New').value.trim(); return sel.value; }
   function manageList(kind, selId, root){
@@ -656,7 +660,10 @@
     root.querySelectorAll('select[data-pick]').forEach(sel => sel.onchange = () => {
       const inp = root.querySelector('#' + sel.id + 'New'); const on = sel.value === '__new';
       inp.style.display = on ? 'block' : 'none'; if (on) inp.focus();
+      // start of the day: another vehicle → its own last odometer reading (unless one was typed in)
+      const f = sel.id === 'ireg' && root.querySelector('#first'); if (f && !on && !f.dataset.typed){ const v = odoFor(sel.value, curKey()); if (v) f.value = v; }
     });
+    { const f = root.querySelector('#first'); if (f) f.addEventListener('input', () => { f.dataset.typed = '1'; }); }
   }
 
   // today's sheet: the date stays hidden behind "Other day" so it is not changed by mistake
@@ -695,7 +702,7 @@
     if (!state._editCond || state._editCondKey !== ck){ state._editCond = Object.assign({}, (sh && sh.condition) || {}); state._editCondKey = ck; }
     const reg = sh && sh.reg ? sh.reg : s.reg;
     const prevKeys = Object.keys(state.sheets).filter(x => x < key).sort(); const prev = prevKeys.length ? state.sheets[prevKeys[prevKeys.length-1]] : null;
-    const sugg = sh && sh.firstOdo !== '' && sh.firstOdo != null ? sh.firstOdo : (prev && prev.lastOdo ? prev.lastOdo : '');
+    const sugg = sh && sh.firstOdo !== '' && sh.firstOdo != null ? sh.firstOdo : (odoFor(reg, key) || (prev && prev.lastOdo ? prev.lastOdo : ''));
     const tn = techName(sh);
     return headerSteps(niceDate(key,true), 'Vehicle', sh) + `<main>${dayLine()}
       ${coBanner()}${key === todayKey() ? todaysJobs() : ''}

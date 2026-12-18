@@ -1048,7 +1048,13 @@
               ${on ? bulkBtn(k, g, rs) + pageOf(gk, rs).map(([r, i]) => one(r, i)).join('') + moreBtn(gk, rs) : ''}</div>`; }).join('');
         const box = (k, ttl, list, cls) => { const on = !!q || !!F[k]; return `<div class="folder ${cls}"><button type="button" class="fh" data-fold="${k}" aria-expanded="${on}">${ttl}<span class="c">${list.length}</span><span class="fch">${on ? '▾' : '▸'}</span></button>
           ${on ? (grp(k, list) || `<div class="empty" style="margin:6px 0">${q ? 'No matching items here.' : k === 'todo' ? 'Nothing left to do – every item is marked.' : 'Items move here once they are marked Safe or Unsafe.'}</div>`) : ''}</div>`; };
-        return srch + box('todo', '⏳ To do', todo, 'prog') + box('done', '✓ Completed', done, 'done'); })()}
+        // progress and ▶ Next item (rule: README "Inventory – progress and Next item"): how far the job is, and one tap to the next item to do
+        const prog = (() => { if (q || S.sel) return ''; const tot = all0.length, dn = all0.filter(([r]) => itemDone(r)).length, pc = tot ? Math.round(dn * 100 / tot) : 0;
+          const todo0 = all0.filter(([r]) => !itemDone(r)), first = (groupRows(todo0)[0] || [null, []])[1][0], nx = first && first[0];
+          return `<div class="iprog" style="margin:2px 0 8px"><div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin:0 2px 4px"><span>${dn} of ${tot} done</span><span>${pc}%</span></div>
+            <div style="height:10px;border-radius:6px;background:#E3E8F0;overflow:hidden" role="progressbar" aria-valuemin="0" aria-valuemax="${tot}" aria-valuenow="${dn}" aria-label="Items done"><div style="height:100%;width:${pc}%;background:${dn === tot ? 'var(--ok,#2E7D32)' : 'var(--yellow)'}"></div></div>
+            ${nx ? `<button type="button" class="btn" data-next="${esc(nx.id)}" data-nextg="${esc(groupOf(nx))}" style="margin-top:8px;background:var(--navyDeep);color:#fff;justify-content:flex-start;text-align:left;height:auto;min-height:50px;padding:8px 14px"><span style="white-space:nowrap">▶ Next:</span>&nbsp;<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc([nx.desc || 'Item', nx.serial].filter(Boolean).join(' · '))}</span></button>` : dn ? '<div class="hint" style="margin:6px 2px 0">✓ Every item is marked.</div>' : ''}</div>`; })();
+        return prog + srch + box('todo', '⏳ To do', todo, 'prog') + box('done', '✓ Completed', done, 'done'); })()}
       <div class="row">
         <button class="btn primary" id="add">${ICON.plus} Add item</button>
         ${(l.rows || []).length ? `<button class="btn secondary" id="copy" style="width:auto;padding:0 14px">Copy last</button>` : ''}
@@ -1560,6 +1566,8 @@
       b.onclick = add; inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); add(); } }; });
     app.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { const F = folds(), k = b.dataset.fold, was = b.getAttribute('aria-expanded') === 'true'; F[k] = !was; if (was && k.startsWith('g|')) S.focusId = null; keepFolds(); render(); });
     // hold an item to start selecting (several items at once); while selecting, a tap selects or deselects
+    app.querySelectorAll('[data-next]').forEach(b => b.onclick = () => { const F = folds(), id = b.dataset.next; F.todo = true; F['g|todo|' + b.dataset.nextg] = true; keepFolds();
+      const o = openSet(); o.add(id); keepOpen(); S.focusId = id; render(); const el = app.querySelector('[data-tog="' + CSS.escape(id) + '"]'); if (el) el.scrollIntoView({ block:'start', behavior:'smooth' }); });
     app.querySelectorAll('[data-tog]').forEach(b => { let tm = null, held = false;
       const start = () => { held = false; clearTimeout(tm); if (S.sel) return; tm = setTimeout(() => { held = true; S.sel = new Set([b.dataset.tog]); try { navigator.vibrate && navigator.vibrate(30); } catch(e){} render(); toast('Selecting – tap more items, tap again to deselect'); }, 550); };
       const stop = () => clearTimeout(tm);
