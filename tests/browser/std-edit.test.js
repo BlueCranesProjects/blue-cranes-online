@@ -30,7 +30,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   // ---- Settings → Descriptions ----
   await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500);
   { const order = await a.$$eval('section.dsf h2', h => h.map(x => x.textContent.replace(/[▾▸]/g, '').trim()));
-    check('boxes in order: own names, groups, certificates per group under each other', order.join('|') === 'Standard descriptions|Your own names|Groups|Certificates per group|Learned from your fixes|Standard names', order.join('|'));
+    check('boxes in order: own names, groups, certificates per group under each other', order.join('|') === 'Standard descriptions|Your own names|Groups|Certificates per group|Manufacturers|Learned from your fixes|Standard names', order.join('|'));
     await a.click('section.dsf[data-dsf="Standard names"] h2'); await a.waitForTimeout(200);
     const folded = await a.locator('[data-dsn="LOAD BEAM, CRAWL"]').isHidden(); await a.click('section.dsf[data-dsf="Standard names"] h2'); await a.waitForTimeout(200);
     check('tap a heading folds the box, tap again opens it', folded && await a.locator('[data-dsn="LOAD BEAM, CRAWL"]').isVisible());
