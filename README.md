@@ -499,6 +499,15 @@ Everything for a person is under `users/{uid}/items/`:
 ## Shelving (rule)
 - An item whose description has "shelf / shelving / racking / pallet racking" (subtitle Racking for racking) gets the **TEST CERTIFICATE – Shelving** (from the office's Word certificate C124513/82): Construction Regulations 11(2); certificate no, customer, site address, item location, item no, description, SWL "<kg>KG/SHELF", overload applied 10%, manufacturer (UNKNOWN when unknown), remarks SAFE / UNSAFE FOR USE AT TIME OF TEST + the item's note (and the unsafe reason), TESTED BY name + signature (LMI if any, no understudy), test date, previous / next test date, 6 monthly thorough inspection date and the signing blocks by the job's 6 / 3 monthly setting (6 monthly: THOROUGH INSPECTION; 3 monthly: INSPECTION, THOROUGH INSPECTION, INSPECTION) – the same rules as the lifting machinery load test; LME 017 line. Numbered like the other certificates.
 
+## Home – Today card (rule)
+- The Home screen (where admins land; technicians go straight to the time sheet) starts with a 📅 Today card read from the time sheet on the phone: not started → jobs planned + Start day; a job not done → Busy with + Continue job (+ Client's inventory when it is the active job); the rest done → Next job; all done → End day; sheet submitted → Day ended (18 Dec 2026). Test: tests/browser/easy-start.test.js.
+
+## Start of day – vehicle and odometer (rule)
+- With no vehicles saved there is only the box to type a registration (the list is hidden). The first odometer reading is filled in from the last earlier sheet of the same vehicle (its closing reading, else its highest job reading), else the last sheet's; picking another vehicle fills in its reading unless one was typed (18 Dec 2026).
+
+## Inventory – progress and Next item (rule)
+- Above the search: "N of M done" with a bar, and ▶ Next: the first item still to do in group order; it opens that item (folds the To do folder and its group open). Hidden while searching or selecting (18 Dec 2026).
+
 ## Breakdown job card (rule)
 - A job card with Breakdown in its task has no File box (file updated / new file needed) on the sign-off page or the PDF; the PDF shows BREAKDOWN in that space (17 Dec 2026). Test: tests/browser/bill-hours.test.js.
 

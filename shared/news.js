@@ -1,6 +1,10 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (A)', office:[
+    'Home: a 📅 Today card on top – Start day, Continue job (with the client\'s inventory), the next job, or Day ended.' ],
+    tech:[ 'Start of day: the odometer is filled in from the same vehicle\'s last closing reading; with no vehicles saved yet there is just one box to type the registration.',
+      'Client\'s inventory: a progress bar (e.g. 12 of 40 done) and a ▶ Next button that opens the next item to do.' ] },
   { v:'17 Dec (I)', office:[
     '👷 Who did which groups: tick several groups (or All), pick the technician and press Set ticked groups. Only groups with items marked Safe or Unsafe are shown.',
     'Breakdown job cards no longer have the File box (file updated / new file needed).',
