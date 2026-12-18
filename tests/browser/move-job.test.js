@@ -12,6 +12,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     'jobs/J-P':{ card:'C800N', customer:'ONE DAY CO', tech:'tiaan@bc.co.za', date:'2026-12-17', days:1, status:'planned', task:'Service' },
     'jobs/J-X':{ card:'C801N', customer:'XMAS CO', tech:'tiaan@bc.co.za', date:'2026-12-22', days:3, status:'planned', task:'Installation / repairs' },
     'jobs/J-B':{ card:'C802N', customer:'RAIN CO', tech:'tiaan@bc.co.za', date:'2026-12-14', days:3, status:'busy', parts:['2026-12-14'], cont:true, sheetDate:'2026-12-14', task:'Installation / repairs' },
+    'jobs/J-S':{ card:'C804N', customer:'SASKO MILLS', tech:'tiaan@bc.co.za', date:'2026-12-14', days:3, status:'busy', parts:['2026-12-14', '2026-12-15'], cont:true, sheetDate:'2026-12-15', task:'Installation / repairs' },
     'jobs/J-D':{ card:'C803N', customer:'DONE CO', tech:'tiaan@bc.co.za', date:'2026-12-15', days:1, status:'done', task:'Service' } };
   const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
   const a = await ctx.newPage(); const errs = []; a.on('pageerror', e => errs.push(String(e))); a.on('dialog', d => d.accept());
@@ -42,6 +43,13 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('summary: runs Mon 14, Thu 17, Fri 18 Dec', /14 Dec.*17 Dec.*18 Dec/.test(await a.innerText('#mvSum')), await a.innerText('#mvSum'));
   await a.click('#mvSave'); await a.waitForTimeout(1500);
   check('saved: 14 Dec stays, 15–16 Dec left out, days 14, 17, 18', DB['jobs/J-B'].date === '2026-12-14' && await a.evaluate(j => BC.jobDays(j).join(','), DB['jobs/J-B']) === '2026-12-14,2026-12-17,2026-12-18', JSON.stringify(DB['jobs/J-B'].skip));
+  // 4. started, the day to come moved to a Saturday: the Saturday picked is the day (not the Monday after)
+  await open(); await a.locator('[data-move="J-S"]').first().click(); await a.waitForTimeout(300);
+  await a.fill('#mvDate', '2026-12-19'); await a.dispatchEvent('#mvDate', 'input');
+  check('summary: runs Mon 14, Tue 15, Sat 19 Dec', /14 Dec.*15 Dec.*Sat, 19 Dec/.test(await a.innerText('#mvSum')) && !/21 Dec/.test(await a.innerText('#mvSum')), await a.innerText('#mvSum'));
+  if (SH) await a.locator('#mvJob > div').screenshot({ path:SH + '/move-sat.png' });
+  await a.click('#mvSave'); await a.waitForTimeout(1500);
+  check('saved: Sat 19 Dec kept as the 3rd day', await a.evaluate(j => BC.jobDays(j).join(','), DB['jobs/J-S']) === '2026-12-14,2026-12-15,2026-12-19' && JSON.stringify(DB['jobs/J-S'].add) === '["2026-12-19"]', JSON.stringify([DB['jobs/J-S'].skip, DB['jobs/J-S'].add]));
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

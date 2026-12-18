@@ -50,9 +50,10 @@
   BC.holidayName = k => (k && BC.holidays(Number(String(k).slice(0, 4)))[k]) || '';
   // the working days of a job: the first day always counts, then Mon–Fri; public holidays are skipped only when the office said so (j.skipHol);
   // days the office removed from the job (j.skip, rule: README "Remove a day") are left out
-  BC.jobDays = (j, max) => { const n = Math.min(max || 30, Math.max(1, Number(j && j.days) || 1)); const out = [j.date]; const d = new Date(j.date + 'T12:00:00'), sk = new Set(j.skip || []);
-    while (out.length < n){ d.setDate(d.getDate() + 1); const k = d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate()), wd = d.getDay();
-      if (wd !== 0 && wd !== 6 && !(j.skipHol && BC.holidayName(k)) && !sk.has(k)) out.push(k); } return out; };
+  // the days of a job: Mon–Fri from its date; j.add = weekend or holiday days the office picked on purpose (e.g. moved to a Saturday)
+  BC.jobDays = (j, max) => { const n = Math.min(max || 30, Math.max(1, Number(j && j.days) || 1)); const out = [j.date]; const d = new Date(j.date + 'T12:00:00'), sk = new Set(j.skip || []), ad = new Set(j.add || []);
+    for (let i = 0; out.length < n && i < 400; i++){ d.setDate(d.getDate() + 1); const k = d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate()), wd = d.getDay();
+      if (sk.has(k)) continue; if (ad.has(k) || (wd !== 0 && wd !== 6 && !(j.skipHol && BC.holidayName(k)))) out.push(k); } return out; };
   BC.season = (d) => { const q = /[?&]xmas=([01])/.exec(location.search); if (q) return q[1] === '1'; d = d || new Date(); const m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); };
   const SVG = b => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + b + '</svg>');
   const TREE = (x, y, k) => '<g transform="translate(' + x + ' ' + y + ') scale(' + k + ')"><rect x="8" y="22" width="4" height="5" fill="#7A4A21"/><path d="M10 2 L19 23 H1 Z" fill="#1E7A46"/><path d="M10 2 L16 15 H4 Z" fill="#2E9B5A"/>'
