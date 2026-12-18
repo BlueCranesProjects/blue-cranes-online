@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (I)', office:[
+    '39 new standard names from all client inventories – shelving, staircases, ladders, trestles, jacks, lifting tables, snatch blocks and more – with 6 new groups. 98% of all items now get a standard name; change any of them in Settings → Descriptions.' ] },
   { v:'18 Dec (H)', office:[
     '🧹 Tidy keeps the details now: an eye bolt\'s M16 goes to its size box, harnesses keep C/W (DOUBLE) LANYARD, makes like ILULA and BOVA go to Manufacturer, 2-LEGGED chain slings keep 2 LEG, and every D shackle becomes SHACKLE DEE.' ] },
   { v:'18 Dec (G)', office:[
