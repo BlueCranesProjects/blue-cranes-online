@@ -10,7 +10,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     { id:'r2', serial:'SB 1', desc:'SPREADER BEAM', swl:'3000', status:'SAFE', t:1 }, { id:'r3', serial:'SH 1', desc:'SHACKLE', swl:'4750', status:'SAFE', t:1 }, { id:'r4', serial:'FL 1', desc:'FORKLIFT', make:'TOYOTA', swl:'2500', status:'SAFE', t:1 }];
   const DB = { 'admins/a@bc.co.za':{ owner:true },
     'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'LMI 1', sig:SIG }], emails:['tiaan@bc.co.za'] },
-    'settings/descNames':{ custom:[], extra:{ 'WINCH':['capstan'] }, learned:{} },
+    'settings/descNames':{ custom:[{ name:'GEARBOX LIFTER', also:['gearbox lifter', 'gb lifter'] }], extra:{ 'WINCH':['capstan'] }, learned:{} },
     [U]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
     'users/u-abccoza':{ email:'a@bc.co.za', name:'Office Admin' }, 'users/u-abccoza/items/profile':{ kind:'profile', name:'Office Admin', signature:SIG },
     'jobs/J-SE':{ card:'C125500', customer:'Spier Wines', site:'Stellenbosch', tech:'tiaan@bc.co.za', date:D, status:'done', sheetDate:D, task:'Load test', doneAt:D + 'T12:00:00.000Z' },
@@ -38,6 +38,9 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500);
     check('a folded box stays folded after reopening Admin', await a.getAttribute('section.dsf[data-dsf="Learned from your fixes"] h2', 'aria-expanded') === 'false');
     if (SH){ await a.screenshot({ path:SH + '/fold.png', fullPage:false }); } }
+  check('own names pull through: a row in Standard names (marked own), its group in Groups and in Certificates per group',
+    await a.locator('section[data-dsf="Standard names"] [data-dcn="0"]').count() === 1 && await a.inputValue('section[data-dsf="Standard names"] [data-dca="0"]') === 'gearbox lifter, gb lifter'
+    && await a.locator('[data-dgn="Gearbox lifter"]').count() === 1 && await a.locator('[data-dck="Gearbox lifter"]').count() === 1 && await a.evaluate(() => BC.stdGroupOf('GEARBOX LIFTER', { custom:[{ name:'GEARBOX LIFTER' }] })) === 'Gearbox lifter');
   check('every standard row has Use, Name, Group and Words to change', await a.locator('[data-dsn]').count() > 40 && await a.locator('[data-dsg]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dsw]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dso]').count() === await a.locator('[data-dsn]').count());
   const w = await a.inputValue('[data-dsw="ELECTRIC CHAIN HOIST"]'), wm = await a.inputValue('[data-dsw="MAN CAGE"]'), ww = await a.inputValue('[data-dsw="WINCH"]');
   check('words read plainly (no code), the old extra words included', w === 'electric * hoist, hoist * electric, elec * hoist' && /personnel cage, personnel basket/.test(wm) && ww === 'winch, capstan', [w, wm, ww].join(' | '));
