@@ -94,6 +94,10 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   { const t = await p.evaluate(() => { const L = BC.stdList({}), r = d => BC.tidyRow({ desc:d, make:'', swl:'', len:'', size:'' }, L) || {};
       return [r('EYE BOLT - M16'), r('SAFETY HARNESS C/W DBL LANYARD'), r('CRAWL - ILULA'), r('2-LEGGED CHAIN SLING'), r('"D" SHACKLE'), r('D-SHACKLE'), BC.stdGroupOf('FULL BODY HARNESS C/W DOUBLE LANYARD', {})]; });
     check('tidy keeps: M16 → size, DOUBLE LANYARD, make ILULA, 2 LEG, "D" SHACKLE = D-SHACKLE, harness group', t[0].desc === 'EYE BOLT' && t[0].size === 'M16' && t[1].desc === 'FULL BODY HARNESS C/W DOUBLE LANYARD' && t[2].make === 'ILULA' && t[3].desc === 'CHAIN SLING 2 LEG' && t[4].desc === 'SHACKLE DEE' && t[5].desc === 'SHACKLE DEE' && /Harness/.test(t[6]), JSON.stringify(t)); }
+  // 18 Dec: 39 new standard names from the run through all client inventories (shelving, staircases, ladders, trestles, jacks, lifting tables …)
+  { const t = await p.evaluate(() => { const L = BC.stdList({}), n = d => BC.tidyDesc(d, '', L).desc; return [n('SHELF'), n('STAIR CASE'), n('MOBILE STAIR CASE - STEP 3 LOOSE'), n('TRESSEL'), n('TRESSLE MOBI JACK'), n('AXEL STAND'), n('LIFITNG TABLE'), n('SNATCH BLOCK - STARKRAFT'), n('CAT LADDR'), n('KBK GANTRY WITH CHAIN HOIST - 9MM'), n('SINGLE GIRDER UNDERSLUNG CRANE'), n('SINGLE FORK EXTENSION'), n('PALLET JACK'), BC.stdGroupOf('TRESTLE', {}), BC.groupList({}).includes('Shelving & racking')]; });
+    check('new names: SHELVING, STAIRCASE, MOBILE STAIRCASE, TRESTLE, MOBI JACK, AXLE STAND, LIFTING TABLE, SNATCH BLOCK, CAT LADDER; KBK gantry stays GANTRY CRANE; fork extension not a ladder; pallet jack stays PALLET TRUCK',
+      t.join('|') === 'SHELVING|STAIRCASE|MOBILE STAIRCASE|TRESTLE|MOBI JACK|AXLE STAND|LIFTING TABLE|SNATCH BLOCK|CAT LADDER|GANTRY CRANE|OVERHEAD CRANE|SINGLE FORK EXTENSION|PALLET TRUCK|Jacks & stands|true', t.join('|')); }
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

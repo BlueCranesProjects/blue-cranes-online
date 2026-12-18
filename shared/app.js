@@ -614,19 +614,28 @@
 // "crawl beam", "load beam complete with crawl", "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" → CRAWL BEAM; a known make goes to Manufacturer.
 // Checked in this order (the first that fits wins); the office's own names and "also called" words (Admin → Settings → Descriptions) come first.
 BC.STD_NAMES = [
-  ['CRAWL BEAM', 'crawl|craw\\s*beam'], ['SPREADER BEAM', 'spreader'], ['LIFTING FRAME', 'lifting\\s*frame'], ['LOAD BEAM', 'load\\s*beam|lifting\\s*beam|lift\\s*beam'],
-  ['MAN CAGE', 'man\\s*-?\\s*cage|personnel\\s*(cage|basket)|man\\s*basket|work\\s*cage'], ['SCISSOR LIFT', 'scissor'], ['CHERRY PICKER', 'cherry\\s*picker'],
-  ['OVERHEAD CRANE', 'overhead|o\\s*\\/\\s*h\\s*crane|\\beot\\b|bridge\\s*crane'], ['GANTRY CRANE', 'gantry'], ['JIB CRANE', '\\bjib\\b'], ['ENGINE CRANE', 'engine\\s*(crane|hoist|lift)'],
+  ['CRAWL BEAM', 'crawl|craw\\s*beam'], ['SPREADER BEAM', 'spreader|spearder'], ['LIFTING FRAME', 'lifting\\s*frame'], ['LOAD BEAM', 'load\\s*beam|lifting\\s*beam|lift\\s*beam'],
+  ['MAN CAGE', 'man\\s*-?\\s*cage|man\\s*lift\\s*(cage|frame|mobile)|personnel\\s*(cage|basket)|man\\s*basket|work\\s*cage'], ['SCISSOR LIFT', 'scissor'], ['CHERRY PICKER', 'cherry\\s*picker'],
+  ['GANTRY CRANE', 'gantry'], ['OVERHEAD CRANE', 'overhead|o\\s*\\/\\s*h\\s*crane|\\beot\\b|bridge\\s*crane|underslung|single\\s*girder|double\\s*girder|o\\s*\\/\\s*head|portal\\s*crane|grab\\s*crane'], ['JIB CRANE', '\\bjib\\b'], ['ENGINE CRANE', 'engine\\s*(crane|hoist|lift)'],
   ['A-FRAME', '\\ba\\s*-?\\s*frame'], ['DAVIT', 'davit'], ['MONORAIL', 'monorail|runway'],
-  ['ELECTRIC CHAIN HOIST', 'electric[\\s\\S]*hoist|hoist[\\s\\S]*electric|\\belec\\b[\\s\\S]*hoist'], ['CHAIN BLOCK', 'chain\\s*block|\\bc\\s*\\/\\s*b\\b|block\\s*(and|&)\\s*tackle|hand\\s*chain\\s*hoist'],
-  ['LEVER HOIST', 'lever|ratchet\\s*hoist|come\\s*-?\\s*along|pull\\s*-?\\s*lift'], ['TIRFOR', 'tirfor|tifor'], ['WINCH', 'winch'],
-  ['BEAM TROLLEY', 'trolley'], ['BEAM CLAMP', '(beam|girder)\\s*clamp'], ['PLATE CLAMP', 'plate\\s*(clamp|lifter)'], ['DRUM CLAMP', 'drum\\s*(clamp|lifter)'], ['DRUM HANDLER', 'drum\\s*handler'],
-  ['SHACKLE BOW', 'bow\\s*shackle|shackle[\\s\\S]*\\bbow\\b|^\\s*bow\\b'], ['SHACKLE DEE', 'dee\\s*shackle|shackle[\\s\\S]*\\bdee\\b|\\bd[\\s"\\x27-]*shackle|^\\s*dee\\b'], ['SHACKLE', 'shackle'],
+  ['ELECTRIC CHAIN HOIST', 'electric[\\s\\S]*hoist|hoist[\\s\\S]*electric|\\belec\\b[\\s\\S]*hoist'], ['CHAIN BLOCK', 'chain\\s*block|\\bc\\s*\\/\\s*b\\b|block\\s*(and|&)\\s*tackle|hand\\s*chain\\s*hoist|^\\s*chain\\s*hoist'],
+  ['LEVER HOIST', 'lever|leaver|ratchet\\s*hoist|come\\s*-?\\s*along|pull\\s*-?\\s*lift'], ['TIRFOR', 'tirfor|tifor'], ['WINCH', 'winch'],
+  ['BEAM TROLLEY', 'trolley'], ['BEAM CLAMP', '(beam|girder)\\s*clamp'], ['PLATE CLAMP', 'plate\\s*(clamp|lifter|grab)'], ['DRUM CLAMP', 'drum\\s*(clamp|lifter)'], ['DRUM HANDLER', 'drum\\s*handler'],
+  ['SHACKLE BOW', 'bow\\s*shackle|shackle[\\s\\S]*\\bbow\\b|^\\s*bow\\b'], ['SHACKLE DEE', 'dee\\s*shackle|shackle[\\s\\S]*\\bdee\\b|\\bd\\s*-?\\s*shackle|"d"\\s*shackle|^\\s*dee\\b'], ['SHACKLE', 'shackle'],
   ['EYE BOLT', 'eye\\s*-?\\s*bolt'], ['EYE NUT', 'eye\\s*-?\\s*nut'],
-  ['ROUND SLING', 'round\\s*sling|endless'], ['WEB SLING', '\\bweb|flat\\s*sling|webbing'], ['CHAIN SLING', 'chain\\s*sling|chain[\\s\\S]*\\bleg'], ['WIRE ROPE SLING', 'wire|\\bswr\\b|rope\\s*sling'],
-  ['MASTER LINK', 'master\\s*link'], ['SWIVEL', 'swivel'], ['TURNBUCKLE', 'turnbuckle|rigging\\s*screw'],
-  ['FULL BODY HARNESS C/W DOUBLE LANYARD', 'harness[\\s\\S]*(double|dbl|twin|\\by\\b)[\\s\\S]*lanyard'], ['FULL BODY HARNESS C/W LANYARD', 'harness[\\s\\S]*lanyard'], ['FULL BODY HARNESS', 'harness'], ['DOUBLE LANYARD', '(double|twin|\\by)\\s*-?\\s*lanyard'], ['LANYARD', 'lanyard'], ['INERTIA REEL', 'inertia|self[\\s-]*retract|\\bsrl\\b|fall\\s*arrest'],
+  ['ROUND SLING', 'round\\s*sling|endless'], ['WEB SLING', '\\bweb|flat\\s*sling|webbing'], ['CHAIN SLING', 'chain\\s*sling|chain[\\s\\S]*\\bleg|leg\\s*chain|choke\\s*chain'], ['WIRE ROPE SLING', 'wire|\\bswr\\b|rope\\s*sling'],
+  ['MASTER LINK', 'master\\s*link|oblong|o\\s*-\\s*blong'], ['SWIVEL', 'swivel'], ['TURNBUCKLE', 'turnbuckle|rigging\\s*screw'],
+  ['FULL BODY HARNESS C/W DOUBLE LANYARD', 'harness[\\s\\S]*(double|dbl|twin|\\by\\b)[\\s\\S]*lanyard'], ['FULL BODY HARNESS C/W LANYARD', 'harness[\\s\\S]*lanyard'], ['FULL BODY HARNESS', 'harness?\\b'], ['DOUBLE LANYARD', '(double|twin|\\by)\\s*-?\\s*lanyard'], ['LANYARD', 'lanyard'], ['INERTIA REEL', 'inertia|self[\\s-]*retract|\\bsrl\\b|fall\\s*arrest'],
   ['FORKLIFT', 'fork\\s*-?\\s*lift|reach\\s*truck'], ['STACKER', 'stacker'], ['PALLET TRUCK', 'pallet\\s*(truck|jack|lifter)'], ['BIN TIPPER', 'bin\\s*tip'],
+  ['SHELVING', 'shel(f|v)|\\brack(s|ing)?\\b'],
+  ['MOBILE STAIRCASE', 'mobile\\s*stair'], ['STAIRCASE', 'stair\\s*-?\\s*case|\\bstairs?\\b'], ['FIXED LADDER', 'fixed\\s*ladder'], ['CAT LADDER', 'cat\\s*ladder|cat\\s*laddr'],
+  ['STEP LADDER', '\\bstep\\b|folding'], ['EXTENSION LADDER', 'extension\\s*ladder|extention|^\\s*extension\\b'], ['WORK PLATFORM', 'platform'],
+  ['MOBI JACK', 'mobi\\s*jack'], ['TRESTLE', 'trestle|tressle|tressel|tressie|tresle'], ['AXLE STAND', 'axle\\s*stand|axel\\s*stand|jack\\s*stand'], ['BOTTLE JACK', 'bottle\\s*jack'],
+  ['GEARBOX JACK', 'gear\\s*box\\s*(jack|lifter)'], ['ENGINE JACK', 'engine\\s*jack'], ['HYDRAULIC JACK', 'hydraulic\\s*jack'], ['MECHANICAL JACK', 'mechanical[\\s\\S]*jack|spiral\\s*jack'],
+  ['TOE JACK', 'toe\\s*jack'], ['JACK', '\\bjack\\b'], ['BUS LIFTER', 'bus\\s*lift'],
+  ['LIFTING TABLE', 'lifting\\s*table|lifitng\\s*table|lift\\s*table|table\\s*lifter'], ['TILT TABLE', 'tilt\\s*table'], ['STACK LIFTER', 'stack\\s*(lift|lower)'],
+  ['SNATCH BLOCK', 'snatch|rope\\s*block'], ['MAGNETIC LIFTER', 'magnet'], ['HAMMERLOCK', 'hammer\\s*lock'], ['LIFTING LUG', '\\blug\\b'], ['CABLE CLAMP', 'cable\\s*clamp'],
+  ['GOODS CAGE', 'goods\\s*(cage|trol+e?y)|cage\\s*on\\s*wheels'], ['LIFELINE', 'life\\s*-?\\s*line'], ['TRIPOD', 'tripod'],
   ['HOOK', 'hook']];
 // slings keep their number of legs: CHAIN SLING 2 LEG
 BC.STD_LEGS = ['CHAIN SLING', 'WIRE ROPE SLING'];
@@ -640,12 +649,13 @@ BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'SPREADER BEAM':'Load beams & sprea
   'TIRFOR':'Winches & Tirfors', 'WINCH':'Winches & Tirfors', 'BEAM TROLLEY':'Beam trolleys', 'BEAM CLAMP':'Beam clamps', 'PLATE CLAMP':'Plate & drum clamps', 'DRUM CLAMP':'Plate & drum clamps',
   'DRUM HANDLER':'Drum handlers', 'SHACKLE BOW':'Shackles', 'SHACKLE DEE':'Shackles', 'SHACKLE':'Shackles', 'EYE BOLT':'Eye bolts', 'EYE NUT':'Eye nuts', 'ROUND SLING':'Endless round slings',
   'WEB SLING':'Web slings', 'CHAIN SLING':'Chain slings', 'WIRE ROPE SLING':'Wire rope slings', 'MASTER LINK':'Hooks, links & swivels', 'SWIVEL':'Hooks, links & swivels', 'TURNBUCKLE':'Hooks, links & swivels',
-  'HOOK':'Hooks, links & swivels', 'FULL BODY HARNESS':'FP-01 Harnesses & body support', 'FULL BODY HARNESS C/W DOUBLE LANYARD':'FP-01 Harnesses & body support', 'FULL BODY HARNESS C/W LANYARD':'FP-01 Harnesses & body support', 'DOUBLE LANYARD':'FP-02 Lanyards & connecting equipment', 'LANYARD':'FP-02 Lanyards & connecting equipment',
+  'HOOK':'Hooks, links & swivels', 'FULL BODY HARNESS':'FP-01 Harnesses & body support', 'SHELVING':'Shelving & racking', 'MOBILE STAIRCASE':'Staircases, ladders & platforms', 'STAIRCASE':'Staircases, ladders & platforms', 'FIXED LADDER':'Staircases, ladders & platforms', 'CAT LADDER':'Staircases, ladders & platforms', 'STEP LADDER':'Staircases, ladders & platforms', 'EXTENSION LADDER':'Staircases, ladders & platforms', 'WORK PLATFORM':'Staircases, ladders & platforms', 'MOBI JACK':'Jacks & stands', 'TRESTLE':'Jacks & stands', 'AXLE STAND':'Jacks & stands', 'BOTTLE JACK':'Jacks & stands', 'GEARBOX JACK':'Jacks & stands', 'ENGINE JACK':'Jacks & stands', 'HYDRAULIC JACK':'Jacks & stands', 'MECHANICAL JACK':'Jacks & stands', 'TOE JACK':'Jacks & stands', 'JACK':'Jacks & stands', 'BUS LIFTER':'Jacks & stands', 'LIFTING TABLE':'Lifting tables', 'TILT TABLE':'Lifting tables', 'STACK LIFTER':'Lifting tables', 'SNATCH BLOCK':'Snatch blocks', 'MAGNETIC LIFTER':'Plate & drum clamps', 'HAMMERLOCK':'Hooks, links & swivels', 'LIFTING LUG':'Hooks, links & swivels', 'CABLE CLAMP':'Hooks, links & swivels', 'GOODS CAGE':'Goods cages', 'LIFELINE':'FP-05 Horizontal & vertical lifeline systems', 'TRIPOD':'FP-08 Rescue & confined-space equipment', 'FULL BODY HARNESS C/W DOUBLE LANYARD':'FP-01 Harnesses & body support', 'FULL BODY HARNESS C/W LANYARD':'FP-01 Harnesses & body support', 'DOUBLE LANYARD':'FP-02 Lanyards & connecting equipment', 'LANYARD':'FP-02 Lanyards & connecting equipment',
   'INERTIA REEL':'FP-03 Self-retracting lifelines (SRLs)', 'FORKLIFT':'Forklifts & stackers', 'STACKER':'Forklifts & stackers', 'PALLET TRUCK':'Pallet trucks', 'BIN TIPPER':'Bin tippers' };
 // the groups the office can pick for its own names (the fall protection groups keep their FP-0n key)
 BC.GROUP_LIST = ['Man cages', 'Forklifts & stackers', 'MEWPs', 'Crawl beams', 'Load beams & spreaders', 'Cranes & gantries', 'Chain blocks', 'Lever hoists', 'Hoists', 'Winches & Tirfors', 'Beam trolleys', 'Beam clamps',
   'Plate & drum clamps', 'Drum handlers', 'Pallet trucks', 'Bin tippers', 'Shackles', 'Eye bolts', 'Eye nuts', 'Endless round slings', 'Web slings', 'Chain slings', 'Wire rope slings', 'Hooks, links & swivels', 'Other slings',
-  'FP-01 Harnesses & body support', 'FP-02 Lanyards & connecting equipment', 'FP-03 Self-retracting lifelines (SRLs)', 'FP-04 Anchorage equipment', 'FP-05 Horizontal & vertical lifeline systems', 'FP-06 Ropes & rope-access equipment', 'FP-08 Rescue & confined-space equipment'];
+  'FP-01 Harnesses & body support', 'FP-02 Lanyards & connecting equipment', 'FP-03 Self-retracting lifelines (SRLs)', 'FP-04 Anchorage equipment', 'FP-05 Horizontal & vertical lifeline systems', 'FP-06 Ropes & rope-access equipment', 'FP-08 Rescue & confined-space equipment',
+  'Shelving & racking', 'Staircases, ladders & platforms', 'Jacks & stands', 'Lifting tables', 'Snatch blocks', 'Goods cages'];
 // the groups to pick from: the standard ones and the office's own (Admin → Settings → Descriptions, cfg.groups)
 // a group's name as shown (the office may rename any group: cfg.groupNames) and the groups switched off (cfg.groupOff)
 BC.groupName = (g, cfg) => { const n = cfg && cfg.groupNames && String(cfg.groupNames[g] || '').trim(); return n || String(g || '').replace(/^FP-\d+\s+/, ''); };
