@@ -32,6 +32,8 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.goto(B + 'admin/'); await p.waitForTimeout(2500);
   // 2. 🧹 Tidy descriptions on the client's inventory
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(5000);
+  { const pill = await p.locator('[data-regc="MESSY FOODS"] .pill').first().innerText().catch(() => '');
+    check('client list: Messy Foods marked 🧹 N to tidy', /🧹 5 to tidy/.test(pill), pill); if (SH) await p.locator('.clist').screenshot({ path:SH + '/td-pill.png' }); }
   await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800);
   await p.click('#regTidy'); await p.waitForTimeout(1200);
   const card = await p.innerText('#tidyCard');
@@ -45,6 +47,8 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   check('tidy: the button counts the ticked items', /Change 4 ticked items/.test(await p.innerText('#tdGo')), await p.innerText('#tdGo'));
   await p.click('#tdGo'); await p.waitForTimeout(2500);
   const list = await p.innerText('main');
+  { if (await p.$('#regBack')){ await p.click('#regBack'); await p.waitForTimeout(600); } const pill = await p.locator('[data-regc="MESSY FOODS"] .pill').first().innerText().catch(() => '');
+    check('client list after tidying 4: 🧹 1 to tidy (the unticked one)', /🧹 1 to tidy/.test(pill), pill); await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800); }
   check('tidy: saved – CRAWL BEAM shows, the unticked one stays as it was', (list.match(/CRAWL BEAM/g) || []).length >= 2 && /SHACKLE BOW/.test(list) && /WEB SLING/.test(list), '');
   const doc = await p.evaluate(async () => (await window.Cloud.listRegEdits()).find(d => d.key === 'MESSY FOODS'));
   check('tidy: one correction document with 4 items', doc && Object.keys(doc.items || {}).length === 4 && !doc.items[await Promise.resolve(null)], doc && Object.keys(doc.items).length);

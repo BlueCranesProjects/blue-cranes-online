@@ -327,7 +327,7 @@
   // learning from the office's fixes (rule: README "Standard descriptions"): a description corrected by hand is remembered – the old text becomes the new name next time
   async function learnDesc(from, to){ const f = BC.descKey(from), t = String(to || '').trim().toUpperCase(); if (!f || !t || f === BC.descKey(t)) return;
     try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}); if (cfg.learned && cfg.learned[f] === t) return;
-      cfg.learned = Object.assign({}, cfg.learned || {}, { [f]:t }); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.descEd = null; BC.setDescCached(cfg); } catch(e){ console.warn('learn description', e); } }
+      cfg.learned = Object.assign({}, cfg.learned || {}, { [f]:t }); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; BC.setDescCached(cfg); } catch(e){ console.warn('learn description', e); } }
   const descList = () => S.descList || (S.descList = BC.stdList(S.descCfg || {}));
   const tidyRow = r => BC.tidyRow(r, descList());
   async function readInv(file){
@@ -531,7 +531,7 @@
   // what the technicians get: the clients and their items (not the office's list of removed items)
   const regShareList = () => S.reg.clients.filter(c => c.items.length).map(c => { const o = Object.assign({}, c); delete o.removed; return o; });
   // save one correction (newest wins per item), put it on top of the list again and share it with the technicians
-  async function saveRegEdit(c, k, patch){
+  async function saveRegEdit(c, k, patch){ S.tidyN = null;
     const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
     doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
     const old = doc.items[k] || {};
@@ -646,7 +646,7 @@
       ${regShare(R)}
       <input type="search" id="regQ" placeholder="Search client or item no…" value="${esc(S.regQ || '')}">
       ${!R ? `<div class="hint" style="padding:16px 0">Collecting every client's inventory…</div>` : list.length ? `<div class="clist">${list.map(c => { const n = c.items.length, u = c.items.filter(it => it.status === 'UNSAFE' && !it.condemned).length, cd = c.items.filter(it => it.condemned).length;
-        return `<button class="cli" data-regc="${esc(c.key)}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="hint">${n} item${n === 1 ? '' : 's'} · ${c.last ? 'last job ' + esc(niceDate(c.last)) : 'not done yet'}${c.sites.length ? ' · ' + esc(c.sites.join(', ')) : ''}</div>${regUpd(c)}</div>${u ? `<span class="pill bad">${u} unsafe</span>` : ''}${cd ? `<span class="pill bad">${cd} condemned</span>` : ''}</button>`; }).join('')}</div>`
+        return `<button class="cli" data-regc="${esc(c.key)}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="hint">${n} item${n === 1 ? '' : 's'} · ${c.last ? 'last job ' + esc(niceDate(c.last)) : 'not done yet'}${c.sites.length ? ' · ' + esc(c.sites.join(', ')) : ''}</div>${regUpd(c)}</div>${tidyPill(c, R)}${u ? `<span class="pill bad">${u} unsafe</span>` : ''}${cd ? `<span class="pill bad">${cd} condemned</span>` : ''}</button>`; }).join('')}</div>`
         : `<div class="hint" style="padding:16px 0">${q ? 'Nothing matches “' + esc(S.regQ) + '”.' : 'No client inventories yet.'}</div>`}
       </section></div></main>`;
   }
@@ -698,6 +698,12 @@
     catch(e){ console.error(e); toast('Could not make the certificate: ' + (e && e.message || e)); }
     finally { btn.disabled = false; btn.textContent = old; } }
   // 🧹 Tidy descriptions (rule: README "Standard descriptions"): before → after for every item that is not standard yet; the office ticks what to change
+  // ✓ Tidy / 🧹 N to tidy beside each client on Client inventories (rule: README "Standard descriptions"): items whose description,
+  // make, SWL or length 🧹 Tidy would still change; worked out once per list and kept until the list or the names change
+  function tidyPill(c, R){ if (!S.descCfg){ if (!S._tpLoad){ S._tpLoad = true; loadDescCfg().then(() => render()).catch(() => {}); } return ''; }
+    const key = c.key + '|' + (R && R.at || '') + '|' + c.items.length + '|' + (S.descCfg.at || ''); S.tidyN = S.tidyN || {};
+    if (!(key in S.tidyN)) S.tidyN[key] = c.items.filter(it => { try { return !!tidyRow(it); } catch(e){ return false; } }).length;
+    const n = S.tidyN[key]; return n ? `<span class="pill warn" title="🧹 Tidy descriptions on this client would change ${n} item${n === 1 ? '' : 's'}">🧹 ${n} to tidy</span>` : '<span class="pill ok" title="Every description is standard">✓ Tidy</span>'; }
   function tidyCard(c){ const all = c.items.map(it => ({ it, p:tidyRow(it) })), todo = all.filter(x => x.p), odd = {};
     c.items.forEach(it => { if (it.desc && !BC.tidyDesc(it.desc, it.make, descList()).known){ const k = up(it.desc); odd[k] = (odd[k] || 0) + 1; } });
     const oddL = Object.entries(odd).sort((a, b) => b[1] - a[1]), sel = S.tidySel || (S.tidySel = new Set(todo.map(x => x.it.k)));
@@ -844,7 +850,7 @@
       const tg = $('tdGo'); if (tg) tg.onclick = async () => { const c = S.reg.clients.find(x => x.key === S.regTidy); if (!c || !S.tidySel || !S.tidySel.size) return;
         const patches = c.items.filter(it => S.tidySel.has(it.k)).map(it => [it.k, tidyRow(it)]).filter(x => x[1]);
         if (!confirm('Change the description of ' + patches.length + ' item' + (patches.length === 1 ? '' : 's') + ' at ' + c.name + '?\n\nThey become corrections on the client\'s list (✎ Edit can change an item back).')) return;
-        tg.disabled = true; tg.textContent = 'Saving…'; try { await saveRegEdits(c, patches); S.regTidy = null; S.tidySel = null; render(); toast('✓ ' + patches.length + ' descriptions tidied'); } catch(e){ console.error(e); toast('Could not save – check the internet'); tg.disabled = false; } }; }
+        tg.disabled = true; tg.textContent = 'Saving…'; try { await saveRegEdits(c, patches); S.tidyN = null; S.regTidy = null; S.tidySel = null; render(); toast('✓ ' + patches.length + ' descriptions tidied'); } catch(e){ console.error(e); toast('Could not save – check the internet'); tg.disabled = false; } }; }
     const xl = $('regXls'); if (xl) xl.onclick = async () => { const old = xl.innerHTML; xl.disabled = true; xl.textContent = 'Making…';
       try { const items = c.items.filter(it => !site || it.site === site).slice().sort((a, b) => (a.nf ? 1 : 0) - (b.nf ? 1 : 0) || regSort(a, b)).map(it => ({ serial:it.serial, desc:it.desc + (it.size && !up(it.desc).includes(up(it.size)) ? ' ' + it.size : ''), make:it.make && !/^unknown$/i.test(it.make) ? it.make : '', swl:tonText(it.swl), loc:it.loc,
           unsafe:it.status === 'UNSAFE' && !it.nf, report:it.nf ? 'NOT FOUND ' + dmyOf(it.nf) : it.report || (it.status === 'UNSAFE' ? String(it.reason || 'UNSAFE').toUpperCase() : it.status === 'REFURB' ? 'REFURBISH' : '') }));
@@ -2915,7 +2921,7 @@
     const ad = $('dcAdd'); if (ad) ad.onclick = () => { e.custom = e.custom || []; e.custom.push({ name:'', also:[] }); S.descDirty = true; render(); const l = app.querySelector('[data-dcn="' + (e.custom.length - 1) + '"]'); if (l) l.focus(); };
     const un = $('dsUndo'); if (un) un.onclick = () => { S.descEd = null; S.descDirty = false; render(); };
     const sv = $('dsSave'); if (sv) sv.onclick = async () => { const cfg = { custom:(e.custom || []).filter(c => String(c.name || '').trim()).map(c => Object.assign({ name:String(c.name).trim().toUpperCase(), also:c.also || [] }, c.group ? { group:c.group } : {})), extra:e.extra || {}, learned:e.learned || {}, std:Object.fromEntries(Object.entries(e.std || {}).filter(([, o]) => o && Object.keys(o).length)), certKind:e.certKind || {}, groups:(e.groups || []).filter(Boolean), groupNames:e.groupNames || {}, groupOff:e.groupOff || [], at:Date.now(), by:window.Cloud.email() };
-      sv.disabled = true; try { await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.descEd = null; S.descDirty = false; BC.setDescCached(cfg); toast('✓ Descriptions saved'); render(); } catch(err){ console.error(err); toast('Could not save – check the internet'); sv.disabled = false; } }; }
+      sv.disabled = true; try { await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; S.descDirty = false; BC.setDescCached(cfg); toast('✓ Descriptions saved'); render(); } catch(err){ console.error(err); toast('Could not save – check the internet'); sv.disabled = false; } }; }
   function vTechs(){
     const list = (S.techs || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), e = S.te;
     const notIn = S.users.filter(u => !techRecOf(u.email));
