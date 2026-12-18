@@ -253,6 +253,7 @@ Everything for a person is under `users/{uid}/items/`:
 - ✕ on a Standard names row sets settings/descNames `std[NAME].removed` (18 Dec 2026): the name leaves the table and `BC.stdList` no longer uses it; removed names are listed under the table with ↺ to bring them back. Test: tests/browser/std-edit.test.js.
 
 ## Own groups (rule)
+- Edit and remove groups (18 Dec 2026): any group can get another name shown (settings/descNames `groupNames[group]`, used by `BC.groupName` – inventories, the inventory list PDF, Group lists). ✕ deletes an own group; a standard group is switched off (`groupOff`): it leaves the lists and `BC.stdGroupOf` / the inventory's automatic grouping pass it over, so its items find their group the normal way; ↺ brings it back.
 - Admin → Settings → Descriptions → Groups (18 Dec 2026): the office adds its own groups (settings/descNames `groups`); `BC.groupList(cfg)` = the standard groups + these. Every Group list there ends with + New group…; own groups show in Certificates per group and in an inventory item's Group list. ✕ removes one (names that used it go back to their standard group).
 
 ## Move a job – the day picked (rule)
