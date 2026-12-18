@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (H)', office:[
+    '🧹 Tidy keeps the details now: an eye bolt\'s M16 goes to its size box, harnesses keep C/W (DOUBLE) LANYARD, makes like ILULA and BOVA go to Manufacturer, 2-LEGGED chain slings keep 2 LEG, and every D shackle becomes SHACKLE DEE.' ] },
   { v:'18 Dec (G)', office:[
     'Every inspection certificate (harnesses, man cages, other equipment) is now titled INSPECTION CERTIFICATE.',
     'Client inventories: each client shows ✓ Tidy, or 🧹 N to tidy when 🧹 Tidy descriptions would still change some items.' ] },

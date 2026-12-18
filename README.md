@@ -262,6 +262,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Tidy marks on Client inventories (rule)
 - Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
 
+## Tidy keeps the details (rule)
+- 🧹 Tidy (18 Dec 2026): an M thread size (M16) of an eye bolt / eye nut / shackle / swivel / hook goes to `size` (also saved by Client inventories corrections: `size` is in `BC.REG_EDIT_FIELDS`); FULL BODY HARNESS C/W DOUBLE LANYARD and C/W LANYARD are standard names (Harnesses group); makes ILULA, BOVA, IRONMAN, STARKRAFT, PROSTAR, TEREX, STAX; legs from "2-LEGGED", "4 LEGS", "SINGLE LEG"; "D" SHACKLE / D-SHACKLE / D SHACKLE → SHACKLE DEE. Standard names with signs (C/W, A-FRAME) find their group by key. Checked against the 18 Dec full backup (3,354 items). Test: tests/browser/tidy-desc.test.js.
+
 ## Own groups (rule)
 - Edit and remove groups (18 Dec 2026): any group can get another name shown (settings/descNames `groupNames[group]`, used by `BC.groupName` – inventories, the inventory list PDF, Group lists). ✕ deletes an own group; a standard group is switched off (`groupOff`): it leaves the lists and `BC.stdGroupOf` / the inventory's automatic grouping pass it over, so its items find their group the normal way; ↺ brings it back.
 - Admin → Settings → Descriptions → Groups (18 Dec 2026): the office adds its own groups (settings/descNames `groups`); `BC.groupList(cfg)` = the standard groups + these. Every Group list there ends with + New group…; own groups show in Certificates per group and in an inventory item's Group list. ✕ removes one (names that used it go back to their standard group).
