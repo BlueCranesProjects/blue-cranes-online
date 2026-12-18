@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (K)', office:[
+    'A crane keeps the hoist that is on it, with a comma (no C/W): OVERHEAD CRANE, CHAIN HOIST · JIB CRANE, CHAIN HOIST · GANTRY CRANE, CHAIN BLOCK · MONORAIL, CHAIN HOIST. Two hoists: OVERHEAD CRANE, ROPE HOIST, CHAIN BLOCK. Press 🧹 Tidy on a client to update.' ] },
   { v:'18 Dec (J)', office:[
     'CRAWL BEAM is now LOAD BEAM, CRAWL; with a hoist or block: LOAD BEAM, CRAWL, CHAIN HOIST / CHAIN BLOCK. A-frames the same way (A-FRAME, CRAWL …, MOBILE A-FRAME …). A chain hoist stays a CHAIN HOIST (Hoists) – it is not a chain block.' ] },
   { v:'18 Dec (I)', office:[

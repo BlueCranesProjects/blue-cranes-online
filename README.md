@@ -262,6 +262,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Tidy marks on Client inventories (rule)
 - Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
 
+## Cranes keep their hoist (rule)
+- 18 Dec 2026: overhead cranes, jib cranes, gantry cranes, monorails, davits, A-frames, mobile A-frames and load beams keep the hoist named in the description, joined with a comma, never C/W: OVERHEAD CRANE, CHAIN HOIST; JIB CRANE, CHAIN BLOCK; OVERHEAD CRANE, ROPE HOIST, CHAIN BLOCK (in the order written). Hoist kinds: ELECTRIC CHAIN HOIST, CHAIN HOIST, CHAIN BLOCK, ROPE HOIST, AIR HOIST, ELECTRIC HOIST, HOIST (only when nothing more exact). No hoist named → the plain name. Group stays the crane's (BC.HOIST_SUFFIX). Code: BC.STD_HOISTED, BC.hoistsOf. Test: tests/browser/tidy-desc.test.js.
+
 ## Beams and A-frames with crawls (rule)
 - 18 Dec 2026: CRAWL BEAM is renamed LOAD BEAM, CRAWL (`BC.STD_RENAMED` carries the office's changes and learned fixes over: `BC.stdCfgFix`). Combined items get one name, checked first: MOBILE A-FRAME, CRAWL, CHAIN HOIST / CHAIN BLOCK; MOBILE A-FRAME, CRAWL; A-FRAME, CRAWL, CHAIN HOIST / CHAIN BLOCK; A-FRAME, CRAWL; LOAD BEAM, CRAWL, CHAIN HOIST / CHAIN BLOCK (only when the description starts with the beam or crawl, so gantries are not caught); MOBILE A-FRAME. A chain hoist and a chain block are different items: CHAIN HOIST is its own standard name (Hoists); CHAIN BLOCK stays CHAIN BLOCK. Test: tests/browser/tidy-desc.test.js.
 
