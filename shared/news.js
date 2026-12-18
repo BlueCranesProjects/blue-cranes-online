@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (J)', office:[
+    'CRAWL BEAM is now LOAD BEAM, CRAWL; with a hoist or block: LOAD BEAM, CRAWL, CHAIN HOIST / CHAIN BLOCK. A-frames the same way (A-FRAME, CRAWL …, MOBILE A-FRAME …). A chain hoist stays a CHAIN HOIST (Hoists) – it is not a chain block.' ] },
   { v:'18 Dec (I)', office:[
     '39 new standard names from all client inventories – shelving, staircases, ladders, trestles, jacks, lifting tables, snatch blocks and more – with 6 new groups. 98% of all items now get a standard name; change any of them in Settings → Descriptions.' ] },
   { v:'18 Dec (H)', office:[
