@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (C)', office:[
+    'Settings → Descriptions: ✕ removes a standard name (it is no longer used to tidy descriptions); removed names are listed under the table – tap one to bring it back.' ] },
   { v:'18 Dec (B)', office:[
     '⇄ Move: the day you pick on the calendar is used – also a Saturday, Sunday or public holiday.',
     'Settings → Descriptions: add your own groups (Groups box, or + New group… in any Group list); they can be picked for names, on inventories and in Certificates per group.' ] },
