@@ -614,11 +614,13 @@
 // "crawl beam", "load beam complete with crawl", "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" → CRAWL BEAM; a known make goes to Manufacturer.
 // Checked in this order (the first that fits wins); the office's own names and "also called" words (Admin → Settings → Descriptions) come first.
 BC.STD_NAMES = [
+  ['MOBILE A-FRAME, CRAWL, CHAIN HOIST', 'mobile\\s*a\\s*-?\\s*frame[\\s\\S]*crawl[\\s\\S]*chain\\s*(hoist|block)|mobile\\s*a\\s*-?\\s*frame[\\s\\S]*crawl[\\s\\S]*c\\s*\\/\\s*hoist'], ['MOBILE A-FRAME, CRAWL', 'mobile\\s*a\\s*-?\\s*frame[\\s\\S]*crawl|\\ba\\s*-?\\s*frame[\\s\\S]*crawl[\\s\\S]*mobile'],
+  ['A-FRAME, CRAWL, CHAIN HOIST', '\\ba\\s*-?\\s*frame[\\s\\S]*crawl[\\s\\S]*chain\\s*(hoist|block)|\\ba\\s*-?\\s*frame[\\s\\S]*crawl[\\s\\S]*c\\s*\\/\\s*hoist'], ['A-FRAME, CRAWL', '\\ba\\s*-?\\s*frame[\\s\\S]*crawl'],
   ['LOAD BEAM, CRAWL, CHAIN HOIST', '^\\s*(load\\s*)?beam[\\s\\S]*crawl[\\s\\S]*chain\\s*(hoist|block)|^\\s*(load\\s*)?beam[\\s\\S]*crawl[\\s\\S]*c\\s*\\/\\s*hoist|^\\s*crawl[\\s\\S]*chain\\s*(hoist|block)'],
-  ['CRAWL BEAM', 'crawl|craw\\s*beam'], ['SPREADER BEAM', 'spreader|spearder'], ['LIFTING FRAME', 'lifting\\s*frame'], ['LOAD BEAM', 'load\\s*beam|lifting\\s*beam|lift\\s*beam'],
+  ['LOAD BEAM, CRAWL', 'crawl|craw\\s*beam'], ['SPREADER BEAM', 'spreader|spearder'], ['LIFTING FRAME', 'lifting\\s*frame'], ['LOAD BEAM', 'load\\s*beam|lifting\\s*beam|lift\\s*beam'],
   ['MAN CAGE', 'man\\s*-?\\s*cage|man\\s*lift\\s*(cage|frame|mobile)|personnel\\s*(cage|basket)|man\\s*basket|work\\s*cage'], ['SCISSOR LIFT', 'scissor'], ['CHERRY PICKER', 'cherry\\s*picker'],
   ['GANTRY CRANE', 'gantry'], ['OVERHEAD CRANE', 'overhead|o\\s*\\/\\s*h\\s*crane|\\beot\\b|bridge\\s*crane|underslung|single\\s*girder|double\\s*girder|o\\s*\\/\\s*head|portal\\s*crane|grab\\s*crane'], ['JIB CRANE', '\\bjib\\b'], ['ENGINE CRANE', 'engine\\s*(crane|hoist|lift)'],
-  ['A-FRAME', '\\ba\\s*-?\\s*frame'], ['DAVIT', 'davit'], ['MONORAIL', 'monorail|runway'],
+  ['MOBILE A-FRAME', 'mobile\\s*a\\s*-?\\s*frame'], ['A-FRAME', '\\ba\\s*-?\\s*frame'], ['DAVIT', 'davit'], ['MONORAIL', 'monorail|runway'],
   ['ELECTRIC CHAIN HOIST', 'electric[\\s\\S]*hoist|hoist[\\s\\S]*electric|\\belec\\b[\\s\\S]*hoist'], ['CHAIN BLOCK', 'chain\\s*block|\\bc\\s*\\/\\s*b\\b|block\\s*(and|&)\\s*tackle|hand\\s*chain\\s*hoist|^\\s*chain\\s*hoist'],
   ['LEVER HOIST', 'lever|leaver|ratchet\\s*hoist|come\\s*-?\\s*along|pull\\s*-?\\s*lift'], ['TIRFOR', 'tirfor|tifor'], ['WINCH', 'winch'],
   ['BEAM TROLLEY', 'trolley'], ['BEAM CLAMP', '(beam|girder)\\s*clamp'], ['PLATE CLAMP', 'plate\\s*(clamp|lifter|grab)'], ['DRUM CLAMP', 'drum\\s*(clamp|lifter)'], ['DRUM HANDLER', 'drum\\s*handler'],
@@ -644,7 +646,7 @@ BC.MAKES = ['GUNNEBO', 'YALE', 'KITO', 'CROSBY', 'VITAL', 'HITACHI', 'DEMAG', 'S
   'STILL', 'CROWN', 'NISSAN', 'TCM', 'MITSUBISHI', 'DOOSAN', 'HELI', 'HANGCHA', 'PLANETA', 'ELEPHANT', 'TIGER', 'GIS', 'SWF', 'MSA', 'DBI', 'PETZL', 'KARAM', 'DROMEX', 'TRACTEL', 'BRIDON', 'CASAR',
   'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'ILULA', 'BOVA', 'IRONMAN', 'STARKRAFT', 'PROSTAR', 'TEREX', 'STAX', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
 // the group each standard name goes in on the inventory list (the same names as the inventory page's groups; new ones: Crawl beams, MEWPs, …)
-BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'LOAD BEAM, CRAWL, CHAIN HOIST':'Crawl beams', 'SPREADER BEAM':'Load beams & spreaders', 'LIFTING FRAME':'Load beams & spreaders', 'LOAD BEAM':'Load beams & spreaders', 'MAN CAGE':'Man cages',
+BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'LOAD BEAM, CRAWL':'Crawl beams', 'MOBILE A-FRAME, CRAWL, CHAIN HOIST':'Cranes & gantries', 'MOBILE A-FRAME, CRAWL':'Cranes & gantries', 'A-FRAME, CRAWL, CHAIN HOIST':'Cranes & gantries', 'A-FRAME, CRAWL':'Cranes & gantries', 'MOBILE A-FRAME':'Cranes & gantries', 'LOAD BEAM, CRAWL, CHAIN HOIST':'Crawl beams', 'SPREADER BEAM':'Load beams & spreaders', 'LIFTING FRAME':'Load beams & spreaders', 'LOAD BEAM':'Load beams & spreaders', 'MAN CAGE':'Man cages',
   'SCISSOR LIFT':'MEWPs', 'CHERRY PICKER':'MEWPs', 'OVERHEAD CRANE':'Cranes & gantries', 'GANTRY CRANE':'Cranes & gantries', 'JIB CRANE':'Cranes & gantries', 'ENGINE CRANE':'Cranes & gantries',
   'A-FRAME':'Cranes & gantries', 'DAVIT':'Cranes & gantries', 'MONORAIL':'Cranes & gantries', 'ELECTRIC CHAIN HOIST':'Hoists', 'CHAIN BLOCK':'Chain blocks', 'LEVER HOIST':'Lever hoists',
   'TIRFOR':'Winches & Tirfors', 'WINCH':'Winches & Tirfors', 'BEAM TROLLEY':'Beam trolleys', 'BEAM CLAMP':'Beam clamps', 'PLATE CLAMP':'Plate & drum clamps', 'DRUM CLAMP':'Plate & drum clamps',
@@ -670,7 +672,7 @@ BC.descCached = () => { try { return JSON.parse(localStorage.getItem('bco-descna
 BC.setDescCached = cfg => { try { localStorage.setItem('bco-descnames', JSON.stringify(cfg || {})); } catch(e){} };
 // a standard description's group: the office's own name's group, else the standard one ('' = not a standard description)
 BC.stdGroupOf = (desc, cfg) => { const g = BC._stdGroupOf(desc, cfg); return g && BC.groupOff(g, cfg) ? '' : g; };   // a removed group: the item finds its group the normal way
-BC._stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = cfg || {};
+BC._stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = BC.stdCfgFix(cfg || {}) || {};
   const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return BC.ownGroupOf(own);
   const base = k.replace(/ \d LEG$/, ''), std = cfg.std || {};
   const ren = Object.keys(std).find(o => std[o] && std[o].name && BC.descKey(std[o].name) === base); if (ren) return std[ren].group || BC.STD_GROUP[ren] || '';
@@ -685,7 +687,14 @@ BC.stdWords = re => { const top = s => { const out = []; let d = 0, cur = ''; fo
   const seen = new Set(); return top(String(re || '')).flatMap(expand).map(clean).filter(w => w && !seen.has(w) && seen.add(w)); };
 // cfg (settings/descNames): { custom:[{ name, also:[words], group }], extra:{ NAME:[words] }, learned:{ 'OLD TEXT':'NAME' } } –
 // what the office corrected before (learned, the whole description), then the office's names, then the standard list with the office's extra words
-BC.stdList = cfg => { const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*').replace(/\\\*/g, '[\\s\\S]*');
+// standard names renamed later (the office's changes and learned fixes under the old name carry over)
+BC.STD_RENAMED = { 'CRAWL BEAM':'LOAD BEAM, CRAWL' };
+BC.stdCfgFix = cfg => { if (!cfg || cfg._fixed) return cfg; const c = Object.assign({}, cfg, { _fixed:true }), R = BC.STD_RENAMED;
+  if (c.std){ c.std = Object.assign({}, c.std); Object.keys(R).forEach(o => { if (c.std[o] && !c.std[R[o]]){ c.std[R[o]] = c.std[o]; } delete c.std[o]; }); }
+  if (c.extra){ c.extra = Object.assign({}, c.extra); Object.keys(R).forEach(o => { if (c.extra[o] && !c.extra[R[o]]) c.extra[R[o]] = c.extra[o]; delete c.extra[o]; }); }
+  if (c.learned){ const l = {}; Object.entries(c.learned).forEach(([k, v]) => { l[k] = R[v] || v; }); c.learned = l; }
+  return c; };
+BC.stdList = cfg => { cfg = BC.stdCfgFix(cfg); const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*').replace(/\\\*/g, '[\\s\\S]*');
   const words = list => (list || []).map(w => String(w || '').trim()).filter(Boolean).map(esc);
   const out = []; Object.entries((cfg && cfg.learned) || {}).forEach(([from, to]) => { const f = BC.descKey(from); if (f && to) out.push([String(to).toUpperCase(), '^\\W*' + f.split(' ').map(esc).join('\\W+') + '\\W*$', true]); }); ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });
   // the standard names with the office's changes (cfg.std[NAME] = { name, group, words, off }): renamed, own words in place of the standard ones, or switched off

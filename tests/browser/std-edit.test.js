@@ -32,8 +32,8 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   { const order = await a.$$eval('section.dsf h2', h => h.map(x => x.textContent.replace(/[▾▸]/g, '').trim()));
     check('boxes in order: own names, groups, certificates per group under each other', order.join('|') === 'Standard descriptions|Your own names|Groups|Certificates per group|Learned from your fixes|Standard names', order.join('|'));
     await a.click('section.dsf[data-dsf="Standard names"] h2'); await a.waitForTimeout(200);
-    const folded = await a.locator('[data-dsn="CRAWL BEAM"]').isHidden(); await a.click('section.dsf[data-dsf="Standard names"] h2'); await a.waitForTimeout(200);
-    check('tap a heading folds the box, tap again opens it', folded && await a.locator('[data-dsn="CRAWL BEAM"]').isVisible());
+    const folded = await a.locator('[data-dsn="LOAD BEAM, CRAWL"]').isHidden(); await a.click('section.dsf[data-dsf="Standard names"] h2'); await a.waitForTimeout(200);
+    check('tap a heading folds the box, tap again opens it', folded && await a.locator('[data-dsn="LOAD BEAM, CRAWL"]').isVisible());
     await a.click('section.dsf[data-dsf="Learned from your fixes"] h2'); await a.waitForTimeout(200); await a.reload(); await a.waitForTimeout(4000);
     await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500);
     check('a folded box stays folded after reopening Admin', await a.getAttribute('section.dsf[data-dsf="Learned from your fixes"] h2', 'aria-expanded') === 'false');
@@ -44,14 +44,14 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('every standard row has Use, Name, Group and Words to change', await a.locator('[data-dsn]').count() > 40 && await a.locator('[data-dsg]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dsw]').count() === await a.locator('[data-dsn]').count() && await a.locator('[data-dso]').count() === await a.locator('[data-dsn]').count());
   const w = await a.inputValue('[data-dsw="ELECTRIC CHAIN HOIST"]'), wm = await a.inputValue('[data-dsw="MAN CAGE"]'), ww = await a.inputValue('[data-dsw="WINCH"]');
   check('words read plainly (no code), the old extra words included', w === 'electric * hoist, hoist * electric, elec * hoist' && /personnel cage, personnel basket/.test(wm) && ww === 'winch, capstan', [w, wm, ww].join(' | '));
-  await a.fill('[data-dsn="CRAWL BEAM"]', 'runway beam'); await a.dispatchEvent('[data-dsn="CRAWL BEAM"]', 'input');
-  await a.selectOption('[data-dsg="CRAWL BEAM"]', 'Load beams & spreaders');
+  await a.fill('[data-dsn="LOAD BEAM, CRAWL"]', 'runway beam'); await a.dispatchEvent('[data-dsn="LOAD BEAM, CRAWL"]', 'input');
+  await a.selectOption('[data-dsg="LOAD BEAM, CRAWL"]', 'Load beams & spreaders');
   await a.fill('[data-dsw="JIB CRANE"]', 'jib, swing crane'); await a.dispatchEvent('[data-dsw="JIB CRANE"]', 'input');
   await a.uncheck('[data-dso="DAVIT"]'); await a.waitForTimeout(300);
-  check('a changed row gets ↺', await a.locator('[data-dsr="CRAWL BEAM"]').count() === 1 && await a.locator('[data-dsr="DAVIT"]').count() === 1 && await a.locator('[data-dsr="SHACKLE"]').count() === 0);
+  check('a changed row gets ↺', await a.locator('[data-dsr="LOAD BEAM, CRAWL"]').count() === 1 && await a.locator('[data-dsr="DAVIT"]').count() === 1 && await a.locator('[data-dsr="SHACKLE"]').count() === 0);
   check('Certificates per group: a choice per group, forklifts and stackers included', await a.locator('[data-dck]').count() > 25 && await a.locator('[data-dck="Forklifts & stackers"]').count() === 1);
   await a.selectOption('[data-dck="Shackles"]', 'lt'); await a.selectOption('[data-dck="Load beams & spreaders"]', 'lt'); await a.selectOption('[data-dck="Cranes & gantries"]', 'insp'); await a.selectOption('[data-dck="Forklifts & stackers"]', 'insp');
-  if (SH){ await a.locator('[data-dsn="CRAWL BEAM"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-table.png' }); await a.locator('[data-dck="Shackles"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-certs.png' }); }
+  if (SH){ await a.locator('[data-dsn="LOAD BEAM, CRAWL"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-table.png' }); await a.locator('[data-dck="Shackles"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/std-certs.png' }); }
   // ✕ removes a standard name; ↺ brings it back
   await a.click('[data-dsdel="TIRFOR"]'); await a.waitForTimeout(300);
   if (SH){ await a.locator('[data-dsback="TIRFOR"]').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/removed.png' }); }
@@ -75,7 +75,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   if (SH){ await a.locator('#dgNew').scrollIntoViewIfNeeded(); await a.screenshot({ path:SH + '/groups.png' }); }
   await a.click('#dsSave'); await a.waitForTimeout(1500);
   const cfg = DB['settings/descNames'];
-  check('saved: only what changed', cfg.std && cfg.std['CRAWL BEAM'].name === 'RUNWAY BEAM' && cfg.std['CRAWL BEAM'].group === 'Load beams & spreaders' && cfg.std['JIB CRANE'].words.join('|') === 'jib|swing crane' && cfg.std['DAVIT'].off === true && !cfg.std['SHACKLE'] && cfg.certKind.Shackles === 'lt' && cfg.certKind['Load beams & spreaders'] === 'lt' && cfg.certKind['Cranes & gantries'] === 'insp' && JSON.stringify(cfg.groups) === '["Gearbox jacks"]' && cfg.std['ENGINE CRANE'].group === 'Gearbox jacks' && cfg.std['TIRFOR'].removed === true && cfg.groupNames.Shackles === 'Shackles & pins' && JSON.stringify(cfg.groupOff) === '["Bin tippers"]' && !(cfg.std['WINCH'] && cfg.std['WINCH'].removed), JSON.stringify(cfg.std) + ' ' + JSON.stringify(cfg.certKind));
+  check('saved: only what changed', cfg.std && cfg.std['LOAD BEAM, CRAWL'].name === 'RUNWAY BEAM' && cfg.std['LOAD BEAM, CRAWL'].group === 'Load beams & spreaders' && cfg.std['JIB CRANE'].words.join('|') === 'jib|swing crane' && cfg.std['DAVIT'].off === true && !cfg.std['SHACKLE'] && cfg.certKind.Shackles === 'lt' && cfg.certKind['Load beams & spreaders'] === 'lt' && cfg.certKind['Cranes & gantries'] === 'insp' && JSON.stringify(cfg.groups) === '["Gearbox jacks"]' && cfg.std['ENGINE CRANE'].group === 'Gearbox jacks' && cfg.std['TIRFOR'].removed === true && cfg.groupNames.Shackles === 'Shackles & pins' && JSON.stringify(cfg.groupOff) === '["Bin tippers"]' && !(cfg.std['WINCH'] && cfg.std['WINCH'].removed), JSON.stringify(cfg.std) + ' ' + JSON.stringify(cfg.certKind));
   const t = await a.evaluate(c => { const L = BC.stdList(c), d = x => BC.tidyDesc(x, '', L).desc; return [d('crawl beam'), d('swing crane 2t'), d('davit arm'), BC.stdGroupOf('RUNWAY BEAM', c), d('electric chain hoist'), d('tirfor 1.6t')]; }, cfg);
   check('tidy uses them: crawl → RUNWAY BEAM (load beams group), swing crane → JIB CRANE, davit switched off', t[0] === 'RUNWAY BEAM' && t[1] === 'JIB CRANE' && t[2] === 'davit arm' && t[3] === 'Load beams & spreaders' && t[4] === 'ELECTRIC CHAIN HOIST' && t[5] !== 'TIRFOR', t.join(' | '));
   // ↺ puts a row back

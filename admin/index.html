@@ -2823,7 +2823,7 @@
       throw new Error('technician list not confirmed: ' + (a.code || a.state)); } }
   // ⚙ Settings → Descriptions (rule: README "Standard descriptions"): the office's own names and "also called" words; used by every import and 🧹 Tidy descriptions
   function vDescs(){ if (!S.descEd){ if (!S.descCfg){ loadDescCfg().then(() => { S.descEd = null; render(); }); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
-      S.descEd = JSON.parse(JSON.stringify(Object.assign({ custom:[], extra:{} }, S.descCfg))); }
+      S.descEd = JSON.parse(JSON.stringify(Object.assign({ custom:[], extra:{} }, BC.stdCfgFix(S.descCfg)))); delete S.descEd._fixed; }   // a renamed standard name keeps its changes
     const stdText = (n, re) => { const o = (S.descEd.std || {})[n] || {}; return (o.words && o.words.length ? o.words : BC.stdWords(re).concat((S.descEd.extra || {})[n] || [])).join(', '); };
     const e = S.descEd, plain = re => re.replace(/\\s\*|\\s\+|\[\\s-\]\*/g, ' ').replace(/\\b|\\/g, '').replace(/\(\?:|[()?^$]/g, '').replace(/\s*-\?\s*/g, ' ').split('|').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
     const t = S.descTry || '', r = t ? BC.tidyDesc(t, '', BC.stdList(e)) : null;

@@ -24,8 +24,8 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.setInputFiles('#ifile', { name:'MESSY.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer:Buffer.from(buf) }); await p.waitForTimeout(1500);
   const rows = await p.$$eval('table tbody tr', a => a.map(tr => [...tr.cells].map(c => c.innerText.replace(/\s+/g, ' ').trim())));
   const row = sn => rows.find(r => r[2] === sn) || [];
-  check('import: "load beam complete with crawl" → CRAWL BEAM (was … shown)', /^CRAWL BEAM was: load beam complete with crawl/.test(row('N1')[3] || ''), (row('N1') || []).join(' | '));
-  check('import: the make KITO goes to Manufacturer', /^CRAWL BEAM/.test(row('N2')[3] || '') && row('N2')[4] === 'KITO', (row('N2') || []).join(' | '));
+  check('import: "load beam complete with crawl" → LOAD BEAM, CRAWL (was … shown)', /^LOAD BEAM, CRAWL was: load beam complete with crawl/.test(row('N1')[3] || ''), (row('N1') || []).join(' | '));
+  check('import: the make KITO goes to Manufacturer', /^LOAD BEAM, CRAWL/.test(row('N2')[3] || '') && row('N2')[4] === 'KITO', (row('N2') || []).join(' | '));
   check('import: 2 leg chain sling 3m 2t → CHAIN SLING 2 LEG, SWL 2000', /^CHAIN SLING 2 LEG/.test(row('N3')[3] || '') && /2000/.test(row('N3')[5] || ''), (row('N3') || []).join(' | '));
   check('import: an unknown description stays as it is', /^odd thing$/.test(row('N4')[3] || ''), (row('N4') || []).join(' | '));
   if (SH) await p.locator('table').first().screenshot({ path:SH + '/td-import.png' });
@@ -38,7 +38,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.click('#regTidy'); await p.waitForTimeout(1200);
   const card = await p.innerText('#tidyCard');
   check('tidy: 5 items to change (CHAIN BLOCK / YALE already standard)', /5 items can get the standard name/.test(card), card.split('\n').slice(0, 2).join(' | '));
-  check('tidy: before → after shown, make KITO, length 2 for the web sling', /LOAD BEAM COMPLETE WITH CRAWL → CRAWL BEAM/.test(card) && /– → KITO/.test(card) && /– → 2\b/.test(card), '');
+  check('tidy: before → after shown, make KITO, length 2 for the web sling', /LOAD BEAM COMPLETE WITH CRAWL → LOAD BEAM, CRAWL/.test(card) && /– → KITO/.test(card) && /– → 2\b/.test(card), '');
   check('tidy: ODD GADGET listed as not recognised', /descriptions? not recognised/.test(card) && /ODD GADGET · 1/.test(await p.$eval('#tidyCard', x => x.textContent)), (card.match(/.*not recognised.*/) || [''])[0]);
   if (SH) await p.locator('#tidyCard').screenshot({ path:SH + '/td-tidy.png' });
   await p.click('[data-tdk]:nth-of-type(1)'); // untick the first one
@@ -49,7 +49,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   const list = await p.innerText('main');
   { if (await p.$('#regBack')){ await p.click('#regBack'); await p.waitForTimeout(600); } const pill = await p.locator('[data-regc="MESSY FOODS"] .pill').first().innerText().catch(() => '');
     check('client list after tidying 4: 🧹 1 to tidy (the unticked one)', /🧹 1 to tidy/.test(pill), pill); await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800); }
-  check('tidy: saved – CRAWL BEAM shows, the unticked one stays as it was', (list.match(/CRAWL BEAM/g) || []).length >= 2 && /SHACKLE BOW/.test(list) && /WEB SLING/.test(list), '');
+  check('tidy: saved – LOAD BEAM, CRAWL shows, the unticked one stays as it was', (list.match(/LOAD BEAM, CRAWL/g) || []).length >= 2 && /SHACKLE BOW/.test(list) && /WEB SLING/.test(list), '');
   const doc = await p.evaluate(async () => (await window.Cloud.listRegEdits()).find(d => d.key === 'MESSY FOODS'));
   check('tidy: one correction document with 4 items', doc && Object.keys(doc.items || {}).length === 4 && !doc.items[await Promise.resolve(null)], doc && Object.keys(doc.items).length);
   // 3. ⚙ Settings → Descriptions: an own name
@@ -61,7 +61,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   check('descriptions: saved as SPREADER FRAME with its words', cfg && cfg.custom && cfg.custom[0].name === 'SPREADER FRAME' && cfg.custom[0].also.join('|') === 'frame thing|lifting cradle', JSON.stringify(cfg && cfg.custom));
   await p.fill('#dsTry', 'SPREADER FRAME THING'); await p.locator('#dsTry').dispatchEvent('change'); await p.waitForTimeout(400);
   check('descriptions: own names come first → SPREADER FRAME', /→ SPREADER FRAME\b/.test(await p.innerText('main')));
-  check('descriptions: the standard list shows its words', await p.inputValue('[data-dsn="CRAWL BEAM"]') === 'CRAWL BEAM' && await p.inputValue('[data-dsw="CRAWL BEAM"]') === 'crawl, craw beam', '');
+  check('descriptions: the standard list shows its words', await p.inputValue('[data-dsn="LOAD BEAM, CRAWL"]') === 'LOAD BEAM, CRAWL' && await p.inputValue('[data-dsw="LOAD BEAM, CRAWL"]') === 'crawl, craw beam', '');
   if (SH) await p.screenshot({ path:SH + '/td-settings.png' });
   // 4. learning from a fix: ✎ an item's description by hand → the next import knows it
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(4000); if (await p.$('#regBack')){ await p.click('#regBack'); await p.waitForTimeout(500); } await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800);
@@ -81,15 +81,15 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   const g0 = await p.$$eval('.ghead, [data-fold^="g"], h3', a => a.map(x => x.textContent.trim()).join(' | ')).catch(() => '');
   await p.click('#tidyList'); await p.waitForTimeout(500);
   const mt = await p.innerText('.modal');
-  check('paper job: tidy shows before → after and the moved / renamed groups', /load beam complete with crawl\s*→\s*CRAWL BEAM/.test(mt) && /SHACKLE BOW · make CROSBY · SWL 2000/.test(mt) && /1 moved item and 1 renamed group/.test(mt), mt.replace(/\s+/g, ' ').slice(0, 300));
+  check('paper job: tidy shows before → after and the moved / renamed groups', /load beam complete with crawl\s*→\s*LOAD BEAM, CRAWL/.test(mt) && /SHACKLE BOW · make CROSBY · SWL 2000/.test(mt) && /1 moved item and 1 renamed group/.test(mt), mt.replace(/\s+/g, ' ').slice(0, 300));
   if (SH) await p.locator('.modal').screenshot({ path:SH + '/td-paper.png' });
   await p.click('#tgGo'); await p.waitForTimeout(1000);
   const l9 = await p.evaluate(() => { for (const k of Object.keys(localStorage)){ try { const v = JSON.parse(localStorage.getItem(k)); const f = v && typeof v === 'object' && (v.job === 'P9' ? v : Object.values(v).find(x => x && x.job === 'P9' && x.rows)); if (f) return f; } catch(e){} } return null; });
   const rr = l9 && l9.rows.reduce((o, r) => (o[r.id] = r, o), {});
-  check('paper job: saved – CRAWL BEAM, SHACKLE BOW (CROSBY, 2000), back in its group, renamed group gone, unknown left alone', rr && rr.p1.desc === 'CRAWL BEAM' && rr.p2.desc === 'SHACKLE BOW' && rr.p2.make === 'CROSBY' && rr.p2.swl === '2000' && !rr.p2.grp && !l9.gnames && rr.p3.desc === 'ZZ thing', JSON.stringify(rr && Object.values(rr).map(r => [r.desc, r.make, r.swl, r.grp])));
+  check('paper job: saved – LOAD BEAM, CRAWL, SHACKLE BOW (CROSBY, 2000), back in its group, renamed group gone, unknown left alone', rr && rr.p1.desc === 'LOAD BEAM, CRAWL' && rr.p2.desc === 'SHACKLE BOW' && rr.p2.make === 'CROSBY' && rr.p2.swl === '2000' && !rr.p2.grp && !l9.gnames && rr.p3.desc === 'ZZ thing', JSON.stringify(rr && Object.values(rr).map(r => [r.desc, r.make, r.swl, r.grp])));
   await p.evaluate(() => { document.querySelectorAll('button').forEach(b => { if (/^\s*(✓ Completed|Completed)/i.test(b.textContent) && b.getAttribute('aria-expanded') === 'false') b.click(); }); const o = [...document.querySelectorAll('button')].find(b => /Open all/.test(b.textContent)); if (o) o.click(); }); await p.waitForTimeout(600);
   const g1 = await p.$eval('main', x => x.textContent);
-  check('paper job: CRAWL BEAM is in its own group "Crawl beams"', /Crawl beams/i.test(g1), g1.replace(/\s+/g, ' ').slice(0, 600));
+  check('paper job: LOAD BEAM, CRAWL is in its own group "Crawl beams"', /Crawl beams/i.test(g1), g1.replace(/\s+/g, ' ').slice(0, 600));
   // 18 Dec: Tidy keeps what matters – an eye bolt's M size, the lanyard on a harness, a make like ILULA, a sling's legs, D shackles alike
   { const t = await p.evaluate(() => { const L = BC.stdList({}), r = d => BC.tidyRow({ desc:d, make:'', swl:'', len:'', size:'' }, L) || {};
       return [r('EYE BOLT - M16'), r('SAFETY HARNESS C/W DBL LANYARD'), r('CRAWL - ILULA'), r('2-LEGGED CHAIN SLING'), r('"D" SHACKLE'), r('D-SHACKLE'), BC.stdGroupOf('FULL BODY HARNESS C/W DOUBLE LANYARD', {})]; });
@@ -100,7 +100,14 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
       t.join('|') === 'SHELVING|STAIRCASE|MOBILE STAIRCASE|TRESTLE|MOBI JACK|AXLE STAND|LIFTING TABLE|SNATCH BLOCK|CAT LADDER|GANTRY CRANE|OVERHEAD CRANE|SINGLE FORK EXTENSION|PALLET TRUCK|Jacks & stands|true', t.join('|')); }
   // 18 Dec: a beam with a crawl and a chain hoist is one item: LOAD BEAM, CRAWL, CHAIN HOIST (a gantry stays a gantry)
   { const t = await p.evaluate(() => { const L = BC.stdList({}), n = d => BC.tidyDesc(d, '', L).desc; return [n('BEAM; CRAWL AND CHAIN HOIST'), n('LOAD BEAM C/W CRAWL & CHAIN BLOCK'), n('CRAWL BEAM C/W CHAIN HOIST - 9MM'), n('LOAD BEAM C/W CRAWL'), n('GANTRY, CRAWL BEAM, CRAWL AND CHAIN HOIST - 4MM'), BC.stdGroupOf('LOAD BEAM, CRAWL, CHAIN HOIST', {})]; });
-    check('LOAD BEAM, CRAWL, CHAIN HOIST for beam + crawl + chain hoist; crawl alone stays CRAWL BEAM; gantry unchanged', t.join('|') === 'LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL, CHAIN HOIST|CRAWL BEAM|CRAWL BEAM|Crawl beams', t.join('|')); }
+    check('LOAD BEAM, CRAWL, CHAIN HOIST for beam + crawl + chain hoist; crawl alone is LOAD BEAM, CRAWL; gantry unchanged', t.join('|') === 'LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL, CHAIN HOIST|LOAD BEAM, CRAWL|LOAD BEAM, CRAWL|Crawl beams', t.join('|')); }
+  // 18 Dec: CRAWL BEAM is now LOAD BEAM, CRAWL; A-frames the same way (A-FRAME, CRAWL / A-FRAME, CRAWL, CHAIN HOIST / MOBILE A-FRAME …); old changes under CRAWL BEAM carry over
+  { const t = await p.evaluate(() => { const L = BC.stdList({}), n = d => BC.tidyDesc(d, '', L).desc;
+      const L2 = BC.stdList({ std:{ 'CRAWL BEAM':{ words:['runway'] } } });
+      return [n('CRAWL BEAM'), n('A-FRAME WITH CRAWL / 1MM'), n('A-FRAME, CRAWL & CHAIN BLOCK - 1MM'), n('MOBILE A-FRAME C/W CRAWL'), n('MOBILE A-FRAME C/W CRAWL AND CHAIN HOIST'), n('MOBILE A-FRAME - 2MM'), n('A-FRAME'),
+        BC.tidyDesc('RUNWAY 2T', '', L2).desc, BC.stdGroupOf('A-FRAME, CRAWL', {}), BC.stdGroupOf('CRAWL BEAM', {})]; });
+    check('LOAD BEAM, CRAWL; A-FRAME, CRAWL; A-FRAME, CRAWL, CHAIN HOIST; MOBILE A-FRAME (, CRAWL (, CHAIN HOIST)); a change saved under CRAWL BEAM still works',
+      t.join('|') === 'LOAD BEAM, CRAWL|A-FRAME, CRAWL|A-FRAME, CRAWL, CHAIN HOIST|MOBILE A-FRAME, CRAWL|MOBILE A-FRAME, CRAWL, CHAIN HOIST|MOBILE A-FRAME|A-FRAME|LOAD BEAM, CRAWL|Cranes & gantries|Crawl beams', t.join('|')); }
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
