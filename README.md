@@ -249,6 +249,12 @@ Everything for a person is under `users/{uid}/items/`:
 - Forklifts & stackers are in the list too (never leave them out). Standard rule / Load test = the certificate from the forklift load test report; Inspection certificate = an item inspection certificate instead, and the forklift report's certificate is not made.
 - Test: tests/browser/std-edit.test.js.
 
+## Own groups (rule)
+- Admin → Settings → Descriptions → Groups (18 Dec 2026): the office adds its own groups (settings/descNames `groups`); `BC.groupList(cfg)` = the standard groups + these. Every Group list there ends with + New group…; own groups show in Certificates per group and in an inventory item's Group list. ✕ removes one (names that used it go back to their standard group).
+
+## Move a job – the day picked (rule)
+- ⇄ Move uses the date picked, also a Saturday, Sunday or public holiday: such a day is kept in `job.add` and `BC.jobDays` counts it as a job day (18 Dec 2026). Next working day still skips weekends and public holidays. Test: tests/browser/move-job.test.js.
+
 ## Standard descriptions (rule)
 - The whole Standard names table is editable (17 Dec 2026): name, group, words (plain words, comma between them, * = anything in between) and Use (switch a name off); ↺ puts a row back. Saved in settings/descNames `std[NAME] = { name, group, words, off }` with only what differs; old `extra` words are shown in the words box and moved into `words` when the row is edited.
 - Every Excel import (new jobs, paper jobs, client inventories) gives each item its standard name (BC.STD_NAMES in shared/app.js, checked top to bottom): "crawl beam", "load beam complete with crawl", "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" → CRAWL BEAM. A known make goes to Manufacturer; an SWL in the description to SWL and a sling's length to Length (only when those are empty); chain and wire rope slings keep their legs (CHAIN SLING 2 LEG). Unknown descriptions stay as typed. The import preview shows "was: …".

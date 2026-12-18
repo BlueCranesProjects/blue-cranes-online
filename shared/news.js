@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'18 Dec (B)', office:[
+    '⇄ Move: the day you pick on the calendar is used – also a Saturday, Sunday or public holiday.',
+    'Settings → Descriptions: add your own groups (Groups box, or + New group… in any Group list); they can be picked for names, on inventories and in Certificates per group.' ] },
   { v:'18 Dec (A)', office:[
     'Home: a 📅 Today card on top – Start day, Continue job (with the client\'s inventory), the next job, or Day ended.' ],
     tech:[ 'Start of day: the odometer is filled in from the same vehicle\'s last closing reading; with no vehicles saved yet there is just one box to type the registration.',
