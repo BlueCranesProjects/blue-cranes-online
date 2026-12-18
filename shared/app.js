@@ -614,6 +614,7 @@
 // "crawl beam", "load beam complete with crawl", "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" → CRAWL BEAM; a known make goes to Manufacturer.
 // Checked in this order (the first that fits wins); the office's own names and "also called" words (Admin → Settings → Descriptions) come first.
 BC.STD_NAMES = [
+  ['LOAD BEAM, CRAWL, CHAIN HOIST', '^\\s*(load\\s*)?beam[\\s\\S]*crawl[\\s\\S]*chain\\s*(hoist|block)|^\\s*(load\\s*)?beam[\\s\\S]*crawl[\\s\\S]*c\\s*\\/\\s*hoist|^\\s*crawl[\\s\\S]*chain\\s*(hoist|block)'],
   ['CRAWL BEAM', 'crawl|craw\\s*beam'], ['SPREADER BEAM', 'spreader|spearder'], ['LIFTING FRAME', 'lifting\\s*frame'], ['LOAD BEAM', 'load\\s*beam|lifting\\s*beam|lift\\s*beam'],
   ['MAN CAGE', 'man\\s*-?\\s*cage|man\\s*lift\\s*(cage|frame|mobile)|personnel\\s*(cage|basket)|man\\s*basket|work\\s*cage'], ['SCISSOR LIFT', 'scissor'], ['CHERRY PICKER', 'cherry\\s*picker'],
   ['GANTRY CRANE', 'gantry'], ['OVERHEAD CRANE', 'overhead|o\\s*\\/\\s*h\\s*crane|\\beot\\b|bridge\\s*crane|underslung|single\\s*girder|double\\s*girder|o\\s*\\/\\s*head|portal\\s*crane|grab\\s*crane'], ['JIB CRANE', '\\bjib\\b'], ['ENGINE CRANE', 'engine\\s*(crane|hoist|lift)'],
@@ -643,7 +644,7 @@ BC.MAKES = ['GUNNEBO', 'YALE', 'KITO', 'CROSBY', 'VITAL', 'HITACHI', 'DEMAG', 'S
   'STILL', 'CROWN', 'NISSAN', 'TCM', 'MITSUBISHI', 'DOOSAN', 'HELI', 'HANGCHA', 'PLANETA', 'ELEPHANT', 'TIGER', 'GIS', 'SWF', 'MSA', 'DBI', 'PETZL', 'KARAM', 'DROMEX', 'TRACTEL', 'BRIDON', 'CASAR',
   'SPANSET', 'DOLEZYCH', 'RUD', 'THIELE', 'VERLINDE', 'COLUMBUS MCKINNON', 'CM', 'TOHO', 'NITCHI', 'KUPLEX', 'ILULA', 'BOVA', 'IRONMAN', 'STARKRAFT', 'PROSTAR', 'TEREX', 'STAX', 'GRADE 80', 'GRADE 100'].filter(m => !/^GRADE/.test(m));
 // the group each standard name goes in on the inventory list (the same names as the inventory page's groups; new ones: Crawl beams, MEWPs, …)
-BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'SPREADER BEAM':'Load beams & spreaders', 'LIFTING FRAME':'Load beams & spreaders', 'LOAD BEAM':'Load beams & spreaders', 'MAN CAGE':'Man cages',
+BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'LOAD BEAM, CRAWL, CHAIN HOIST':'Crawl beams', 'SPREADER BEAM':'Load beams & spreaders', 'LIFTING FRAME':'Load beams & spreaders', 'LOAD BEAM':'Load beams & spreaders', 'MAN CAGE':'Man cages',
   'SCISSOR LIFT':'MEWPs', 'CHERRY PICKER':'MEWPs', 'OVERHEAD CRANE':'Cranes & gantries', 'GANTRY CRANE':'Cranes & gantries', 'JIB CRANE':'Cranes & gantries', 'ENGINE CRANE':'Cranes & gantries',
   'A-FRAME':'Cranes & gantries', 'DAVIT':'Cranes & gantries', 'MONORAIL':'Cranes & gantries', 'ELECTRIC CHAIN HOIST':'Hoists', 'CHAIN BLOCK':'Chain blocks', 'LEVER HOIST':'Lever hoists',
   'TIRFOR':'Winches & Tirfors', 'WINCH':'Winches & Tirfors', 'BEAM TROLLEY':'Beam trolleys', 'BEAM CLAMP':'Beam clamps', 'PLATE CLAMP':'Plate & drum clamps', 'DRUM CLAMP':'Plate & drum clamps',
