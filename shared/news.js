@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'19 Dec (A)', office:[
+    'Client inventories → ✎ Edit list: the client\'s list opens in the same page as an inspection job (groups, search, + Add item, Tidy, standard names). Safe / Unsafe there uses the after-repairs rules (repair date, job no, who repaired it). Nothing changes until you press 💾 Save changes.',
+    '🧹 Tidy on a paper job: tick or untick each item, with Tick all / Untick all.' ] },
   { v:'18 Dec (L)', office:[
     '🧹 Tidy now takes the manufacturer out of the description (WEB SLING - VITALIFT - 2 METERS → WEB SLING, make VITALIFT, length 2). It fills Make, Length and Size when they are empty or "Unknown". Makes known: the standard ones, every make already typed on a client inventory, and your own – see ⚙ Settings → Descriptions → Manufacturers (✕ to remove, + to add).' ] },
   { v:'18 Dec (K)', office:[
