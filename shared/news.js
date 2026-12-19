@@ -1,6 +1,10 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'19 Dec (B)', office:[
+    'Jobs: one ⬇ Files button per job holds all its downloads. The Time column only shows when a job has a time. One magnifier in the search box.' ], tech:[
+    'Home: the six report tiles are now one Reports tile – tap it to see them.',
+    'Bigger buttons for gloves: ✓ / W / X / N/A on the reports, Safe / Unsafe on the inventory and A / W / X on the vehicle check.' ] },
   { v:'19 Dec (A)', office:[
     'Client inventories → ✎ Edit list: the client\'s list opens in the same page as an inspection job (groups, search, + Add item, Tidy, standard names). Safe / Unsafe there uses the after-repairs rules (repair date, job no, who repaired it). Nothing changes until you press 💾 Save changes.',
     '🧹 Tidy on a paper job: tick or untick each item, with Tick all / Untick all.' ] },
