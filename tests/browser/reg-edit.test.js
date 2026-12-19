@@ -22,18 +22,22 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   // open everything
   await p.evaluate(() => { document.querySelectorAll('.fh[aria-expanded="false"], .gh[aria-expanded="false"]').forEach(b => b.click()); }); await p.waitForTimeout(400);
   await p.evaluate(() => { document.querySelectorAll('.gh[aria-expanded="false"]').forEach(b => b.click()); }); await p.waitForTimeout(400);
-  const tog = async sn => { const i = await p.evaluate(sn => { const b = [...document.querySelectorAll('.isum')].find(x => x.innerText.includes(sn)); if (b){ b.click(); return b.dataset.tog; } return null; }, sn); await p.waitForTimeout(400); return i; };
+  const tog = async sn => { const i = await p.evaluate(sn => { const b = [...document.querySelectorAll('.isum')].find(x => (x.querySelector('b') || {}).textContent === sn); if (b){ b.click(); return b.dataset.tog; } return null; }, sn); await p.waitForTimeout(400); return i; };
   // 1. edit the make of CB1
   await tog('CB1'); const iCB = await p.evaluate(() => { const e = [...document.querySelectorAll('input[data-f="serial"]')].find(x => x.value === 'CB1'); return e && e.id.slice(1); });
   await p.fill('#m' + iCB, 'KITO'); await p.locator('#m' + iCB).blur(); await p.waitForTimeout(500);
   // 2. S1 Unsafe → Safe after repairs: the repair box comes up with today's date
-  await tog('S1'); const iS = await p.evaluate(() => { const e = [...document.querySelectorAll('input[data-f="serial"]')].find(x => x.value === 'S1'); return e && e.id.slice(1); });
+  await tog('S1'); let iS2; const iS = await p.evaluate(() => { const e = [...document.querySelectorAll('input[data-f="serial"]')].find(x => x.value === 'S1'); return e && e.id.slice(1); });
   await p.click(`[data-st="${iS}"][data-v="SAFE"]`); await p.waitForTimeout(500);
   const hasRp = await p.$('#rpd' + iS);
   check('Safe on an Unsafe item: 🔧 After repairs box with the date filled in', !!hasRp && !!(await p.inputValue('#rpd' + iS)), '');
   { const t = await p.evaluate(i => document.getElementById('rpd' + i).closest('div[style*="border"]').innerText, iS);
     check('a shackle (condemned rule) says After replacement / Replaced on / Replaced by – not repair', /After replacement/.test(t) && /Replaced on/i.test(t) && /Replaced by/i.test(t) && !/Repaired (on|by)/i.test(t), t.replace(/\s+/g, ' ')); }
   if (SH) await p.screenshot({ path:SH + '/re-replace.png' });
+  await p.fill('#rpn' + iS, 's1n'); await p.locator('#rpn' + iS).dispatchEvent('change'); await p.waitForTimeout(300);
+  await p.fill('#rpm' + iS, 'gunnebo'); await p.locator('#rpm' + iS).dispatchEvent('change'); await p.waitForTimeout(300);
+  iS2 = await p.evaluate(() => { const e = [...document.querySelectorAll('input[data-f="serial"]')].find(x => x.value === 'S1N'); return e && e.id.slice(1); });
+  check('replacement: New item no and New manufacturer go to the item (S1N, GUNNEBO)', !!iS2 && await p.inputValue('#m' + iS2) === 'GUNNEBO', String(iS2));
   await p.fill('#rpj' + iS, 'c125400n'); await p.locator('#rpj' + iS).dispatchEvent('change'); await p.waitForTimeout(400);
   await p.selectOption('#rpb' + iS, { label:'Tiaan van Tonder' }); await p.waitForTimeout(400);
   if (SH) await p.screenshot({ path:SH + '/re-page.png' });
@@ -52,14 +56,20 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   const d0 = await p.evaluate(() => window.Cloud.getItem(BC.regEditDocId('EDIT FOODS')).catch(() => null)) || {};
   const e = d0.items || {};
   check('back in Admin: make KITO, S1 Safe after repairs (date, C125400N, Tiaan), X1 removed, NEW9 added',
-    e['S:CB1'] && e['S:CB1'].set.make === 'KITO' && e['S:S1'] && e['S:S1'].repair && e['S:S1'].repair.status === 'SAFE' && e['S:S1'].repair.job === 'C125400N' && e['S:S1'].repair.byName === 'Tiaan van Tonder' && e['S:X1'] && e['S:X1'].del && e['S:NEW9'] && e['S:NEW9'].add && e['S:NEW9'].set.swl === '3250',
+    e['S:CB1'] && e['S:CB1'].set.make === 'KITO' && e['S:S1'] && e['S:S1'].repair && e['S:S1'].repair.status === 'SAFE' && e['S:S1'].repair.job === 'C125400N' && e['S:S1'].repair.byName === 'Tiaan van Tonder' && e['S:S1'].set.serial === 'S1N' && e['S:S1'].set.make === 'GUNNEBO' && e['S:S1'].repair.oldNo === 'S1' && e['S:S1'].repair.oldMake === 'CROSBY' && e['S:X1'] && e['S:X1'].del && e['S:NEW9'] && e['S:NEW9'].add && e['S:NEW9'].set.swl === '3250',
     JSON.stringify(e).slice(0, 500));
   check('Admin shows the client with the changes', /EDIT FOODS/.test(items) && /KITO/.test(items) && /NEW9/.test(items) && !/\bX1\b/.test(items.split('Removed')[0]), items.replace(/\s+/g, ' ').slice(0, 300));
   await p.evaluate(() => { const b = [...document.querySelectorAll('[data-regedit="S:S1"]')].find(x => x.offsetParent) || document.querySelector('[data-regedit="S:S1"]'); b.click(); }); await p.waitForTimeout(600);
-  { const t = await p.innerText('#rpBox'); check('Admin ✎ Edit on a shackle: After replacement, Replaced on, 📄 Replacement cert', /After replacement/.test(t) && /Replaced on/i.test(t) && /Replacement job no/i.test(t) && /Replaced by/i.test(t), t.replace(/\s+/g, ' ').slice(0, 200));
-    const cb = await p.innerText('main'); check('…and its list shows Replaced and 📄 Replacement cert', /Replaced/.test(cb) && /Replacement cert/.test(cb), '');
+  { const t = await p.innerText('#rpBox'); check('Admin ✎ Edit on a shackle: After replacement, Replaced on, 📄 Replacement cert', /After replacement/.test(t) && /Replaced on/i.test(t) && /Replacement job no/i.test(t) && /Replaced by/i.test(t) && /New item no/i.test(t) && await p.inputValue('#rpNo') === 'S1N' && await p.inputValue('#rpMk') === 'GUNNEBO', t.replace(/\s+/g, ' ').slice(0, 200));
+    const cb = await p.innerText('main'); check('…and its list shows Replaced S1 … (was CROSBY) and 📄 Replacement cert', /Replaced S1 .*\(was CROSBY\)/.test(cb) && /Replacement cert/.test(cb), '');
     if (SH) await p.locator('#rpBox').screenshot({ path:SH + '/re-admin-replace.png' }); }
   await p.evaluate(() => document.getElementById('reCancel').click()); await p.waitForTimeout(300);
+  // Admin's own ✎ Edit: a replacement with a new item no and make keeps the old ones on record
+  await p.evaluate(() => { const b = [...document.querySelectorAll('[data-regedit="S:NEW9"]')].find(x => x.offsetParent) || document.querySelector('[data-regedit="S:NEW9"]'); b.click(); }); await p.waitForTimeout(600);
+  await p.evaluate(() => document.querySelector('[data-rpst="UNSAFE"]').click()); await p.waitForTimeout(300); await p.evaluate(() => document.querySelector('[data-rpst="SAFE"]').click()); await p.waitForTimeout(300);
+  await p.fill('#rpNo', 'NEW10'); await p.fill('#rpMk', 'CROSBY'); await p.evaluate(() => document.getElementById('reSave').click()); await p.waitForTimeout(2500);
+  { const d1 = await p.evaluate(() => window.Cloud.getItem(BC.regEditDocId('EDIT FOODS'))), e1 = (d1.items || {})['S:NEW9'] || {};
+    check('Admin replacement: item no NEW9 → NEW10, make CROSBY, old no kept', e1.set && e1.set.serial === 'NEW10' && e1.set.make === 'CROSBY' && e1.repair && e1.repair.oldNo === 'NEW9', JSON.stringify(e1).slice(0, 300)); }
   // 5. an unsafe change without a reason / repair date can't be saved
   await p.click('#regEditList'); await p.waitForURL(/equipment\/\?reg=/); await p.waitForTimeout(2500);
   await p.evaluate(() => { document.querySelectorAll('.fh[aria-expanded="false"]').forEach(b => b.click()); }); await p.waitForTimeout(300); await p.evaluate(() => { document.querySelectorAll('.gh[aria-expanded="false"]').forEach(b => b.click()); }); await p.waitForTimeout(300);

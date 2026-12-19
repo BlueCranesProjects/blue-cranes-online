@@ -922,7 +922,8 @@
         const rp = r.rp || {}, stCh = (r.status || '') !== (o.status || ''), whyCh = r.status === 'UNSAFE' && String(r.reason || '').trim() !== String(o.reason || '').trim(), rpCh = (rp.job || '') !== (o.rpJob || '') || (rp.by || '') !== (o.rpBy || '') || (stCh || whyCh) && (rp.date || '') !== (o.rpDate || '');
         let repair = null;
         if (stCh || whyCh || rpCh){ if (!rp.date) bad.push(name + ': fill in ' + BC.rpWords(r.desc).date + '.'); const u = regUsers(l).find(z => z.uid === rp.by);
-          repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:rp.date || '', job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' }; }
+          repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:rp.date || '', job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' };
+          if (BC.isNoRepair(v.desc || o.desc)){ if (UP(v.serial) !== UP(o.serial) && o.serial) repair.oldNo = o.serial; if (UP(v.make) !== UP(o.make) && o.make) repair.oldMake = o.make; } }
         if (Object.keys(set).length || repair) out.push([r.k, Object.assign({ set, del:false }, repair ? { repair } : {})]); }
       else { const set = Object.assign({}, v, { site:l.location || '' }); Object.keys(set).forEach(f => { if (!set[f]) delete set[f]; });
         const k = BC.regItemKey(set); if (Object.values(l.orig || {}).some(x => x.k === k) && !keys.has(k)) bad.push(name + ' is already on the list.');
@@ -937,13 +938,15 @@
     const stCh = o ? (r.status || '') !== (o.status || '') : !!r.status, show = stCh || rp.date || rp.job || rp.by || (r.status === 'UNSAFE' && o && String(r.reason || '').trim() !== String(o.reason || '').trim());
     const W = BC.rpWords(r.desc);
     if (!show) return o && o.rpDate ? `<span class="hint">${W.title.split(' ')[0]} ${W.did} ${esc(niceDate(o.rpDate))}${o.rpJob ? ' · job ' + esc(o.rpJob) : ''}${o.rpByName ? ' · by ' + esc(o.rpByName) : ''}</span>` : '';
-    return `<div style="padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px"><b style="color:var(--navyDeep)">${W.title}</b>${BC.isNoRepair(r.desc) ? `<span class="hint">Can't be repaired (condemned rule) – it is replaced. Change the item no if the new one has another.</span>` : ''}
+    return `<div style="padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px"><b style="color:var(--navyDeep)">${W.title}</b>${BC.isNoRepair(r.desc) ? `<span class="hint">Can't be repaired (condemned rule) – it is replaced. Fill in the new item no and manufacturer.</span>` : ''}
       <div class="grid2"><div class="field"><label for="rpd${i}">${W.on}</label><input id="rpd${i}" type="date" data-rpd="${i}" value="${esc(rp.date || '')}" max="${today()}"></div>
       <div class="field"><label for="rpj${i}">${W.job}</label><input id="rpj${i}" data-rpj="${i}" value="${esc(rp.job || '')}" placeholder="e.g. C125400N" autocapitalize="characters" style="text-transform:uppercase"></div></div>
+      ${BC.isNoRepair(r.desc) ? `<div class="grid2"><div class="field"><label for="rpn${i}">New item no</label><input id="rpn${i}" data-rpn="${i}" value="${esc(r.serial || '')}" autocapitalize="characters" style="text-transform:uppercase"></div><div class="field"><label for="rpm${i}">New manufacturer</label><input id="rpm${i}" data-rpm="${i}" value="${esc(r.make || '')}" autocapitalize="characters" style="text-transform:uppercase"></div></div>` : ''}
       <div class="field"><label for="rpb${i}">${W.by}</label><select id="rpb${i}" data-rpb="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%"><option value="">–</option>${regUsers(l).map(u => `<option value="${esc(u.uid)}" ${rp.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div>`; }
   function regBar(l){ const n = regDiff(l).out.length;
     return `<div class="bar" style="flex-direction:column;align-items:center;gap:6px"><div class="row" style="width:100%;max-width:560px;gap:8px"><button class="btn primary" id="regSave" style="flex:2" ${n ? '' : 'disabled'}>💾 Save ${n ? n + ' change' + (n === 1 ? '' : 's') : 'changes'}</button><button class="btn secondary" id="regUndo" style="flex:1" ${n ? '' : 'disabled'}>Undo all</button></div></div>`; }
   function regWire(l){
+    app.querySelectorAll('[data-rpn],[data-rpm]').forEach(x => x.onchange = () => { const i = +(x.dataset.rpn || x.dataset.rpm), r = l.rows[i]; r[x.dataset.rpn != null ? 'serial' : 'make'] = x.value.trim().toUpperCase(); r.rp = r.rp || {}; saveList(l); render(); });
     app.querySelectorAll('[data-rpd],[data-rpj],[data-rpb]').forEach(x => x.onchange = () => { const i = +(x.dataset.rpd || x.dataset.rpj || x.dataset.rpb), r = l.rows[i]; r.rp = r.rp || {};
       if (x.dataset.rpd != null) r.rp.date = x.value; else if (x.dataset.rpj != null) r.rp.job = x.value.trim().toUpperCase(); else r.rp.by = x.value; saveList(l); render(); });
     const sv = document.getElementById('regSave'); if (sv) sv.onclick = () => { const d = regDiff(l);

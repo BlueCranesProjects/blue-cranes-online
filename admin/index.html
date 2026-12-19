@@ -626,7 +626,7 @@
     catch(e){ console.error(e); toast('Could not make the certificates: ' + (e && e.message || e)); }
     finally { if (btn){ btn.disabled = false; btn.textContent = old; } } }
   function regCert(it){ const c = it.cert, i = it.insp; let h = '';
-    if (it.repair && it.repair.date) h += `<div class="hint" style="color:var(--ok);font-weight:700">${BC.isNoRepair(it.desc) ? '🔁' : '🔧'} ${BC.rpWords(it.desc).did} ${esc(niceDate(it.repair.date))}${it.repair.byName ? ' · ' + esc(it.repair.byName) : ''}${it.repair.job ? ' · job ' + esc(it.repair.job) : ''}</div>`;
+    if (it.repair && it.repair.date) h += `<div class="hint" style="color:var(--ok);font-weight:700">${BC.isNoRepair(it.desc) ? '🔁' : '🔧'} ${BC.rpWords(it.desc).did}${it.repair.oldNo ? ' ' + esc(it.repair.oldNo) : ''} ${esc(niceDate(it.repair.date))}${it.repair.oldMake ? ' (was ' + esc(it.repair.oldMake) + ')' : ''}${it.repair.byName ? ' · ' + esc(it.repair.byName) : ''}${it.repair.job ? ' · job ' + esc(it.repair.job) : ''}</div>`;
     if (c) h += `<div class="hint">📄 ${esc(c.no)} · ${c.kind === 'lt' ? 'load test' : 'inspection'} ${esc(niceDate(c.date))}</div>`;
     if (i) h += `<div class="hint" style="color:${i.nf ? 'var(--bad)' : 'var(--navy)'}">✍ ${esc(i.label)} ${i.nf ? 'signed: not found' : 'signed'} ${esc(niceDate(i.date))}${i.tech ? ' · ' + esc(i.tech) : ''}</div>`;
     if (c && c.ltNeeded) h += `<div class="hint" style="color:var(--bad);font-weight:700">⚠ To be load tested</div>`;
@@ -678,6 +678,7 @@
         ${r.status === 'UNSAFE' ? `<div class="field" style="flex:2;min-width:200px"><label for="rpWhy">Why unsafe</label><input id="rpWhy" value="${esc(r.reason || '')}" autocomplete="off"></div>` : ''}
         <div class="field" style="flex:1;min-width:150px"><label for="rpDate">${W.on}</label><input id="rpDate" type="date" value="${esc(r.date || '')}" max="${esc(keyOf(new Date()))}"></div>
         <div class="field" style="flex:1;min-width:130px"><label for="rpJob">${W.job}</label><input id="rpJob" value="${esc(r.job || '')}" placeholder="e.g. C125400N" autocomplete="off" style="text-transform:uppercase"></div>
+        ${BC.isNoRepair((S.regEd && S.regEd.v && S.regEd.v.desc) || it.desc) ? `<div class="field" style="flex:1;min-width:130px"><label for="rpNo">New item no</label><input id="rpNo" value="${esc((S.regEd.v && S.regEd.v.serial != null) ? S.regEd.v.serial : it.serial || '')}" autocomplete="off" style="text-transform:uppercase"></div><div class="field" style="flex:1;min-width:130px"><label for="rpMk">New manufacturer</label><input id="rpMk" value="${esc((S.regEd.v && S.regEd.v.make != null) ? S.regEd.v.make : it.make || '')}" autocomplete="off" style="text-transform:uppercase"></div>` : ''}
         <div class="field" style="flex:1;min-width:170px"><label for="rpBy">${W.by}</label><select id="rpBy"><option value="">–</option>${techs.map(u => `<option value="${esc(u.uid)}" ${r.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div></div>`; }
   // the repaired item's certificate: from the item's last certificate (or the item itself), dated the repair date, in the repairer's name
   async function repairCert(c, it, btn){ const rp = it.repair; if (!rp || it.status !== 'SAFE') return; const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
@@ -839,6 +840,7 @@
       ['reSerial', 'reDesc', 'reMake', 'reSwl', 'reLen', 'reLoc', 'reSite'].forEach(id => { const e = $(id); if (e) e.oninput = () => { S.regEd.v = read(); }; });
       { const rp = S.regEd.rp; if (rp){
         app.querySelectorAll('[data-rpst]').forEach(b => b.onclick = () => { S.regEd.v = read(); rp.status = b.dataset.rpst; if (rp.status !== rp.st0 && !rp.date) rp.date = keyOf(new Date()); render(); const bx = $('rpBox'); if (bx) bx.scrollIntoView({ block:'nearest' }); });
+        [['rpNo', 'reSerial'], ['rpMk', 'reMake']].forEach(([a, b]) => { const e = $(a); if (e) e.oninput = () => { $(b).value = e.value.toUpperCase(); S.regEd.v = read(); }; });   // the new item's no and make (replacement) go to the item's own boxes
         [['rpWhy', 'reason'], ['rpDate', 'date'], ['rpJob', 'job'], ['rpBy', 'by']].forEach(([id, f]) => { const e = $(id); if (e) e.oninput = e.onchange = () => { rp[f] = f === 'job' ? e.value.trim().toUpperCase() : e.value.trim(); }; }); } }
       const warn = t => { const w = $('reWarn'); if (w){ w.textContent = t; w.style.display = t ? '' : 'none'; } };
       $('reCancel').onclick = () => { S.regEd = null; render(); };
@@ -853,7 +855,8 @@
             if (!rp.date) return warn('Fill in ' + BC.rpWords(o.desc || (it && it.desc)).date + '.');
             if (rp.status === 'UNSAFE' && !rp.reason) return warn('Say why it is still unsafe.');
             const u = (S.users || []).find(z => z.uid === rp.by);
-            repair = { status:rp.status, reason:rp.status === 'UNSAFE' ? rp.reason : '', date:rp.date, job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' }; } }
+            repair = { status:rp.status, reason:rp.status === 'UNSAFE' ? rp.reason : '', date:rp.date, job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' };
+            if (BC.isNoRepair(o.desc || it.desc)){ if (up(o.serial) !== up(it.serial) && it.serial) repair.oldNo = it.serial; if (up(o.make) !== up(it.make) && it.make) repair.oldMake = it.make; } } }
         if (it){ set = {}; Object.keys(o).forEach(f => { if (String(o[f]) !== String(it[f] || '')) set[f] = o[f]; }); if (!Object.keys(set).length && !repair){ S.regEd = null; render(); return; } }
         else { k = BC.regItemKey(o); if (c.items.some(x => x.k === k)) return warn('This item is already on the list.'); }
         const b = $('reSave'); b.disabled = true; b.textContent = 'Saving…';
