@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 module.exports = async function fakeFirebase(ctx, DB, rules = {}){
   // tests: Admin's What's new box stays closed (tests/browser/whats-new.test.js switches it back on)
-  await ctx.addInitScript(() => { window.__noNews = true; });
+  await ctx.addInitScript(() => { window.__noNews = true; if (window.__filesOpenAll === undefined) window.__filesOpenAll = !(window.localStorage && localStorage.getItem('bco-test-files-shut')); });   // Admin's ⬇ Files menus start open in the tests (a test of the menu sets bco-test-files-shut)
   const dir = __dirname; const ctl = { offline: false };
   const send = (r, code, b) => r.fulfill({ status: code, contentType: 'application/json', body: JSON.stringify(b === undefined ? null : b) });
   const deep = (a, c) => { Object.keys(c).forEach(k => { if (c[k] && typeof c[k] === 'object' && !Array.isArray(c[k]) && a[k] && typeof a[k] === 'object') deep(a[k], c[k]); else a[k] = c[k]; }); return a; };

@@ -70,8 +70,10 @@
   .row{display:flex;align-items:center;gap:8px}
   .num{flex:none;width:26px;height:26px;border-radius:50%;background:#eef1f7;color:var(--navy);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
   .name{flex:1;font-size:14px;font-weight:600;line-height:1.2}
-  .opts{display:flex;gap:5px;flex:none}
-  .opts button{width:40px;height:40px;border-radius:9px;border:2px solid var(--line);background:#fff;font-weight:800;font-size:15px;color:#8a92a8;padding:0}
+  /* bigger tap targets for gloves (rule: README "Bigger buttons for gloves"): 48 px, 8 px apart; on a narrow phone the marks go under the item's name */
+  .opts{display:flex;gap:8px;flex:none}
+  @media (max-width:430px){.item .row{flex-wrap:wrap}.item .row .opts{flex-basis:100%;justify-content:flex-end;padding-left:34px;box-sizing:border-box}}
+  .opts button{width:48px;height:48px;border-radius:9px;border:2px solid var(--line);background:#fff;font-weight:800;font-size:15px;color:#8a92a8;padding:0}
   .opts button.na{font-size:11px}
   .opts button.on[data-v="ok"]{background:var(--ok);border-color:var(--ok);color:#fff}
   .opts button.on[data-v="w"]{background:var(--warn);border-color:var(--warn);color:#fff}
@@ -160,7 +162,7 @@
   #sigEng{pointer-events:none}
   header{padding-top:env(safe-area-inset-top)}
   .homebtn{flex:none;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:#f4f6fb;color:var(--navy)}
-  @media (max-width:420px){.opts button{width:36px;height:38px}.grid{grid-template-columns:1fr}.name{font-size:13px}}
+  @media (max-width:420px){.grid{grid-template-columns:1fr}.name{font-size:13px}}
   .phbox{margin:8px 0 0 34px;padding:10px;border-radius:10px;background:#f4f6fb;display:flex;flex-direction:column;gap:8px}
   .phbox.miss{background:#fdecec;border:1px solid #f3c2c2}
   .phwarn{font-size:13px;font-weight:700;color:var(--bad)}
