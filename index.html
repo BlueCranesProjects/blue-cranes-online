@@ -90,7 +90,7 @@
   ];
 
   const app = document.getElementById('app');
-  const S = { view:'loading', mode:'in', email:'', user:null, profile:null, cloud:false, sig:null };
+  const S = { repOpen:(() => { try { return !!sessionStorage.getItem('bco-rep-open'); } catch(e){ return false; } })(), view:'loading', mode:'in', email:'', user:null, profile:null, cloud:false, sig:null };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let tt; function toast(m){ let t = document.querySelector('.toast'); if (!t){ t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role','status'); document.body.appendChild(t); } t.textContent = m; clearTimeout(tt); tt = setTimeout(() => t.remove(), 2600); }
   const big = (t) => `<header class="big"><img class="logo" src="icons/logo.png" alt="Blue Cranes"><div class="sub">Blue Cranes</div><h1>${t}</h1></header>`;
@@ -168,9 +168,10 @@
         ${todayCard()}
         ${window.BC && BC.seasonBanner ? BC.seasonBanner() : ''}
         ${S.admin ? `<a class="tile" href="admin/" style="grid-column:1/-1;min-height:auto;flex-direction:row;align-items:center;background:var(--navyDeep);color:#fff"><span class="ic" style="background:var(--yellow);color:var(--navyDeep)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg></span><span style="display:flex;flex-direction:column;gap:4px"><b style="color:#fff">Admin</b><span style="color:#C9D5EA">Schedule jobs · print run · paper jobs · exports</span></span></a>` : ''}
-        ${`<div class="tiles">${TOOLS.map(t => t.gate
-          ? `<div class="tile" style="opacity:.6" aria-disabled="true"><span class="ic">${t.icon}</span><b>${esc(t.name)}</b><span>${esc(t.text)}</span></div>`
-          : `<a class="tile" href="${t.href}"><span class="ic">${t.icon}</span><b>${esc(t.name)}</b><span>${esc(t.text)}</span></a>`).join('')}</div>`}
+        ${(() => { const main = TOOLS.filter(t => !/\?reports=1/.test(t.href)), reps = TOOLS.filter(t => /\?reports=1/.test(t.href)), open = !!S.repOpen;   // the report tools in one Reports tile (rule: README "Home – one Reports tile")
+          const tile = t => `<a class="tile" href="${t.href}"><span class="ic">${t.icon}</span><b>${esc(t.name)}</b><span>${esc(t.text)}</span></a>`;
+          return `<div class="tiles">${main.map(tile).join('')}<button type="button" class="tile" id="repTog" aria-expanded="${open}" style="font:inherit;text-align:left;cursor:pointer"><span class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><b>Reports ${open ? '▾' : '▸'}</b><span>${reps.length} kinds – cranes, forklifts, man cages, pallet trucks, tippers, stackers.</span></button></div>
+            ${open ? `<section class="card" id="repList" style="gap:0;padding:6px 10px">${reps.map(t => `<a href="${t.href}" style="display:flex;align-items:center;gap:12px;padding:10px 4px;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--navyDeep);font-weight:700"><span class="ic" style="width:38px;height:38px;border-radius:10px;background:var(--navyDeep);color:var(--yellow);display:flex;align-items:center;justify-content:center;flex:none">${t.icon.replace(/width="28" height="28"/, 'width="22" height="22"')}</span><span style="flex:1">${esc(t.name.replace(/ Reports$/, ''))}</span><span aria-hidden="true">›</span></a>`).join('')}</section>` : ''}`; })()}
         <section class="card" style="gap:10px">
           <div style="display:flex;justify-content:space-between;align-items:center"><h2>My profile</h2><button class="link" id="editProf" style="padding:6px">Edit</button></div>
           <div class="me">${p.signature ? `<img src="${esc(p.signature)}" alt="Your signature">` : ''}<div style="min-width:0"><div style="font-weight:700">${esc(p.name)}</div><div class="hint" style="word-break:break-all">${esc(S.user ? S.user.email : '')}${p.phone ? ' · ' + esc(p.phone) : ''}</div></div></div>
@@ -229,6 +230,7 @@
     window.scrollTo(0, 0); wire();
   }
   function wire(){
+    { const rt = document.getElementById('repTog'); if (rt) rt.onclick = () => { const y = window.scrollY; S.repOpen = !S.repOpen; try { sessionStorage.setItem('bco-rep-open', S.repOpen ? '1' : ''); } catch(e){} render(); window.scrollTo(0, y); }; }
     app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { const e = document.getElementById('aEmail'); if (e) S.email = e.value; S.mode = b.dataset.mode; if (S.mode === 'up') S.sig = null; render(); });
     if (document.getElementById('pad')) wirePad();
     if (S.view === 'verify'){ const err = document.getElementById('err');

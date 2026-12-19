@@ -64,7 +64,7 @@
   .item input::placeholder{text-transform:none}
   .modal{max-height:100vh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}   /* small phones with the keyboard open: the pop-up scrolls instead of losing its top */
   .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--navyDeep);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;z-index:30;max-width:90%}
-  .st{flex:1;height:46px;border-radius:10px;border:2px solid var(--field);background:#fff;color:var(--muted);font-weight:800;font-size:15px;font-family:inherit;cursor:pointer}
+  .st{flex:1;height:56px;border-radius:12px;font-size:16px !important;border:2px solid var(--field);background:#fff;color:var(--muted);font-weight:800;font-size:15px;font-family:inherit;cursor:pointer}
   .st.on-safe{background:var(--ok);border-color:var(--ok);color:#fff}
   .st.on-unsafe{background:var(--bad);border-color:var(--bad);color:#fff}
   .st.on-rf{background:#0B3575;border-color:#0B3575;color:#fff}
@@ -1075,7 +1075,7 @@
           ${isBeam(r) ? deflBox(r, i) : ''}
           ${REG ? '' : isSignOnly(l) ? signLine(l, r, i) : certLine(l, r, i)}
           <div class="field"><span style="font-size:12.5px;font-weight:600;color:var(--label)" id="stl${i}">Condition</span>
-            <div class="row" role="group" aria-labelledby="stl${i}">
+            <div class="row" role="group" aria-labelledby="stl${i}" style="gap:12px">
               <button type="button" class="st${r.status === 'SAFE' ? ' on-safe' : ''}" data-st="${i}" data-v="SAFE" aria-pressed="${r.status === 'SAFE'}">✓ Safe</button>
               <button type="button" class="st${r.status === 'UNSAFE' ? ' on-unsafe' : ''}" data-st="${i}" data-v="UNSAFE" aria-pressed="${r.status === 'UNSAFE'}">✕ Unsafe</button></div></div>
           ${r.status === 'REFURB' ? '<span class="hint" style="margin-top:-4px">Goes for refurbishment – no certificate (N/A). Mark it Safe after the refurbishment and test.</span>' : ''}
