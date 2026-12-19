@@ -93,6 +93,8 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   const mt = await p.innerText('.modal');
   check('paper job: tidy shows before → after and the moved / renamed groups', /load beam complete with crawl\s*→\s*LOAD BEAM, CRAWL/.test(mt) && /SHACKLE BOW · make CROSBY · SWL 2000/.test(mt) && /1 moved item and 1 renamed group/.test(mt), mt.replace(/\s+/g, ' ').slice(0, 300));
   if (SH) await p.locator('.modal').screenshot({ path:SH + '/td-paper.png' });
+  { const n0 = await p.$$eval('.modal [data-tg]', a => a.length); await p.click('#tgNone'); const t0 = await p.innerText('#tgGo'); await p.click('.modal [data-tg="0"]'); const t1 = await p.innerText('#tgGo'); await p.click('#tgAll'); const t2 = await p.innerText('#tgGo');
+    check('paper job: tick / untick items – Untick all, tick one, Tick all change the button', n0 >= 2 && /Put the groups back/.test(t0) && t1 === 'Tidy 1 item' && t2 === 'Tidy ' + n0 + ' items', [n0, t0, t1, t2].join(' | ')); }
   await p.click('#tgGo'); await p.waitForTimeout(1000);
   const l9 = await p.evaluate(() => { for (const k of Object.keys(localStorage)){ try { const v = JSON.parse(localStorage.getItem(k)); const f = v && typeof v === 'object' && (v.job === 'P9' ? v : Object.values(v).find(x => x && x.job === 'P9' && x.rows)); if (f) return f; } catch(e){} } return null; });
   const rr = l9 && l9.rows.reduce((o, r) => (o[r.id] = r, o), {});
