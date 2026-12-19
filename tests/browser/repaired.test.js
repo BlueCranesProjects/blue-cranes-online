@@ -44,7 +44,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('Unsafe after repairs needs a reason', /why it is still unsafe/.test(await p.innerText('#reWarn')), await p.innerText('#reWarn'));
   await p.click('[data-rpst="SAFE"]'); await p.waitForTimeout(300); await p.click('#reSave'); await p.waitForTimeout(2500);
   const r2 = await row('SH4');
-  check('inventory: SH4 Safe after repairs, not condemned', /Safe/i.test(r2) && !/CONDEMNED|Pin bent/i.test(r2) && /🔧 Repaired (Wed, )?16 Dec 2026/.test(r2), r2);
+  check('inventory: SH4 (condemned rule) Safe after replacement, not condemned – 🔁 Replaced, 📄 Replacement cert', /Safe/i.test(r2) && !/CONDEMNED|Pin bent/i.test(r2) && /🔁 Replaced (Wed, )?16 Dec 2026/.test(r2) && /Replacement cert/.test(r2), r2);
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

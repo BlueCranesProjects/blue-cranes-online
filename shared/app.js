@@ -403,6 +403,13 @@
   BC.regItemKey = r => { const s = rUp(r.serial); return s ? 'S:' + s : 'D:' + [rUp(r.desc), rUp(r.loc), rUp(r.make), rUp(r.swl)].join('|'); };
   // same rule as the certificates: unsafe lifting tackle and fall protection can't be repaired → condemned
   BC.isCondemnedRow = r => !!r && r.status === 'UNSAFE' && (RFP.some(x => x.test(String(r.desc || ''))) || RNOREPAIR.test(String(r.desc || '')));
+  // items under the condemned rule can't be repaired: after an unsafe result they are REPLACED, so the office's words say replace, not repair (rule: README "Client inventories – after repairs")
+  BC.isNoRepair = d => RFP.some(x => x.test(String(d || ''))) || RNOREPAIR.test(String(d || ''));
+  BC.rpWords = d => BC.isNoRepair(d)
+    ? { title:'🔁 After replacement', did:'Replaced', on:'Replaced on', job:'Replacement job no', by:'Replaced by', cert:'Replacement cert', date:'the date it was replaced', file:'replaced', after:'after replacement',
+        hint:"This item falls under the condemned rule: it can't be repaired, it is replaced. Set Safe for the new one with the date it was replaced, the job no and who replaced it. The inventory shows it from that date, and 📄 Replacement cert makes its certificate." }
+    : { title:'🔧 After repairs', did:'Repaired', on:'Repaired on', job:'Repair job no', by:'Repaired by', cert:'Repair cert', date:'the date of the repair', file:'repaired', after:'after repairs',
+        hint:'Set the condition after the item was repaired. The inventory shows it from the repair date, and 📄 Repair cert makes its certificate.' };
   BC.regDocId = key => { let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) | 0; return 'c-' + (key.replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'x') + '-' + (h >>> 0).toString(36); };
   // sources: [{ list, tech, src:'tech'|'paper'|'office' }] – list = { customer, location, date, savedAt, job, rows }
   // Supply equipment: the next free item number for a client: the most used pattern (e.g. BC-041 → BC-042, 57 → 58)
