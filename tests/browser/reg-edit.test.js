@@ -31,6 +31,9 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.click(`[data-st="${iS}"][data-v="SAFE"]`); await p.waitForTimeout(500);
   const hasRp = await p.$('#rpd' + iS);
   check('Safe on an Unsafe item: 🔧 After repairs box with the date filled in', !!hasRp && !!(await p.inputValue('#rpd' + iS)), '');
+  { const t = await p.evaluate(i => document.getElementById('rpd' + i).closest('div[style*="border"]').innerText, iS);
+    check('a shackle (condemned rule) says After replacement / Replaced on / Replaced by – not repair', /After replacement/.test(t) && /Replaced on/i.test(t) && /Replaced by/i.test(t) && !/Repaired (on|by)/i.test(t), t.replace(/\s+/g, ' ')); }
+  if (SH) await p.screenshot({ path:SH + '/re-replace.png' });
   await p.fill('#rpj' + iS, 'c125400n'); await p.locator('#rpj' + iS).dispatchEvent('change'); await p.waitForTimeout(400);
   await p.selectOption('#rpb' + iS, { label:'Tiaan van Tonder' }); await p.waitForTimeout(400);
   if (SH) await p.screenshot({ path:SH + '/re-page.png' });
@@ -52,6 +55,11 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
     e['S:CB1'] && e['S:CB1'].set.make === 'KITO' && e['S:S1'] && e['S:S1'].repair && e['S:S1'].repair.status === 'SAFE' && e['S:S1'].repair.job === 'C125400N' && e['S:S1'].repair.byName === 'Tiaan van Tonder' && e['S:X1'] && e['S:X1'].del && e['S:NEW9'] && e['S:NEW9'].add && e['S:NEW9'].set.swl === '3250',
     JSON.stringify(e).slice(0, 500));
   check('Admin shows the client with the changes', /EDIT FOODS/.test(items) && /KITO/.test(items) && /NEW9/.test(items) && !/\bX1\b/.test(items.split('Removed')[0]), items.replace(/\s+/g, ' ').slice(0, 300));
+  await p.evaluate(() => { const b = [...document.querySelectorAll('[data-regedit="S:S1"]')].find(x => x.offsetParent) || document.querySelector('[data-regedit="S:S1"]'); b.click(); }); await p.waitForTimeout(600);
+  { const t = await p.innerText('#rpBox'); check('Admin ✎ Edit on a shackle: After replacement, Replaced on, 📄 Replacement cert', /After replacement/.test(t) && /Replaced on/i.test(t) && /Replacement job no/i.test(t) && /Replaced by/i.test(t), t.replace(/\s+/g, ' ').slice(0, 200));
+    const cb = await p.innerText('main'); check('…and its list shows Replaced and 📄 Replacement cert', /Replaced/.test(cb) && /Replacement cert/.test(cb), '');
+    if (SH) await p.locator('#rpBox').screenshot({ path:SH + '/re-admin-replace.png' }); }
+  await p.evaluate(() => document.getElementById('reCancel').click()); await p.waitForTimeout(300);
   // 5. an unsafe change without a reason / repair date can't be saved
   await p.click('#regEditList'); await p.waitForURL(/equipment\/\?reg=/); await p.waitForTimeout(2500);
   await p.evaluate(() => { document.querySelectorAll('.fh[aria-expanded="false"]').forEach(b => b.click()); }); await p.waitForTimeout(300); await p.evaluate(() => { document.querySelectorAll('.gh[aria-expanded="false"]').forEach(b => b.click()); }); await p.waitForTimeout(300);
@@ -59,6 +67,6 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.click(`[data-st="${iW}"][data-v="UNSAFE"]`); await p.waitForTimeout(400); await p.fill('#rpd' + iW, ''); await p.locator('#rpd' + iW).dispatchEvent('change'); await p.waitForTimeout(300);
   await p.click('#regSave'); await p.waitForTimeout(500);
   const m = await p.innerText('.modal').catch(() => '');
-  check('Unsafe with no reason and no repair date: Fix these first', /Fix these first/.test(m) && /why it is unsafe/.test(m) && /date of the repair/.test(m) && /equipment/.test(p.url()), m.replace(/\s+/g, ' '));
+  check('Unsafe with no reason and no repair date: Fix these first', /Fix these first/.test(m) && /why it is unsafe/.test(m) && /date (of the repair|it was replaced)/.test(m) && /equipment/.test(p.url()), m.replace(/\s+/g, ' '));
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); })();

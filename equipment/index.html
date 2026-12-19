@@ -921,7 +921,7 @@
       if (o){ keys.add(r.k); const set = {}; REG_F.forEach(f => { if (v[f] !== String(o[f] || '')) set[f] = v[f]; });
         const rp = r.rp || {}, stCh = (r.status || '') !== (o.status || ''), whyCh = r.status === 'UNSAFE' && String(r.reason || '').trim() !== String(o.reason || '').trim(), rpCh = (rp.job || '') !== (o.rpJob || '') || (rp.by || '') !== (o.rpBy || '') || (stCh || whyCh) && (rp.date || '') !== (o.rpDate || '');
         let repair = null;
-        if (stCh || whyCh || rpCh){ if (!rp.date) bad.push(name + ': fill in the date of the repair.'); const u = regUsers(l).find(z => z.uid === rp.by);
+        if (stCh || whyCh || rpCh){ if (!rp.date) bad.push(name + ': fill in ' + BC.rpWords(r.desc).date + '.'); const u = regUsers(l).find(z => z.uid === rp.by);
           repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:rp.date || '', job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' }; }
         if (Object.keys(set).length || repair) out.push([r.k, Object.assign({ set, del:false }, repair ? { repair } : {})]); }
       else { const set = Object.assign({}, v, { site:l.location || '' }); Object.keys(set).forEach(f => { if (!set[f]) delete set[f]; });
@@ -931,15 +931,16 @@
     return { out, bad }; }
   function regCard(l){ const d = regDiff(l), n = d.out.length;
     return `<section class="card" style="gap:6px;background:#EAF1FB;border-color:#9DB6DE"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">✎ ${esc(l.customer)}'s inventory${l.location ? ' – ' + esc(l.location) : ''}</b><button type="button" class="btn secondary small" id="tidyList" style="width:auto">🧹 Tidy descriptions</button></div>
-      <span class="hint" style="font-size:13.5px">Edit, add or remove items the same way as on a job. Nothing changes on the client's list until you press <b>Save changes</b> – then the changes become the office's corrections (✎ on Client inventories shows who and when). Safe / Unsafe here is <b>after repairs</b>: fill in the repair date, job no and who repaired it.</span>
+      <span class="hint" style="font-size:13.5px">Edit, add or remove items the same way as on a job. Nothing changes on the client's list until you press <b>Save changes</b> – then the changes become the office's corrections (✎ on Client inventories shows who and when). Safe / Unsafe here is <b>after repairs</b> – or <b>after replacement</b> for items under the condemned rule: fill in the date, job no and who did it.</span>
       <span class="hint" style="font-size:13.5px;color:var(--navyDeep)">${n ? '<b>' + n + ' change' + (n === 1 ? '' : 's') + '</b> not saved yet.' : 'No changes yet.'}</span></section>`; }
   function rpBox(l, r, i){ const o = regOrig(l, r), rp = r.rp || {}; if (!(r.serial || r.desc)) return '';
     const stCh = o ? (r.status || '') !== (o.status || '') : !!r.status, show = stCh || rp.date || rp.job || rp.by || (r.status === 'UNSAFE' && o && String(r.reason || '').trim() !== String(o.reason || '').trim());
-    if (!show) return o && o.rpDate ? `<span class="hint">🔧 Repaired ${esc(niceDate(o.rpDate))}${o.rpJob ? ' · job ' + esc(o.rpJob) : ''}${o.rpByName ? ' · by ' + esc(o.rpByName) : ''}</span>` : '';
-    return `<div style="padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px"><b style="color:var(--navyDeep)">🔧 After repairs</b>
-      <div class="grid2"><div class="field"><label for="rpd${i}">Repaired on</label><input id="rpd${i}" type="date" data-rpd="${i}" value="${esc(rp.date || '')}" max="${today()}"></div>
-      <div class="field"><label for="rpj${i}">Repair job no</label><input id="rpj${i}" data-rpj="${i}" value="${esc(rp.job || '')}" placeholder="e.g. C125400N" autocapitalize="characters" style="text-transform:uppercase"></div></div>
-      <div class="field"><label for="rpb${i}">Repaired by</label><select id="rpb${i}" data-rpb="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%"><option value="">–</option>${regUsers(l).map(u => `<option value="${esc(u.uid)}" ${rp.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div>`; }
+    const W = BC.rpWords(r.desc);
+    if (!show) return o && o.rpDate ? `<span class="hint">${W.title.split(' ')[0]} ${W.did} ${esc(niceDate(o.rpDate))}${o.rpJob ? ' · job ' + esc(o.rpJob) : ''}${o.rpByName ? ' · by ' + esc(o.rpByName) : ''}</span>` : '';
+    return `<div style="padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px"><b style="color:var(--navyDeep)">${W.title}</b>${BC.isNoRepair(r.desc) ? `<span class="hint">Can't be repaired (condemned rule) – it is replaced. Change the item no if the new one has another.</span>` : ''}
+      <div class="grid2"><div class="field"><label for="rpd${i}">${W.on}</label><input id="rpd${i}" type="date" data-rpd="${i}" value="${esc(rp.date || '')}" max="${today()}"></div>
+      <div class="field"><label for="rpj${i}">${W.job}</label><input id="rpj${i}" data-rpj="${i}" value="${esc(rp.job || '')}" placeholder="e.g. C125400N" autocapitalize="characters" style="text-transform:uppercase"></div></div>
+      <div class="field"><label for="rpb${i}">${W.by}</label><select id="rpb${i}" data-rpb="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%"><option value="">–</option>${regUsers(l).map(u => `<option value="${esc(u.uid)}" ${rp.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div>`; }
   function regBar(l){ const n = regDiff(l).out.length;
     return `<div class="bar" style="flex-direction:column;align-items:center;gap:6px"><div class="row" style="width:100%;max-width:560px;gap:8px"><button class="btn primary" id="regSave" style="flex:2" ${n ? '' : 'disabled'}>💾 Save ${n ? n + ' change' + (n === 1 ? '' : 's') : 'changes'}</button><button class="btn secondary" id="regUndo" style="flex:1" ${n ? '' : 'disabled'}>Undo all</button></div></div>`; }
   function regWire(l){
