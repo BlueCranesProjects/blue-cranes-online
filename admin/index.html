@@ -730,6 +730,27 @@
     await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); render();
     regShareLatest(); }
+  // ✎ Edit list (rule: README "Client inventories – edit like a job"): the client's list opens in the job's inventory page; Save there brings the changes back here as corrections
+  function regEditOpen(c, site){ const items = c.items.filter(it => !site || it.site === site).slice().sort(regSort).map(it => ({ k:it.k, serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', loc:it.loc || '', len:it.len || '', hol:it.hol || '', size:it.size || '', site:it.site || '', status:it.status || '', reason:it.reason || '', report:it.report || '', nf:it.nf || '', repair:it.repair || null }));
+    const js = JSON.stringify(items); let h = 0; for (let i = 0; i < js.length; i++) h = (h * 31 + js.charCodeAt(i)) | 0;
+    try { localStorage.setItem('bco-regedit-in', JSON.stringify({ key:c.key, name:c.name, site:site || (c.sites.length === 1 ? c.sites[0] : ''), at:site + ':' + h, users:(S.users || []).filter(u => u.name).map(u => ({ uid:u.uid, name:u.name })), items })); } catch(e){ return toast('This list is too big to open on this computer'); }
+    try { sessionStorage.setItem('bco-admin-tab', 'clients'); } catch(e){}
+    location.href = '../equipment/?reg=' + encodeURIComponent(c.key); }
+  // the changes saved on the edit page: all in one write, as the office's corrections
+  async function regEditBack(){ let o = null; try { o = JSON.parse(localStorage.getItem('bco-regedit-out') || 'null'); } catch(e){} if (!o || !o.key || !Array.isArray(o.patches)) return;
+    try { if (!S.reg) await buildReg(true); } catch(e){}
+    const c = S.reg && S.reg.clients.find(x => x.key === o.key) || { key:o.key, name:o.name, items:[], sites:[] };
+    S.tab = 'clients'; S.regCust = o.key; render();
+    try { S.tidyN = null; const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
+      doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+      const at = Date.now(), by = window.Cloud.email(), name = meName();
+      o.patches.forEach(([k, p]) => { const old = doc.items[k] || {}; const it = c.items.find(x => x.k === k);
+        if (it && p.set && p.set.desc && it.desc && BC.descKey(it.desc) !== BC.descKey(p.set.desc)) learnDesc(it.desc, p.set.desc);
+        doc.items[k] = Object.assign({}, old, p, { set:Object.assign({}, old.set || {}, p.set || {}), at, by, name }); });
+      await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; localStorage.removeItem('bco-regedit-out');
+      S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render(); regShareLatest();
+      toast('✓ ' + o.patches.length + ' change' + (o.patches.length === 1 ? '' : 's') + ' saved on ' + c.name + "'s list"); }
+    catch(e){ console.error(e); toast('Could not save the changes – check the connection. They are kept; reopen Admin to try again.'); } }
   function vClient(c){
     const site = c.sites.includes(S.regSite) ? S.regSite : '', q = up(S.regIQ || '');
     const inSite = c.items.filter(it => !site || it.site === site);
@@ -742,7 +763,7 @@
       <h2>${esc(c.name)}</h2>
       <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>${regUpd(c)}
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
-      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}<button class="btn secondary" id="regTidy" style="width:auto">🧹 Tidy descriptions</button><button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}<button class="btn primary" id="regEditList" style="width:auto">✎ Edit list${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regTidy" style="width:auto">🧹 Tidy descriptions</button><button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
         <details class="howto" style="flex-basis:100%"><summary>ⓘ About this list</summary><span class="hint">Certificates: each item's newest certificate, with every inspection signed since filled in${q || site ? ' (of the items shown)' : ''}. ✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span></details></div>
       </section>
       <section class="card wide" style="border-left:5px solid var(--yellow)"><h2>Schedule a job with this inventory</h2>
@@ -846,6 +867,7 @@
         m.querySelector('#rdYes').onclick = async () => { const why = m.querySelector('#rdWhy').value.trim(); m.remove();
           try { await saveRegEdit(c, it.k, { del:true, why }); S.regEd = null; render(); toast('Removed from ' + c.name + "'s list"); } catch(e){ console.error(e); toast('Could not save'); } }; };
     }
+    { const eb = $('regEditList'); if (eb) eb.onclick = () => regEditOpen(c, site); }
     { const tb = $('regTidy'); if (tb) tb.onclick = async () => { await loadDescCfg(true); const c = S.reg.clients.find(x => x.key === S.regCust); if (!c) return; S.regTidy = c.key; S.tidySel = null; render(); const cd = $('tidyCard'); if (cd) cd.scrollIntoView({ block:'start' }); };
       app.querySelectorAll('[data-tdk]').forEach(x => x.onchange = () => { if (x.checked) S.tidySel.add(x.dataset.tdk); else S.tidySel.delete(x.dataset.tdk); const g = $('tdGo'); if (g) g.textContent = 'Change ' + S.tidySel.size + ' ticked item' + (S.tidySel.size === 1 ? '' : 's'); });
       const ta = $('tdAll'), tn = $('tdNone'); if (ta) ta.onclick = () => { S.tidySel = null; render(); }; if (tn) tn.onclick = () => { S.tidySel = new Set(); render(); };
@@ -3027,6 +3049,7 @@
     if (S.tab === 'clients') buildReg();
     else if (!AUTOPRINT && !AUTOBACKUP){ let last = 0; try { last = Number(localStorage.getItem('bco-reg-built') || 0); } catch(e){} if (Date.now() - last > REG_AGE) setTimeout(() => { if (!S.regBusy) buildReg(true); }, 5000); }
     if (S.tab === 'mail') prepMail();
+    regEditBack();   // changes saved on Client inventories → ✎ Edit list
     if (S.tab === 'print'){ await prepPrint(); if (AUTOPRINT) runPrint(null, true); }
     if (AUTOBACKUP) autoBackup();
     try { const x = sessionStorage.getItem('bco-admin-export'); if (x){ sessionStorage.removeItem('bco-admin-export');

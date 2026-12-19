@@ -160,9 +160,11 @@
 (function(){
   'use strict';
   // ?paper=<id>: the office fills in a job that was done on paper (made in Admin → Paper jobs): the paper jobs only, kept apart from the technician's own
-  const PAPER = new URLSearchParams(location.search).get('paper') || '';
-  const LKEY = PAPER ? 'bco-paper' : 'bco-equipment';          // all equipment lists, kept on the phone too
-  const KIND = PAPER ? 'paper' : 'equipment';
+  // ?reg=<client key>: Admin → Client inventories → ✎ Edit list – the client's list in this same page (rule: README "Client inventories – edit like a job"); works like a paper job, kept on this computer only, saved back as the office's corrections
+  const REG = new URLSearchParams(location.search).get('reg') || '';
+  const PAPER = new URLSearchParams(location.search).get('paper') || (REG ? 'reg-' + REG : '');
+  const LKEY = REG ? 'bco-regedit' : PAPER ? 'bco-paper' : 'bco-equipment';          // all equipment lists, kept on the phone too
+  const KIND = REG ? 'regedit-local' : PAPER ? 'paper' : 'equipment';
   const EMB = /[?&]embed=1/.test(location.search);   // opened hidden by Admin: never use this computer's saved understudy
   const app = document.getElementById('app');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -290,7 +292,7 @@
     if (!l.sign && !l.paper){ const sx = schedOf(l); if (sx && sx.sign) l.sign = true; }
     if (isSignOnly(l)) stampSigns(l);
     stampList(l); l.savedAt = Date.now(); S.lists[l.id] = l; lsSave();
-    clearTimeout(saveT); const push = () => { pending = null; if (cloudOK()) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); };
+    clearTimeout(saveT); if (REG) return; const push = () => { pending = null; if (cloudOK()) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); };
     if (now) push(); else { pending = push; saveT = setTimeout(push, 1200); }
   }
   // leaving the page (back to the job, app closed) sends the last change straight away
@@ -306,7 +308,7 @@
   window.addEventListener('pageshow', e => { if (e.persisted) pickUpChanges(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pickUpChanges(); });
   async function syncCloud(){
-    if (!cloudOK()) return;
+    if (!cloudOK() || REG) return;
     try {
       try { const mk = await Cloud.getItem('eq-makes'); if (mk && Array.isArray(mk.list)){ const before = MAKES.length; MAKES = [...new Set([...mk.list, ...MAKES])]; try { localStorage.setItem('bco-eq-makes', JSON.stringify(MAKES)); } catch(e){} if (MAKES.length > mk.list.length) saveMakes(); if (MAKES.length !== before && S.view === 'list') render(); } } catch(e){}
       const remote = await Cloud.listKind(KIND); const seen = {};
@@ -905,6 +907,64 @@
     if (!(cur.rows || []).some(r => r.serial || r.desc)){ delete S.lists[cur.id]; if (cloudOK()) Cloud.deleteItem(docId(cur.id)); }
     S.cur = t; S.contNote = t.date; saveList(t, true); render(); window.scrollTo(0, 0); toast('Carrying on with the inventory from ' + niceDate(t.date));
   }
+  // ---------- Client inventories → ✎ Edit list (REG): the client's list in the job's own layout and rules; Safe / Unsafe with the after-repairs rules ----------
+  const REG_F = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'size'];
+  const regOrig = (l, r) => r && r.k && l.orig ? l.orig[r.k] : null;
+  function regUsers(l){ return (l.users || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))); }
+  // what changed against the client's list: [[item key, correction]] plus the problems that stop the save
+  function regDiff(l){ const out = [], bad = [], keys = new Set(), used = new Map();
+    (l.rows || []).forEach((r, i) => { if (!(r.serial || r.desc)) return; const s = UP(r.serial); if (s){ if (used.has(s)) bad.push('Item no ' + r.serial + ' is on the list twice (items ' + (used.get(s) + 1) + ' and ' + (i + 1) + ').'); else used.set(s, i); }
+      const o = regOrig(l, r), v = {}; REG_F.forEach(f => { v[f] = String(r[f] == null ? '' : r[f]).trim(); }); v.swl = v.swl.replace(',', '.'); v.len = v.len.replace(',', '.'); v.hol = v.hol.replace(',', '.');
+      const name = 'Item ' + (i + 1) + (r.serial ? ' (' + r.serial + ')' : '');
+      if (v.swl && !/^\d+(\.\d+)?$/.test(v.swl)) bad.push(name + ': SWL in kg, as a number (e.g. 2000).');
+      if (r.status === 'UNSAFE' && !String(r.reason || '').trim()) bad.push(name + ': say why it is unsafe.');
+      if (o){ keys.add(r.k); const set = {}; REG_F.forEach(f => { if (v[f] !== String(o[f] || '')) set[f] = v[f]; });
+        const rp = r.rp || {}, stCh = (r.status || '') !== (o.status || ''), whyCh = r.status === 'UNSAFE' && String(r.reason || '').trim() !== String(o.reason || '').trim(), rpCh = (rp.job || '') !== (o.rpJob || '') || (rp.by || '') !== (o.rpBy || '') || (stCh || whyCh) && (rp.date || '') !== (o.rpDate || '');
+        let repair = null;
+        if (stCh || whyCh || rpCh){ if (!rp.date) bad.push(name + ': fill in the date of the repair.'); const u = regUsers(l).find(z => z.uid === rp.by);
+          repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:rp.date || '', job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' }; }
+        if (Object.keys(set).length || repair) out.push([r.k, Object.assign({ set, del:false }, repair ? { repair } : {})]); }
+      else { const set = Object.assign({}, v, { site:l.location || '' }); Object.keys(set).forEach(f => { if (!set[f]) delete set[f]; });
+        const k = BC.regItemKey(set); if (Object.values(l.orig || {}).some(x => x.k === k) && !keys.has(k)) bad.push(name + ' is already on the list.');
+        out.push([k, { set, add:true, del:false }].concat([])); if (r.status) out[out.length - 1][1].repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:(r.rp && r.rp.date) || today(), job:(r.rp && r.rp.job) || '', by:(r.rp && r.rp.by) || '', byName:'' }; } });
+    Object.keys(l.orig || {}).forEach(k => { if (!keys.has(k) && !(l.rows || []).some(r => r.k === k && (r.serial || r.desc))) out.push([k, { del:true, why:'' }]); });
+    return { out, bad }; }
+  function regCard(l){ const d = regDiff(l), n = d.out.length;
+    return `<section class="card" style="gap:6px;background:#EAF1FB;border-color:#9DB6DE"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">✎ ${esc(l.customer)}'s inventory${l.location ? ' – ' + esc(l.location) : ''}</b><button type="button" class="btn secondary small" id="tidyList" style="width:auto">🧹 Tidy descriptions</button></div>
+      <span class="hint" style="font-size:13.5px">Edit, add or remove items the same way as on a job. Nothing changes on the client's list until you press <b>Save changes</b> – then the changes become the office's corrections (✎ on Client inventories shows who and when). Safe / Unsafe here is <b>after repairs</b>: fill in the repair date, job no and who repaired it.</span>
+      <span class="hint" style="font-size:13.5px;color:var(--navyDeep)">${n ? '<b>' + n + ' change' + (n === 1 ? '' : 's') + '</b> not saved yet.' : 'No changes yet.'}</span></section>`; }
+  function rpBox(l, r, i){ const o = regOrig(l, r), rp = r.rp || {}; if (!(r.serial || r.desc)) return '';
+    const stCh = o ? (r.status || '') !== (o.status || '') : !!r.status, show = stCh || rp.date || rp.job || rp.by || (r.status === 'UNSAFE' && o && String(r.reason || '').trim() !== String(o.reason || '').trim());
+    if (!show) return o && o.rpDate ? `<span class="hint">🔧 Repaired ${esc(niceDate(o.rpDate))}${o.rpJob ? ' · job ' + esc(o.rpJob) : ''}${o.rpByName ? ' · by ' + esc(o.rpByName) : ''}</span>` : '';
+    return `<div style="padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px"><b style="color:var(--navyDeep)">🔧 After repairs</b>
+      <div class="grid2"><div class="field"><label for="rpd${i}">Repaired on</label><input id="rpd${i}" type="date" data-rpd="${i}" value="${esc(rp.date || '')}" max="${today()}"></div>
+      <div class="field"><label for="rpj${i}">Repair job no</label><input id="rpj${i}" data-rpj="${i}" value="${esc(rp.job || '')}" placeholder="e.g. C125400N" autocapitalize="characters" style="text-transform:uppercase"></div></div>
+      <div class="field"><label for="rpb${i}">Repaired by</label><select id="rpb${i}" data-rpb="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%"><option value="">–</option>${regUsers(l).map(u => `<option value="${esc(u.uid)}" ${rp.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div>`; }
+  function regBar(l){ const n = regDiff(l).out.length;
+    return `<div class="bar" style="flex-direction:column;align-items:center;gap:6px"><div class="row" style="width:100%;max-width:560px;gap:8px"><button class="btn primary" id="regSave" style="flex:2" ${n ? '' : 'disabled'}>💾 Save ${n ? n + ' change' + (n === 1 ? '' : 's') : 'changes'}</button><button class="btn secondary" id="regUndo" style="flex:1" ${n ? '' : 'disabled'}>Undo all</button></div></div>`; }
+  function regWire(l){
+    app.querySelectorAll('[data-rpd],[data-rpj],[data-rpb]').forEach(x => x.onchange = () => { const i = +(x.dataset.rpd || x.dataset.rpj || x.dataset.rpb), r = l.rows[i]; r.rp = r.rp || {};
+      if (x.dataset.rpd != null) r.rp.date = x.value; else if (x.dataset.rpj != null) r.rp.job = x.value.trim().toUpperCase(); else r.rp.by = x.value; saveList(l); render(); });
+    const sv = document.getElementById('regSave'); if (sv) sv.onclick = () => { const d = regDiff(l);
+      if (d.bad.length) return modal(`<div style="font-size:16px;font-weight:700">Fix these first</div><ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.5">${d.bad.map(t => '<li>' + esc(t) + '</li>').join('')}</ul><button class="btn primary" id="mOk">OK</button>`).querySelector('#mOk').onclick = e => e.target.closest('.modal').remove();
+      try { localStorage.setItem('bco-regedit-out', JSON.stringify({ key:l.regKey, name:l.customer, at:Date.now(), patches:d.out })); } catch(e){ return toast('Could not save on this computer'); }
+      delete S.lists[l.id]; lsSave(); location.href = '../admin/'; };
+    const un = document.getElementById('regUndo'); if (un) un.onclick = () => confirmBox('Undo all the changes to ' + l.customer + "'s list?", 'Undo all', () => { delete S.lists[l.id]; lsSave(); startReg(true); });
+    app.querySelectorAll('a[data-back]').forEach(a => a.addEventListener('click', ev => { if (!regDiff(l).out.length) return; ev.preventDefault(); ev.stopImmediatePropagation();
+      confirmBox('Leave without saving? The ' + regDiff(l).out.length + ' change(s) stay on this computer until you come back or undo them.', 'Leave', () => { location.href = '../admin/'; }); }, true)); }
+  async function startReg(fresh){
+    let src = null; try { src = JSON.parse(localStorage.getItem('bco-regedit-in') || 'null'); } catch(e){}
+    if (!src || src.key !== REG){ app.innerHTML = head('Client inventories', 'Not found', backBtn('../admin/', 'Back to Admin')) + '<main><div class="empty">Open the client from Admin → Client inventories → ✎ Edit list.</div></main>'; return; }
+    const id = 'reg-' + REG; let l = S.lists[id];
+    if (fresh || !l || l.srcAt !== src.at){
+      const orig = {}, rows = (src.items || []).map((it, n) => { const r = { id:'k' + n + '-' + String(it.k).replace(/[^\w]+/g, '').slice(0, 24), k:it.k, status:it.status || '', reason:it.reason || '' };
+        REG_F.forEach(f => { r[f] = it[f] || ''; }); if (it.report) r.report = { no:String(it.report) }; if (it.nf) r.nf = it.nf;
+        orig[it.k] = Object.assign({ k:it.k, status:it.status || '', reason:it.reason || '', rpDate:(it.repair && it.repair.date) || '', rpJob:(it.repair && it.repair.job) || '', rpBy:(it.repair && it.repair.by) || '', rpByName:(it.repair && it.repair.byName) || '' }, ...REG_F.map(f => ({ [f]:it[f] || '' })));
+        if (it.repair) r.rp = { date:it.repair.date || '', job:it.repair.job || '', by:it.repair.by || '' };
+        return r; });
+      l = { id, reg:true, paper:true, regKey:REG, customer:src.name, location:src.site || '', job:'', date:today(), srcAt:src.at, users:src.users || [], orig, rows };
+      S.lists[id] = l; lsSave(); }
+    S.cur = l; S.active = { paper:true, reg:true, date:today(), customer:l.customer, site:l.location }; S.profile = { name:'', signature:'', lmi:'' }; S.view = 'list'; render(); window.scrollTo(0, 0); }
   function contCard(l){
     const from = S.contNote || (S.active && l.date && l.date < S.active.date ? l.date : '');
     if (from) return `<section class="card" style="background:#EAF6EE;border-color:#BFE3CB"><b>Carrying on with the inventory from ${esc(niceDate(from))}</b><div class="hint">Everything filled in then is here; today's work is added to it. Reports keep their numbers.</div></section>`;
@@ -929,17 +989,17 @@
     const LOCS = locsOf(l); const cur = l.curLoc || ''; const show = (r) => !cur || (cur === '__none' ? !r.loc : r.loc === cur);
     const cnt = v => (l.rows || []).filter(r => v === '__none' ? !r.loc : r.loc === v).length;
     const sel = S.sel || null; const OPEN = openSet(); (l.rows || []).forEach(r => { if (!r.id) r.id = rowId(); });
-    return head((isSup(l) ? 'Supply · ' : PAPER ? 'Paper job · ' : '') + 'Job ' + (l.job || '–') + ' · ' + niceDate(l.date), "Client's inventory", PAPER ? backBtn('../admin/', 'Back to Admin') : backBtn('../timesheet/', 'Back to the time sheet'),
-        PAPER ? '' : `<button class="ib" id="toInv" aria-label="All client inventories">${ICON.list}</button>`) + `<main class="wide">
-      ${isSup(l) ? `<section class="card" style="gap:4px;background:#E8F3EC;border-color:#15703a"><b>📦 Supply – new equipment for ${esc(l.customer || 'the client')}</b><span class="hint" style="font-size:13.5px">Add each item supplied: choose the description from the list, then the manufacturer, SWL (and length or HOL). New items start as <b>Safe</b> and get the client's next item number – change it if needed. Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved</span>'}, dated ${esc(niceDate(l.date))}. The items join ${esc(l.customer || 'the client')}'s inventory (Admin → Client inventories). Not in the print run – download below.</span>${updLine(l)}
+    return (REG ? head('Client inventories · editing the list', l.customer || "Client's inventory", backBtn('../admin/', 'Back to Admin')) : head((isSup(l) ? 'Supply · ' : PAPER ? 'Paper job · ' : '') + 'Job ' + (l.job || '–') + ' · ' + niceDate(l.date), "Client's inventory", PAPER ? backBtn('../admin/', 'Back to Admin') : backBtn('../timesheet/', 'Back to the time sheet'),
+        PAPER ? '' : `<button class="ib" id="toInv" aria-label="All client inventories">${ICON.list}</button>`)) + `<main class="wide">
+      ${REG ? regCard(l) : isSup(l) ? `<section class="card" style="gap:4px;background:#E8F3EC;border-color:#15703a"><b>📦 Supply – new equipment for ${esc(l.customer || 'the client')}</b><span class="hint" style="font-size:13.5px">Add each item supplied: choose the description from the list, then the manufacturer, SWL (and length or HOL). New items start as <b>Safe</b> and get the client's next item number – change it if needed. Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved</span>'}, dated ${esc(niceDate(l.date))}. The items join ${esc(l.customer || 'the client')}'s inventory (Admin → Client inventories). Not in the print run – download below.</span>${updLine(l)}
         <div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">${l.paperType ? 'Lifting machinery:' : '<b style="color:var(--bad)">Choose for the lifting machinery:</b>'}</span>${[['INSPECTION', 'Inspection'], ['LOAD TEST', 'Load test']].map(([k, t]) => `<button type="button" class="btn ${l.paperType === k ? 'primary' : 'secondary'} small" data-ptype="${k}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>
         ${l.paperType === 'LOAD TEST' ? `<div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Inspections:</span>${[[6, '6 monthly'], [3, '3 monthly']].map(([n, t]) => `<button type="button" class="btn ${(Number(l.freq) === 3 ? 3 : 6) === n ? 'primary' : 'secondary'} small" data-pfreq="${n}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>` : ''}</section>`
       : PAPER ? `<section class="card" style="gap:4px;background:#FFF8D6;border-color:#F5B826"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">📝 Paper job – typed in by the office</b>${l.signoff ? '' : '<button type="button" class="btn secondary small" id="tidyList" style="width:auto">🧹 Tidy descriptions &amp; groups</button>'}</div><span class="hint" style="font-size:13.5px">Certificates in the name of <b>${esc(l.tech || '–')}</b>${l.techLmi ? ' – LMI ' + esc(l.techLmi) + ', no understudy' : ''}${l.techSig ? ' (with their signature)' : ' – <span style="color:var(--bad)">no signature saved for this technician</span>'}, dated ${esc(niceDate(l.date))}. Not in the print run – download below.${l.gtech && Object.keys(l.gtech).length ? '<br>Other technicians: ' + Object.entries(l.gtech).map(([g, id]) => `<b>${esc((l.techsx[id] || {}).name || '')}</b> (${esc(gname(l, g))})`).join(', ') : ''} <i>Another technician did a group? Pick them at the top of that group (👷).</i></span>${updLine(l)}
         ${l.paperType === 'LOAD TEST' ? `<div class="field" style="margin-top:4px"><label for="ptJob">Previous test date for the whole job <span style="font-weight:400">(as on the paper – an item can have its own)</span></label><input id="ptJob" value="${esc(l.prevTest || '')}" placeholder="e.g. 14/05/2025 or May 2025"></div>` : ''}
         <div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">${l.paperType ? 'Lifting machinery:' : '<b style="color:var(--bad)">Choose for the lifting machinery:</b>'}</span>${[['INSPECTION', 'Inspection'], ['LOAD TEST', 'Load test']].map(([k, t]) => `<button type="button" class="btn ${l.paperType === k ? 'primary' : 'secondary'} small" data-ptype="${k}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>
         ${l.paperType === 'LOAD TEST' ? `<div class="row" style="gap:8px;margin-top:4px"><span class="hint" style="align-self:center">Inspections:</span>${[[6, '6 monthly'], [3, '3 monthly']].map(([n, t]) => `<button type="button" class="btn ${(Number(l.freq) === 3 ? 3 : 6) === n ? 'primary' : 'secondary'} small" data-pfreq="${n}" style="width:auto;padding:0 14px">${t}</button>`).join('')}</div>` : ''}</section>` : ''}
-      ${contCard(l)}
-      ${(() => { const F = folds(); if (F.jd == null) F.jd = false;
+      ${REG ? '' : contCard(l)}
+      ${REG ? '<div style="display:none">' : ''}${(() => { const F = folds(); if (F.jd == null) F.jd = false;
         const sum = [l.customer, 'Job ' + (l.job || '–'), niceDate(l.date), l.location].filter(Boolean).map(esc).join(' · ');
         return `<button type="button" class="fold jdh" data-fold="jd" aria-expanded="${!!F.jd}"><span>Job details &amp; understudy</span>${(() => { const u = utOf(l), utMiss = needsUt(l) && !(u.name && u.sig); return `<span class="n${l.location && !utMiss ? ' full' : ''}"${utMiss ? ' style="background:#FDECEA;color:#B42318"' : ''}>${!l.location ? 'Site to fill in' : utMiss ? 'Understudy to fill in' : '✓ Done'}</span>`; })()}<span class="fch">${F.jd ? '▾' : '▸'}</span></button>
           ${F.jd ? '' : `<div class="hint" style="margin:-4px 4px 4px">${sum}</div>`}<div ${F.jd ? '' : 'style="display:none"'}>`; })()}
@@ -952,7 +1012,7 @@
         <div class="field"><label for="fLoc">Site</label><input id="fLoc" value="${esc(l.location)}" placeholder="e.g. Ceres factory"></div>
       </section>
       ${utCard(l)}
-      </div>
+      </div>${REG ? '</div>' : ''}
       ${(() => { const F = folds(), on = !!F.loc || !!sel; const nl = LOCS.length;
         return `<button type="button" class="fold" data-fold="loc" aria-expanded="${on}"><span>Locations</span><span class="n${cur ? ' full' : ''}">${cur ? (cur === '__none' ? 'No location' : esc(cur)) : nl ? nl + (nl === 1 ? ' place' : ' places') : 'None yet'}</span><span class="fch">${on ? '▾' : '▸'}</span></button>`; })()}
       <section class="card" style="gap:10px;${folds().loc || sel ? '' : 'display:none'}">
@@ -980,9 +1040,10 @@
           ${summary}
           ${r.nf && !r.status ? `<div class="from" style="background:#DCE8FB;color:#0B3575"><span><b>Not found on ${esc(niceDate(r.nf))}</b> – look for it. Found? Mark it <b>Safe</b> or <b>Unsafe</b>.</span></div>` : r.office && !r.status ? `<div class="from" style="background:#FFF3B0;color:var(--navyDeep)"><span>Loaded by the office – check it and mark <b>Safe</b> or <b>Unsafe</b></span></div>` : ''}
           ${r.note ? `<span class="hint"><b>Office note:</b> ${esc(r.note)}</span>` : ''}
-          ${PAPER && isForklift(r) && !paperInsp(l) ? flPaperBox(r, i) : ''}
-          ${PAPER && !isSup(l) && !paperInsp(l) && (isForklift(r) || (isCertItem(r) && !isInspCert(r))) ? prevBox(l, r, i) : ''}
-          ${PAPER && !isSup(l) && (isForklift(r) || isManCage(r) || (isCertItem(r) && !isInspCert(r))) ? `<div class="field"><label for="rp${i}">Report number <span style="font-weight:400">(from the paper, if there is one – e.g. CR7101.1, F7101.2, MC7101.1)</span></label><input id="rp${i}" data-rep="${i}" value="${esc((r.report && r.report.no) || '')}" autocapitalize="characters" placeholder="Leave empty if there is no report"></div>` : ''}
+          ${REG && rep ? `<div class="repno"><span class="k">Report nr</span><span class="rn">${esc(rep.no)}</span><span class="rt">last report</span></div>` : ''}
+          ${PAPER && !REG && isForklift(r) && !paperInsp(l) ? flPaperBox(r, i) : ''}
+          ${PAPER && !REG && !isSup(l) && !paperInsp(l) && (isForklift(r) || (isCertItem(r) && !isInspCert(r))) ? prevBox(l, r, i) : ''}
+          ${PAPER && !REG && !isSup(l) && (isForklift(r) || isManCage(r) || (isCertItem(r) && !isInspCert(r))) ? `<div class="field"><label for="rp${i}">Report number <span style="font-weight:400">(from the paper, if there is one – e.g. CR7101.1, F7101.2, MC7101.1)</span></label><input id="rp${i}" data-rep="${i}" value="${esc((r.report && r.report.no) || '')}" autocapitalize="characters" placeholder="Leave empty if there is no report"></div>` : ''}
           ${!PAPER && isForklift(r) ? `<div class="flbar"><span>${FL} ${isStacker(r) ? 'Electric stacker' : 'Forklift'} – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-flopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-flopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
           ${!PAPER && isManCage(r) ? `<div class="flbar"><span>🧺 Man cage – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-mcopen="${i}">Inspection</button></div></div>` : ''}
           ${!PAPER && isPalletTruck(r) ? `<div class="flbar"><span>🛒 Pallet truck – open a report</span><div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="flb" data-ptopen="${i}" data-type="INSPECTION">Inspection</button><button type="button" class="flb" data-ptopen="${i}" data-type="LOAD TEST">Load test</button></div></div>` : ''}
@@ -1004,23 +1065,25 @@
               <div class="mkSug" id="mks${i}" role="listbox" aria-label="Manufacturers"></div></div>
             <div class="field"><label for="w${i}">SWL (kg)</label><div style="position:relative"><input id="w${i}" data-f="swl" value="${esc(r.swl)}" inputmode="decimal" placeholder="e.g. 2000" style="padding-right:40px" ${ro}><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">kg</span></div></div>
           </div>
-          ${(r.serial || r.desc) ? (() => { const auto = groupAuto(r), keys = [...new Set((l.rows || []).filter(x => x.serial || x.desc).map(groupOf).concat(auto, (DESC_CFG && DESC_CFG.groups) || []))].sort((a, b) => gname(l, a).localeCompare(gname(l, b)));
+          ${REG && (r.serial || r.desc) ? `<span class="hint">Group: <b>${esc(gname(l, groupAuto(r)))}</b> (from the description – ⚙ Settings → Descriptions)</span>` : ''}
+          ${!REG && (r.serial || r.desc) ? (() => { const auto = groupAuto(r), keys = [...new Set((l.rows || []).filter(x => x.serial || x.desc).map(groupOf).concat(auto, (DESC_CFG && DESC_CFG.groups) || []))].sort((a, b) => gname(l, a).localeCompare(gname(l, b)));
             return `<div class="field"><label for="gs${i}">Group</label><select id="gs${i}" data-grpsel="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%">
               <option value="__auto" ${!r.grp ? 'selected' : ''}>Automatic – ${esc(gname(l, auto))}</option>${keys.filter(k => k !== auto).map(k => `<option value="${esc(k)}" ${r.grp === k ? 'selected' : ''}>${esc(gname(l, k))}</option>`).join('')}
               <option value="__new">+ New group…</option></select></div>`; })() : ''}
           ${isFallArrest(r) ? `<div class="grid2"><div class="field"><label for="hol${i}">Height of lift (m)</label><div style="position:relative"><input id="hol${i}" data-f="hol" value="${esc(r.hol || '')}" inputmode="decimal" placeholder="e.g. 10" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
           ${isSling(r) ? `<div class="grid2"><div class="field"><label for="ln${i}">Length (m)</label><div style="position:relative"><input id="ln${i}" data-f="len" value="${esc(r.len || '')}" inputmode="decimal" placeholder="e.g. 3" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
           ${isBeam(r) ? deflBox(r, i) : ''}
-          ${isSignOnly(l) ? signLine(l, r, i) : certLine(l, r, i)}
+          ${REG ? '' : isSignOnly(l) ? signLine(l, r, i) : certLine(l, r, i)}
           <div class="field"><span style="font-size:12.5px;font-weight:600;color:var(--label)" id="stl${i}">Condition</span>
             <div class="row" role="group" aria-labelledby="stl${i}">
               <button type="button" class="st${r.status === 'SAFE' ? ' on-safe' : ''}" data-st="${i}" data-v="SAFE" aria-pressed="${r.status === 'SAFE'}">✓ Safe</button>
               <button type="button" class="st${r.status === 'UNSAFE' ? ' on-unsafe' : ''}" data-st="${i}" data-v="UNSAFE" aria-pressed="${r.status === 'UNSAFE'}">✕ Unsafe</button></div></div>
           ${r.status === 'REFURB' ? '<span class="hint" style="margin-top:-4px">Goes for refurbishment – no certificate (N/A). Mark it Safe after the refurbishment and test.</span>' : ''}
           ${r.status === 'UNSAFE' ? `<div class="field"><label for="u${i}" style="color:var(--bad)">Why is it unsafe? (required)</label><textarea id="u${i}" data-f="reason" rows="2" placeholder="e.g. Hook latch missing, chain stretched">${esc(r.reason)}</textarea></div>
-            ${r.photo ? `<img class="photo" id="ph${i}" data-pid="${esc(r.photo)}" alt="Photo of the defect on item ${i+1}">` : ''}
+            ${REG ? '' : `${r.photo ? `<img class="photo" id="ph${i}" data-pid="${esc(r.photo)}" alt="Photo of the defect on item ${i+1}">` : ''}
             <div class="row"><label class="btn secondary small" style="flex:1;cursor:pointer">📷 ${r.photo ? 'Retake photo' : 'Take photo'}<input type="file" accept="image/*" capture="environment" data-photo="${i}" style="display:none"></label><label class="btn secondary small" style="flex:1;cursor:pointer">🖼 From gallery<input type="file" accept="image/*" data-photo="${i}" style="display:none"></label>
-              ${r.photo ? `<button type="button" class="btn secondary small" data-nophoto="${i}" style="color:var(--bad);border-color:var(--bad)">Remove photo</button>` : ''}</div>` : ''}
+              ${r.photo ? `<button type="button" class="btn secondary small" data-nophoto="${i}" style="color:var(--bad);border-color:var(--bad)">Remove photo</button>` : ''}</div>`}` : ''}
+          ${REG ? rpBox(l, r, i) : ''}
           ${rep && !PAPER ? `<div class="repno"><span class="k">Report nr</span><span class="rn">${esc(rep.no)}${rep.cert ? ' · Cert ' + esc(certNoOf(l, i)) : ''}</span><span class="rt">${esc(rep.type)}</span></div>` : ''}
           </div>`; };
         // To do / Completed: an item is completed once it is marked Safe, or Unsafe with a reason
@@ -1036,6 +1099,7 @@
         // tackle, slings, harnesses and other small equipment (no report needed): mark the whole group Safe in one go
         // the actions at the top of an open group: rename it (this job), mark all Safe
         const bulkBtn = (k, g, rs) => { const n = k === 'todo' ? rs.filter(([r]) => canBulk(r)).length : 0;
+          if (REG) return '';
           return `<div class="gbulk">${n >= 2 ? `<button type="button" class="btn secondary small" data-allsafe="${esc(g)}">✓ Mark all ${n} Safe</button>` : ''}<button type="button" class="btn secondary small gren" data-gren="${esc(g)}">✎ Rename group</button>${gTechPick(g)}</div>`; };
         // big inventories: an open group shows its items a page at a time (rule: README "Inventory – big lists in pages"), so the phone stays quick
         const PAGE = 10; S.more = S.more || {};
@@ -1049,7 +1113,7 @@
         const box = (k, ttl, list, cls) => { const on = !!q || !!F[k]; return `<div class="folder ${cls}"><button type="button" class="fh" data-fold="${k}" aria-expanded="${on}">${ttl}<span class="c">${list.length}</span><span class="fch">${on ? '▾' : '▸'}</span></button>
           ${on ? (grp(k, list) || `<div class="empty" style="margin:6px 0">${q ? 'No matching items here.' : k === 'todo' ? 'Nothing left to do – every item is marked.' : 'Items move here once they are marked Safe or Unsafe.'}</div>`) : ''}</div>`; };
         // progress and ▶ Next item (rule: README "Inventory – progress and Next item"): how far the job is, and one tap to the next item to do
-        const prog = (() => { if (q || S.sel) return ''; const tot = all0.length, dn = all0.filter(([r]) => itemDone(r)).length, pc = tot ? Math.round(dn * 100 / tot) : 0;
+        const prog = (() => { if (q || S.sel || REG) return ''; const tot = all0.length, dn = all0.filter(([r]) => itemDone(r)).length, pc = tot ? Math.round(dn * 100 / tot) : 0;
           const todo0 = all0.filter(([r]) => !itemDone(r)), first = (groupRows(todo0)[0] || [null, []])[1][0], nx = first && first[0];
           return `<div class="iprog" style="margin:2px 0 8px"><div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin:0 2px 4px"><span>${dn} of ${tot} done</span><span>${pc}%</span></div>
             <div style="height:10px;border-radius:6px;background:#E3E8F0;overflow:hidden" role="progressbar" aria-valuemin="0" aria-valuemax="${tot}" aria-valuenow="${dn}" aria-label="Items done"><div style="height:100%;width:${pc}%;background:${dn === tot ? 'var(--ok,#2E7D32)' : 'var(--yellow)'}"></div></div>
@@ -1070,6 +1134,7 @@
         <button class="btn secondary" id="selSet" ${sel.size ? '' : 'disabled'} style="flex:1">📍 Location</button>
         <button class="btn secondary" id="selDel" ${sel.size ? '' : 'disabled'} style="flex:1;color:var(--bad);border-color:var(--bad)">🗑 Remove</button></div>
         <span class="hint">Tap items to select or deselect them.</span></div>` :
+    REG ? regBar(l) :
     !S.dlOpen ? `<div class="bar" style="padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))"><button type="button" id="dlTog" aria-expanded="${!!S.dlOpen}" style="border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);font-weight:800;font-size:14px;font-family:inherit;padding:8px 18px;cursor:pointer">⬇ Downloads ${S.dlOpen ? '▾' : '▴'}</button></div>` :
     PAPER ? `<div class="bar" style="flex-direction:column;align-items:center;gap:4px"><button type="button" id="dlTog" aria-expanded="${!!S.dlOpen}" style="border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);font-weight:800;font-size:14px;font-family:inherit;padding:8px 18px;cursor:pointer">⬇ Downloads ${S.dlOpen ? '▾' : '▴'}</button><button class="btn navy" id="certOnly">${ICON.pdf} Certificates PDF</button>
       <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center"><button type="button" id="pdfOnly" style="border:0;background:none;color:var(--navy);font-weight:700;font-size:12.5px;font-family:inherit;padding:2px;cursor:pointer">Inventory PDF</button>
@@ -1664,7 +1729,11 @@
     app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const i = Number(b.dataset.del); const r = l.rows[i];
       const go = () => { if (r && r.id){ l.del = l.del || {}; l.del[r.id] = Date.now(); } l.rows.splice(i, 1); saveList(l); render(); };
       if (r.serial || r.desc) confirmBox('Remove item ' + (i + 1) + (r.serial ? ' (' + r.serial + ')' : '') + ' from this list?', 'Remove', go); else go(); });
-    app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const i = Number(b.dataset.st); const r = l.rows[i]; r.status = r.status === b.dataset.v ? '' : b.dataset.v; if (r.status) r.at = (S.active && S.active.date) || today(); else delete r.at; if (itemDone(r)){ openSet().delete(r.id); keepOpen(); toast('Item ' + (i + 1) + ' → Completed'); } saveList(l); render();
+    if (REG) regWire(l);
+    app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const i = Number(b.dataset.st); const r = l.rows[i];
+      if (REG){ if (r.status === b.dataset.v) return; r.status = b.dataset.v; if (r.status === 'SAFE') r.reason = ''; const o = regOrig(l, r); r.rp = r.rp || {}; if (o && o.status !== r.status && !r.rp.date) r.rp.date = today(); saveList(l); render();
+        if (r.status === 'UNSAFE'){ const u = document.getElementById('u' + i); if (u){ u.scrollIntoView({ block:'center' }); if (!u.value) u.focus(); } } return; }
+      r.status = r.status === b.dataset.v ? '' : b.dataset.v; if (r.status) r.at = (S.active && S.active.date) || today(); else delete r.at; if (itemDone(r)){ openSet().delete(r.id); keepOpen(); toast('Item ' + (i + 1) + ' → Completed'); } saveList(l); render();
       if (r.status === 'UNSAFE'){ const u = document.getElementById('u' + i); if (u){ u.scrollIntoView({ block:'center' }); if (!u.value) u.focus(); } } });
     app.querySelectorAll('[data-photo]').forEach(inp => inp.onchange = async () => { const i = Number(inp.dataset.photo); const f = inp.files && inp.files[0]; if (!f) return;
       try { toast('Saving photo…'); const data = await shrinkPhoto(f); const r = l.rows[i]; if (!r.id) r.id = rowId(); const pid = (l.id + '_' + r.id).replace(/[^\w\-]+/g, '_'); photoPut(pid, data); r.photo = pid; saveList(l, true); render(); toast('Photo saved'); }
@@ -2389,6 +2458,7 @@
     lsLoad(); S.profile = BC.cachedProfile();
     if (!S.profile && window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey){ BC.goHome(); return; }
     refreshSuggestions();
+    if (REG){ await BC.requireUser(); await startReg(); return; }
     if (PAPER){ await startPaper(); return; }
     try { BC.loadTechs().then(() => { if (S.view === 'list') render(); }).catch(() => {}); } catch(e){}   // the 👷 group technician list
     S.active = activeJob();
