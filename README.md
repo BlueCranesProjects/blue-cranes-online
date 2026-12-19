@@ -262,6 +262,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Tidy marks on Client inventories (rule)
 - Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
 
+## Client inventories – after replacement (rule)
+- 19 Dec 2026: items under the condemned rule (BC.isNoRepair: lifting tackle, slings, harnesses, lanyards, fall arrestors – the same test as condemned) can't be repaired, so the after-repairs box says replace (BC.rpWords): 🔁 After replacement, Replaced on, Replacement job no, Replaced by, 📄 Replacement cert, file name …_replaced_<date>. It has New item no and New manufacturer boxes (they change the item's own item no and make); the repair record keeps oldNo / oldMake and the list shows "🔁 Replaced <old no> <date> (was <old make>)". Same in Admin's ✎ Edit box and on the ✎ Edit list page. Repairable equipment keeps 🔧 After repairs. Tests: tests/browser/reg-edit.test.js, repaired.test.js.
+
 ## Easier screens, 19 Dec (rule)
 - Home – one Reports tile: the report tools (href with ?reports=1) sit behind one Reports tile that opens a list of links (remembered per tab in sessionStorage bco-rep-open).
 - Admin – Jobs list: the Time column shows only when a job on the list has a planned time. The search box has one magnifier (the box's own icon; no 🔍 in the placeholder).
