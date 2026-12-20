@@ -574,6 +574,8 @@ Everything for a person is under `users/{uid}/items/`:
 ## Home – Today card (rule)
 - The Home screen (where admins land; technicians go straight to the time sheet) starts with a 📅 Today card read from the time sheet on the phone: not started → jobs planned + Start day; a job not done → Busy with + Continue job (+ Client's inventory when it is the active job); the rest done → Next job; all done → End day; sheet submitted → Day ended (18 Dec 2026). Test: tests/browser/easy-start.test.js.
 
+- "Jobs planned" uses the same rule as the time sheet (BC.onDay): a job's own date, its planned working days that are not past its last worked day, or a job continued to today. Finished jobs and multi-day jobs whose days are over never count.
+
 ## Start of day – vehicle and odometer (rule)
 - With no vehicles saved there is only the box to type a registration (the list is hidden). The first odometer reading is filled in from the last earlier sheet of the same vehicle (its closing reading, else its highest job reading), else the last sheet's; picking another vehicle fills in its reading unless one was typed (18 Dec 2026).
 

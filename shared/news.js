@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'20 Dec (G)', tech:[
+    '📅 Today card on the home screen: only counts the jobs that are really on today – finished jobs that ran over several days no longer show as planned.' ], office:[
+    '📅 Today card on the home screen: only counts the jobs that are really on today – finished jobs that ran over several days no longer show as planned.' ] },
   { v:'20 Dec (F)', office:[
     '📱 Needs attention on the phone: each job button sits on its own row and grows with its text – no more overlapping.',
     '🏭 Manufacturers: A–Z under letter headings, neat rows, a Find a make… box and the number of makes.' ] },
