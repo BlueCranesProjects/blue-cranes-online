@@ -64,6 +64,20 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
     const cb = await p.innerText('main'); check('…and its list shows Replaced S1 … (was CROSBY) and 📄 Replacement cert', /Replaced S1 .*\(was CROSBY\)/.test(cb) && /Replacement cert/.test(cb), '');
     if (SH) await p.locator('#rpBox').screenshot({ path:SH + '/re-admin-replace.png' }); }
   await p.evaluate(() => document.getElementById('reCancel').click()); await p.waitForTimeout(300);
+  // the edit box follows the job's rules: Manufacturer, CAPITALS, Length only for slings, Size only for eye bolts
+  const edOpen = async k => { await p.evaluate(k => { const b = [...document.querySelectorAll('[data-regedit="' + k + '"]')].find(x => x.offsetParent) || document.querySelector('[data-regedit="' + k + '"]'); b.click(); }, k); await p.waitForTimeout(600); };
+  await edOpen('S:CB1');
+  { const lab = await p.innerText('label[for="reMake"]'), len = await p.$('#reLen'), tt = await p.evaluate(() => getComputedStyle(document.getElementById('reMake')).textTransform), ml = await p.$$eval('#reMakes option', o => o.length);
+    check('edit box on a chain block: Manufacturer (with the makes list), capitals, no Length box', /Manufacturer/.test(lab) && !len && tt === 'uppercase' && ml > 20, [lab, !!len, tt, ml].join(' ')); }
+  await p.fill('#reDesc', 'eye bolt'); await p.locator('#reDesc').dispatchEvent('change'); await p.waitForTimeout(400);
+  { const sz = await p.$('#reSize'), len = await p.$('#reLen'); check('description changed to an eye bolt: Size (thread) comes, still no Length', !!sz && !len, ''); }
+  await p.evaluate(() => document.getElementById('reCancel').click()); await p.waitForTimeout(300);
+  await edOpen('S:W1');
+  { const len = await p.$('#reLen'), lab = len ? await p.innerText('label[for="reLen"]') : ''; check('edit box on a web sling: Length (m)', !!len && /Length/.test(lab), lab); }
+  if (SH){ await p.setViewportSize({ width:1000, height:900 }); await p.waitForTimeout(300); await p.evaluate(() => { document.getElementById('reSerial').scrollIntoView(); window.scrollBy(0, -120); }); await p.screenshot({ path:SH + '/re-form.png' }); await p.setViewportSize({ width:420, height:900 }); await p.waitForTimeout(300); }
+  await p.fill('#reMake', 'bidsbury'); await p.evaluate(() => document.getElementById('reSave').click()); await p.waitForTimeout(2000);
+  { const d1 = await p.evaluate(() => window.Cloud.getItem(BC.regEditDocId('EDIT FOODS'))), e1 = (d1.items || {})['S:W1'] || {};
+    check('saved in capitals, and only what changed (no empty length / size)', e1.set && e1.set.make === 'BIDSBURY' && !('size' in e1.set) && !('hol' in e1.set) && Object.keys(e1.set).length === 1, JSON.stringify(e1.set)); }
   // Admin's own ✎ Edit: a replacement with a new item no and make keeps the old ones on record
   await p.evaluate(() => { const b = [...document.querySelectorAll('[data-regedit="S:NEW9"]')].find(x => x.offsetParent) || document.querySelector('[data-regedit="S:NEW9"]'); b.click(); }); await p.waitForTimeout(600);
   await p.evaluate(() => document.querySelector('[data-rpst="UNSAFE"]').click()); await p.waitForTimeout(300); await p.evaluate(() => document.querySelector('[data-rpst="SAFE"]').click()); await p.waitForTimeout(300);

@@ -34,34 +34,34 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   check('each item has ✎ Edit, and there is ＋ Add item', await p.locator('[data-regedit]:visible').count() === 3 && await p.isVisible('#regAdd'));
   // ---- correct SW-001 ----
   await p.locator('tbody tr', { hasText:'SW-001' }).locator('[data-regedit]').click(); await p.waitForTimeout(300);
-  check('✎ Edit opens the form with the item\'s details', (await p.inputValue('#reSerial')) === 'SW-001' && (await p.inputValue('#reSwl')) === '1000' && (await p.inputValue('#reLoc')) === 'Workshop' && (await p.inputValue('#reMake')) === 'Yale');
+  check('✎ Edit opens the form with the item\'s details', (await p.inputValue('#reSerial')) === 'SW-001' && (await p.inputValue('#reSwl')) === '1000' && (await p.inputValue('#reLoc')) === 'WORKSHOP' && (await p.inputValue('#reMake')) === 'YALE');
   await setF('reSwl', '2000'); await setF('reLoc', 'Bay 2'); await setF('reMake', 'Kito');
   await p.screenshot({ path:path.join(SHOTS, 'regedit-1-form.png'), fullPage:true });
   await p.click('#reSave'); await p.waitForTimeout(2500);
   let t = await row(p, 'SW-001');
-  check('saved: SW-001 shows the new SWL, make and location, marked "Corrected by Office Admin"', /Kito/.test(t) && /2 TON/.test(t) && /Bay 2/.test(t) && /✎ Corrected by Office Admin/.test(t), t);
+  check('saved: SW-001 shows the new SWL, make and location, marked "Corrected by Office Admin"', /KITO/i.test(t) && /2 TON/.test(t) && /Bay 2/i.test(t) && /✎ Corrected by Office Admin/.test(t), t);
   { const u = await p.innerText('[data-regupd]'); check('after a correction: "Updated <today>, <time> by Office Admin" on the client\'s page', /🕓 Updated \d{1,2} \w{3} \d{4}, \d\d:\d\d by Office Admin/.test(u), u); }
   await p.click('#regBack'); await p.waitForTimeout(300);
   { const u = await p.locator('[data-regc]', { hasText:'Spier' }).innerText(); check('…and on the client in the list of all clients', /🕓 Updated \d{1,2} \w{3} \d{4}, \d\d:\d\d by Office Admin/.test(u), u.replace(/\s+/g, ' ')); }
   await spier(p);
   check('the result stays the inspection\'s (Safe, job 7001)', /Safe/.test(t) && /7001/.test(t), t);
   const eid = editId(), ed = eid && DB[eid];
-  check('stored in the office\'s shared copy (one record per client): only the changed fields, who and when', !!ed && ed.kind === 'regedit' && ed.items['S:SW-001'] && JSON.stringify(ed.items['S:SW-001'].set) === JSON.stringify({ make:'Kito', swl:'2000', loc:'Bay 2' }) && ed.items['S:SW-001'].by === 'a@bc.co.za' && ed.items['S:SW-001'].name === 'Office Admin', eid + ' ' + JSON.stringify(ed && ed.items));
+  check('stored in the office\'s shared copy (one record per client): only the changed fields, who and when', !!ed && ed.kind === 'regedit' && ed.items['S:SW-001'] && JSON.stringify(ed.items['S:SW-001'].set) === JSON.stringify({ desc:'CHAIN BLOCK', make:'KITO', swl:'2000', loc:'BAY 2' }) && ed.items['S:SW-001'].by === 'a@bc.co.za' && ed.items['S:SW-001'].name === 'Office Admin', eid + ' ' + JSON.stringify(ed && ed.items));
   let R = await reg(p);
-  check('shared with the technicians: Client inventories has SWL 2000, Kito, Bay 2 – still Safe, job 7001', regIt(R, 'SW-001') && regIt(R, 'SW-001').swl === '2000' && regIt(R, 'SW-001').make === 'Kito' && regIt(R, 'SW-001').loc === 'Bay 2' && regIt(R, 'SW-001').status === 'SAFE' && regIt(R, 'SW-001').job === '7001', JSON.stringify(regIt(R, 'SW-001')));
+  check('shared with the technicians: Client inventories has SWL 2000, Kito, Bay 2 – still Safe, job 7001', regIt(R, 'SW-001') && regIt(R, 'SW-001').swl === '2000' && regIt(R, 'SW-001').make === 'KITO' && regIt(R, 'SW-001').loc === 'BAY 2' && regIt(R, 'SW-001').status === 'SAFE' && regIt(R, 'SW-001').job === '7001', JSON.stringify(regIt(R, 'SW-001')));
   // ---- an item no can't be used twice; renumber SW-003 ----
   await p.locator('tbody tr', { hasText:'SW-003' }).locator('[data-regedit]').click(); await p.waitForTimeout(300);
   await setF('reSerial', 'SW-001'); await p.click('#reSave'); await p.waitForTimeout(400);
-  check('an item no already on the list is refused', /Item no SW-001 is already on Spier Wines \(Pty\) Ltd's list \(Chain block, 2 TON\)/.test(await p.innerText('#reWarn')), await p.innerText('#reWarn'));
+  check('an item no already on the list is refused', /Item no SW-001 is already on Spier Wines \(Pty\) Ltd's list \(Chain block, 2 TON\)/i.test(await p.innerText('#reWarn')), await p.innerText('#reWarn'));
   await setF('reSerial', 'SW-030'); await p.click('#reSave'); await p.waitForTimeout(2500);
   t = await row(p, 'SW-030');
-  check('item no corrected: SW-003 → SW-030, keeps its result', /SW-030/.test(t) && /Shackle/.test(t) && /Safe/.test(t) && !(await p.locator('tbody tr', { hasText:'SW-003' }).count()), t);
+  check('item no corrected: SW-003 → SW-030, keeps its result', /SW-030/.test(t) && /Shackle/i.test(t) && /Safe/.test(t) && !(await p.locator('tbody tr', { hasText:'SW-003' }).count()), t);
   // ---- add an item ----
   await p.click('#regAdd'); await p.waitForTimeout(300);
   check('＋ Add item: the client\'s only site is filled in', (await p.inputValue('#reSite')) === 'Stellenbosch');
   await setF('reSerial', 'SW-010'); await setF('reDesc', 'Eye bolt'); await setF('reSwl', '500'); await setF('reLoc', 'Store'); await p.click('#reSave'); await p.waitForTimeout(2500);
   t = await row(p, 'SW-010');
-  check('added: SW-010 Eye bolt, "Not inspected yet", "Added by the office"', /Eye bolt/.test(t) && /Not inspected yet/.test(t) && /Added by the office/.test(t) && /＋ Added by Office Admin/.test(t), t);
+  check('added: SW-010 Eye bolt, "Not inspected yet", "Added by the office"', /Eye bolt/i.test(t) && /Not inspected yet/.test(t) && /Added by the office/.test(t) && /＋ Added by Office Admin/.test(t), t);
   // ---- remove and put back ----
   await p.locator('tbody tr', { hasText:'SW-002' }).locator('[data-regedit]').click(); await p.waitForTimeout(300);
   await p.click('#reDel'); await p.waitForTimeout(300); await p.fill('#rdWhy', 'Scrapped'); await p.click('#rdYes'); await p.waitForTimeout(2500);
@@ -75,13 +75,13 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   // ---- a refresh keeps every correction; another admin sees the same ----
   await p.click('#regBack'); await p.waitForTimeout(300); await p.click('#regRefresh'); await p.waitForTimeout(4000); await spier(p);
   t = (await p.innerText('main')).replace(/\s+/g, ' ');
-  check('↻ Refresh (rebuilt from every job) keeps the corrections, the added item and the removal', /SW-030/.test(t) && /SW-010/.test(t) && /Kito/.test(t) && !(await p.locator('tbody tr', { hasText:'SW-002' }).count()));
+  check('↻ Refresh (rebuilt from every job) keeps the corrections, the added item and the removal', /SW-030/.test(t) && /SW-010/.test(t) && /Kito/i.test(t) && !(await p.locator('tbody tr', { hasText:'SW-002' }).count()));
   { const o = await open('b@bc.co.za'); await spier(o.p); const t2 = (await o.p.innerText('main')).replace(/\s+/g, ' ');
-    check('a second admin on another computer sees the same corrections', /SW-030/.test(t2) && /SW-010/.test(t2) && /Kito/.test(t2) && /Bay 2/.test(t2) && !(await o.p.locator('tbody tr', { hasText:'SW-002' }).count()));
+    check('a second admin on another computer sees the same corrections', /SW-030/.test(t2) && /SW-010/.test(t2) && /Kito/i.test(t2) && /Bay 2/i.test(t2) && !(await o.p.locator('tbody tr', { hasText:'SW-002' }).count()));
     check('…no page errors there', !o.p._errs.length, o.p._errs.join(' | ')); await o.ctx.close(); }
   // ---- the next job loads the corrected list ----
   await p.click('#regNewJob'); await p.waitForTimeout(1500); t = (await p.innerText('main')).replace(/\s+/g, ' ');
-  check('＋ New job with this inventory: loads the corrected items (SW-030, SW-010, Bay 2), not the removed SW-002', /SW-030/.test(t) && /SW-010/.test(t) && /Bay 2/.test(t) && !/SW-002/.test(t) && !/SW-003\b/.test(t), (t.match(/(\d+) items? from/) || [''])[0]);
+  check('＋ New job with this inventory: loads the corrected items (SW-030, SW-010, Bay 2), not the removed SW-002', /SW-030/.test(t) && /SW-010/.test(t) && /Bay 2/i.test(t) && !/SW-002/.test(t) && !/SW-003\b/.test(t), (t.match(/(\d+) items? from/) || [''])[0]);
   check("the technician's job is not changed", JSON.stringify(DB['users/u-tiaanbccoza/items/eq-2026-06-01_7001']) === techJob);
   // ---- a technician's job on a later day wins ----
   DB['users/u-tiaanbccoza/items/eq-' + day(1) + '_7050'] = { kind:'equipment', id:day(1) + '_7050', customer:'Spier Wines (Pty) Ltd', location:'Stellenbosch', date:day(1), job:'7050', tech:'Tiaan van Tonder', savedAt:Date.now(), signoff:{ at:new Date().toISOString() }, rows:[
@@ -90,7 +90,7 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(500); if (await p.$('#regBack')) { await p.click('#regBack'); await p.waitForTimeout(300); }
   await p.click('#regRefresh'); await p.waitForTimeout(4000); await spier(p);
   t = await row(p, 'SW-001');
-  check("a technician's job on a later day takes over: SW-001 back to Yale, 1 t, Workshop (job 7050), no longer marked corrected", /Yale/.test(t) && /Workshop/.test(t) && /7050/.test(t) && !/Corrected/.test(t), t);
+  check("a technician's job on a later day takes over: SW-001 back to Yale, 1 t, Workshop (job 7050), no longer marked corrected", /Yale/i.test(t) && /Workshop/i.test(t) && /7050/.test(t) && !/Corrected/.test(t), t);
   t = await row(p, 'SW-002').catch(() => '');
   check('a removed item listed by a later job comes back by itself (SW-002, Safe, job 7050)', /Safe/.test(t) && /7050/.test(t), t);
   check('corrections a later job did not touch stay (SW-030, SW-010)', (await p.locator('tbody tr', { hasText:'SW-030' }).count()) === 1 && (await p.locator('tbody tr', { hasText:'SW-010' }).count()) === 1);
