@@ -761,6 +761,13 @@
       S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render(); regShareLatest();
       toast('✓ ' + o.patches.length + ' change' + (o.patches.length === 1 ? '' : 's') + ' saved on ' + c.name + "'s list"); }
     catch(e){ console.error(e); toast('Could not save the changes – check the connection. They are kept; reopen Admin to try again.'); } }
+  function regSpot(key){ S.regListY = window.scrollY; S.regLast = key; try { sessionStorage.setItem('bco-reg-spot', JSON.stringify({ y:S.regListY, k:key })); } catch(e){} }
+  function regBackSpot(){ let sp = { y:S.regListY, k:S.regLast }; if (sp.y == null){ try { sp = JSON.parse(sessionStorage.getItem('bco-reg-spot') || '{}'); } catch(e){} }
+    const go = () => { const el = sp.k ? [...app.querySelectorAll('[data-regc]')].find(x => x.dataset.regc === sp.k) : null;
+      if (el){ const r = el.getBoundingClientRect(); if (sp.y != null && Math.abs(window.scrollY + r.top - sp.y) < window.innerHeight) window.scrollTo(0, sp.y); else el.scrollIntoView({ block:'center' });
+        el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px var(--yellow)'; setTimeout(() => { el.style.boxShadow = ''; }, 2500); }
+      else if (sp.y != null) window.scrollTo(0, sp.y); };
+    requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 120); }   // again after the browser's own scroll on Back
   function vClient(c){
     const site = c.sites.includes(S.regSite) ? S.regSite : '', q = up(S.regIQ || '');
     const inSite = c.items.filter(it => !site || it.site === site);
@@ -818,8 +825,10 @@
     const rf = $('regRefresh'); if (rf) rf.onclick = () => buildReg();
     const q = $('regQ'); if (q) q.oninput = () => { S.regQ = q.value; const pos = q.selectionStart; render(); const n = $('regQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     const iq = $('regIQ'); if (iq) iq.oninput = () => { S.regIQ = iq.value; const pos = iq.selectionStart; render(); const n = $('regIQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
-    app.querySelectorAll('[data-regc]').forEach(b => b.onclick = () => { S.regCust = b.dataset.regc; S.regSite = ''; S.regIQ = ''; S.regCond = false; render(); window.scrollTo(0, 0); });
-    const bk = $('regBack'); if (bk) bk.onclick = () => { S.regCust = null; S.regEd = null; render(); };
+    // back to the list of clients at the same spot, with the last client marked (rule: README "Client inventories – keep your place")
+    app.querySelectorAll('[data-regc]').forEach(b => b.onclick = () => { regSpot(b.dataset.regc); S.regCust = b.dataset.regc; S.regSite = ''; S.regIQ = ''; S.regCond = false; render(); window.scrollTo(0, 0); });
+    if (S._regRestore && app.querySelector('[data-regc]')){ S._regRestore = false; regBackSpot(); }
+    const bk = $('regBack'); if (bk) bk.onclick = () => { S.regCust = null; S.regEd = null; S._regRestore = true; render(); };
     app.querySelectorAll('[data-laycl]').forEach(b => b.onclick = async () => { const name = (S.reg && S.reg.clients.find(x => x.key === S.regCust) || {}).name || ''; if (!name) return; const k = ckey(name), v = b.dataset.laycl;
       S.layouts = Object.assign({}, S.layouts || {}); if (v === 'site' || v === 'loc') S.layouts[k] = v; else delete S.layouts[k]; render();
       try { await window.Cloud.setSetting('layouts', { by:S.layouts }); let n = 0;
@@ -1950,7 +1959,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   let NAVON = false;
   const blankEd = () => ({ date:keyOf(new Date()), time:'', task:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'', todo:'' });
   const NAV = BC.viewHistory({ snap: () => ({ tab:S.tab || 'load', editJob:S.editJob || null, regCust:S.tab === 'clients' ? (S.regCust || null) : null }),
-    restore: s => { S.tab = s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
+    restore: s => { if (S.tab === 'clients' && S.regCust && !s.regCust && s.tab === 'clients'){ S._regRestore = true; S.regEd = null; } S.tab = s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
       if (!s.editJob) S.editJob = null;
       else if (s.editJob === '__new'){ if (S.editJob !== '__new') S.ed = blankEd(); S.editJob = '__new'; }
       else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; S.editJob = j.id; } else S.editJob = null; }
