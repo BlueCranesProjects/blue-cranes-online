@@ -262,6 +262,10 @@ Everything for a person is under `users/{uid}/items/`:
 ## Tidy marks on Client inventories (rule)
 - Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
 
+## Client inventories – current reports and history (rule)
+- 20 Dec 2026: 📋 Current reports (n) on a client (or a site) puts every item's own report in one PDF (currentReports; found by number like ⬇ Report, newest saved copy; reports typed only on a paper job or not sent yet are left out and counted).
+- 🕘 History per item (data-reghist): every saved job of the client that listed the item (matched by its key, its item no and a replaced item's old no), newest first – result (Safe / Unsafe + reason / Not found on a finished job), job type, job no, technician, report no, certificate no, signed line – plus the office's corrections, additions and repairs / replacements. 🕘 History per client (regHist): every saved job (site filter applies) with item counts and ⬇ Inventory / 📄 Certificates / 📋 Reports made again from the saved job. Nothing new is stored: all read from S.regSrc (buildReg). Tests: tests/browser/reg-history.test.js, reg-report.test.js.
+
 ## Client inventories – keep your place (rule)
 - 20 Dec 2026: opening a client remembers where the list was (regSpot: scroll and client key, also in sessionStorage bco-reg-spot so it survives ✎ Edit list's reload). ← Back, the browser's back and coming back from ✎ Edit list scroll the list back there (regBackSpot) and mark that client with a yellow ring for a few seconds. Test: tests/browser/reg-spot.test.js.
 

@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'20 Dec (C)', office:[
+    'Client inventories: 📋 Current reports – all the items\' reports in one PDF.',
+    '🕘 History: per item (every job\'s result, report, certificate and the office\'s changes) and per client (every job with its counts and its files to download again).' ] },
   { v:'20 Dec (B)', office:[
     'Client inventories: going back to the list keeps your place – the client you came from is marked in yellow.' ] },
   { v:'20 Dec (A)', office:[
