@@ -262,6 +262,10 @@ Everything for a person is under `users/{uid}/items/`:
 ## Tidy marks on Client inventories (rule)
 - Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
 
+## Tidy – the main item (rule)
+- 20 Dec 2026: BC.stdHit picks the standard name: (1) the office's learned fix for that exact wording; (2) the main item = the text before C/W / WITH / COMPLETE WITH (SINGLE LEG CHAIN SLING C/W BOW SHACKLE → CHAIN SLING 1 LEG; HYDRAULIC BIN TIPPER C/W SPREADER → BIN TIPPER), unless a combined name that holds the main item matches the whole text (A-FRAME C/W 2x CRAWLS (MOBILE) → MOBILE A-FRAME, CRAWL); (3) a more exact standard name that starts with the found one wins (FULL BODY HARNESS → FULL BODY HARNESS C/W DOUBLE LANYARD). Curly quotes count as plain ones (“D” SHACKLE). Gantries C/W beam / crawl / hoist become GANTRY CRANE, <hoist>.
+- Learning: a hand correction is learned only when the standard names don't know the old wording (learnDesc); a fix to an item that already has a standard name stays on that item. The three overhead crane rules (OVERHEAD CRANE, OVERHEAD CRANE ROPE HOIST, SINGLE GIRDER CRANE C W HOIST 7MM) are taken out of Learned once (LEARNED_DROP, office's yes 20 Dec). Tests: tests/browser/tidy-desc.test.js, learned-drop.test.js.
+
 ## Clean-up 20 Dec (rule)
 - Job card numbers: one matcher, BC.cardCore (capitals, no spaces, no leading C) – used by Admin, the inventory and the time sheet; "C 125110N", "c125110n" and "125110N" are one job. (Certificate numbers still keep the job as typed.)
 - Item boxes: one rule, BC.itemKind(desc, group) – Length for slings (by word or sling group), Height of lift for fall arrestors, Size (thread) for eye bolts / eye nuts; BC.EB_SIZES; used by the job and Admin's edit box.

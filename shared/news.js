@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'20 Dec (E)', office:[
+    '🧹 Tidy: the main item is what comes before C/W (a chain sling C/W shackle stays a CHAIN SLING), curly quotes count (“D” SHACKLE), and a more exact name wins (MOBILE A-FRAME, CRAWL).',
+    'Correcting an item that already has a standard name now only changes that item – no more rules for all. The three overhead crane rules were taken out of Learned; your corrected cranes keep what you wrote.' ] },
   { v:'20 Dec (D)', office:[
     'Behind the scenes clean-up. Job card numbers now match the same way everywhere (C 125110N = 125110N), so reports always link to their job.' ] },
   { v:'20 Dec (C)', office:[
