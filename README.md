@@ -262,6 +262,12 @@ Everything for a person is under `users/{uid}/items/`:
 ## Tidy marks on Client inventories (rule)
 - Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
 
+## Clean-up 20 Dec (rule)
+- Job card numbers: one matcher, BC.cardCore (capitals, no spaces, no leading C) – used by Admin, the inventory and the time sheet; "C 125110N", "c125110n" and "125110N" are one job. (Certificate numbers still keep the job as typed.)
+- Item boxes: one rule, BC.itemKind(desc, group) – Length for slings (by word or sling group), Height of lift for fall arrestors, Size (thread) for eye bolts / eye nuts; BC.EB_SIZES; used by the job and Admin's edit box.
+- Reports by number: one finder in Admin, findReports (⬇ Report, 📋 Current reports, History); loadProgress fetches the six report kinds in one loop.
+- Removed unused old code (old time sheet tabs / Today screen, old Admin certificates and jobs export, two helpers).
+
 ## Client inventories – current reports and history (rule)
 - 20 Dec 2026: 📋 Current reports (n) on a client (or a site) puts every item's own report in one PDF (currentReports; found by number like ⬇ Report, newest saved copy; reports typed only on a paper job or not sent yet are left out and counted).
 - 🕘 History per item (data-reghist): every saved job of the client that listed the item (matched by its key, its item no and a replaced item's old no), newest first – result (Safe / Unsafe + reason / Not found on a finished job), job type, job no, technician, report no, certificate no, signed line – plus the office's corrections, additions and repairs / replacements. 🕘 History per client (regHist): every saved job (site filter applies) with item counts and ⬇ Inventory / 📄 Certificates / 📋 Reports made again from the saved job. Nothing new is stored: all read from S.regSrc (buildReg). Tests: tests/browser/reg-history.test.js, reg-report.test.js.
