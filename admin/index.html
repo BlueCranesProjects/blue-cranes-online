@@ -325,7 +325,9 @@
   // standard descriptions (rule: README "Standard descriptions"): the office's list (settings/descNames) on top of BC.STD_NAMES
   async function loadDescCfg(force){ if (S.descCfg && !force) return S.descCfg; try { S.descCfg = (await window.Cloud.getSetting('descNames')) || {}; BC.setDescCached(S.descCfg); } catch(e){ S.descCfg = S.descCfg || BC.descCached(); } S.descList = null; return S.descCfg; }
   // learning from the office's fixes (rule: README "Standard descriptions"): a description corrected by hand is remembered – the old text becomes the new name next time
+  // learn only wordings the standard names don't know: a fix to an item that already has a standard name (OVERHEAD CRANE → …, ROPE HOIST) is about that one item, not a rule for all (rule: README "Tidy – the main item")
   async function learnDesc(from, to){ const f = BC.descKey(from), t = String(to || '').trim().toUpperCase(); if (!f || !t || f === BC.descKey(t)) return;
+    { const L = BC.stdList(Object.assign({}, S.descCfg || {}, { learned:{} })); if (BC.stdHit(from, L)) return; }
     try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}); if (cfg.learned && cfg.learned[f] === t) return;
       cfg.learned = Object.assign({}, cfg.learned || {}, { [f]:t }); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; BC.setDescCached(cfg); } catch(e){ console.warn('learn description', e); } }
   const descList = () => S.descList || (S.descList = BC.stdList(S.descCfg || {}));

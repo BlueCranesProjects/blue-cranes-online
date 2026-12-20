@@ -738,12 +738,12 @@ BC.stdCfgFix = cfg => { if (!cfg || cfg._fixed) return cfg; const c = Object.ass
   return c; };
 BC.stdList = (cfg, seen) => { cfg = BC.stdCfgFix(cfg); const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*').replace(/\\\*/g, '[\\s\\S]*');
   const words = list => (list || []).map(w => String(w || '').trim()).filter(Boolean).map(esc);
-  const out = []; Object.entries((cfg && cfg.learned) || {}).forEach(([from, to]) => { const f = BC.descKey(from); if (f && to) out.push([String(to).toUpperCase(), '^\\W*' + f.split(' ').map(esc).join('\\W+') + '\\W*$', true]); }); ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });
+  const out = []; Object.entries((cfg && cfg.learned) || {}).forEach(([from, to]) => { const f = BC.descKey(from); if (f && to) out.push([String(to).toUpperCase(), '^\\W*' + f.split(' ').map(esc).join('\\W+') + '\\W*$', true, '', true]); }); ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });
   // the standard names with the office's changes (cfg.std[NAME] = { name, group, words, off }): renamed, own words in place of the standard ones, or switched off
   const std = (cfg && cfg.std) || {};
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([o.name || n, w.join('|'), true, n]); });
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(o.words); out.push([o.name || n, w.length ? w.join('|') : re, !!w.length, n]); });
-  const L = out.map(([n, re, own, orig]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '' }; } catch(e){ return null; } }).filter(Boolean); L.makes = BC.makeList(cfg, seen); return L; };
+  const L = out.map(([n, re, own, orig, learned]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '', learned:!!learned }; } catch(e){ return null; } }).filter(Boolean); L.makes = BC.makeList(cfg, seen); return L; };
 // an item's tidy version: standard name, a known make to Manufacturer, an SWL / a sling's length in the description to their own boxes (only when empty) – null when nothing changes
 BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
   const p = { desc:td.desc, make:td.make };
@@ -752,8 +752,17 @@ BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, 
   if (/SLING/.test(td.desc) && BC.noMake(r.len)){ const m = /(\d+(?:[.,]\d+)?)\s*(m|mt|mtr|mtrs|meters?|metres?)\b/i.exec(d); if (m) p.len = m[1].replace(',', '.'); }
   return Object.keys(p).some(k => String(p[k] || '') !== String(r[k] || '')) ? p : null; };
 // → { desc, make, changed, known } – desc unchanged when nothing fits (known:false)
+// which standard name a description gets (rule: README "Tidy – the main item"): the office's own fix for that exact wording first; curly quotes count as plain ones; the main item is what comes before C/W or WITH (a chain sling C/W shackle is a chain sling) unless a combined name holds it; a more exact standard name wins over a shorter one it starts with
+BC.stdHit = (d, L) => { const t = String(d || '').replace(/[‘’‛′`]/g, "'").replace(/[“”″]/g, '"').replace(/''/g, '"');
+  const lf = L.find(e => e.learned && e.re.test(t)); if (lf) return lf;
+  const m = /^(.{3,}?)\s*(?:\bc\s*\/\s*w\b|\bcomplete\s+with\b|\bwith\b|\bw\/)\s*\S/i.exec(t);
+  const full = L.find(e => !e.learned && e.re.test(t)), head = m && L.find(e => !e.learned && e.re.test(m[1])), ws = n => n.replace(/[^A-Z0-9-]+/g, ' ').trim().split(' ');
+  let hit = head || full; if (!hit) return null;
+  if (head && full && full !== head && /,/.test(full.name) && ws(head.name).every(w => ws(full.name).includes(w))) hit = full;   // a combined name that holds the main item (MOBILE A-FRAME, CRAWL; LOAD BEAM, CRAWL, CHAIN HOIST)
+  const more = L.filter(e => !e.learned && e !== hit && (e.name.startsWith(hit.name + ',') || e.name.startsWith(hit.name + ' ')) && e.re.test(t)).sort((a, b) => b.name.length - a.name.length)[0];
+  return more || hit; };
 BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
-  const hit = (list || BC.stdList(null)).find(e => e.re.test(d)); if (!hit) return { desc:d, make:mk0, changed:false, known:false };
+  const hit = BC.stdHit(d, list || BC.stdList(null)); if (!hit) return { desc:d, make:mk0, changed:false, known:false };
   let name = hit.name;
   if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)(ged|s)?\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; else if (/\bsingle\s*-?\s*leg/i.test(d)) name += ' 1 LEG'; }
   if (BC.STD_HOISTED.includes(hit.orig || name) && !/HOIST|BLOCK/.test(name)){ const h = BC.hoistsOf(d); if (h) name += ', ' + h; }
