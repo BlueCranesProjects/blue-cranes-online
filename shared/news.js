@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'20 Dec (A)', office:[
+    'Client inventories ✎ Edit works like the job: Manufacturer (with the makes list), CAPITALS, standard names, and Length only for slings – Height of lift for fall arrestors, Size (thread) for eye bolts and eye nuts.' ] },
   { v:'19 Dec (C)', office:[
     'Client inventories: shackles, eye bolts, eye nuts, slings, harnesses, lanyards and fall arrestors (condemned rule) say 🔁 After replacement – Replaced on, Replacement job no, Replaced by, 📄 Replacement cert – with New item no and New manufacturer boxes. The list keeps the old item no and make (e.g. Replaced 477858 … (was CROSBY)).' ] },
   { v:'19 Dec (B)', office:[

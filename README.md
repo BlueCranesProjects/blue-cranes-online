@@ -262,6 +262,9 @@ Everything for a person is under `users/{uid}/items/`:
 ## Tidy marks on Client inventories (rule)
 - Each client on Client inventories shows ✓ Tidy, or 🧹 N to tidy = the items 🧹 Tidy descriptions would still change (`tidyRow`); worked out once per list, cleared when an item is corrected, tidied or the descriptions settings are saved (18 Dec 2026). Test: tests/browser/tidy-desc.test.js.
 
+## Client inventories – the edit box (rule)
+- 20 Dec 2026: Admin's ✎ Edit / ＋ Add item box follows the job's rules: Manufacturer (not Make; suggests from BC.makeList), item no, description, manufacturer and location in CAPITALS (site stays as written so it matches the client's other items), descriptions suggest the standard names, Length (m) only for slings, Height of lift (m) only for fall arrestors, Size (thread) only for eye bolts / eye nuts (reKind; the boxes change when the description changes). A box that is not shown changes nothing; only fields in BC.REG_EDIT_FIELDS are saved. The client's list says Manufacturer. Tests: tests/browser/reg-edit.test.js, regedit.test.js.
+
 ## Client inventories – after replacement (rule)
 - 19 Dec 2026: items under the condemned rule (BC.isNoRepair: lifting tackle, slings, harnesses, lanyards, fall arrestors – the same test as condemned) can't be repaired, so the after-repairs box says replace (BC.rpWords): 🔁 After replacement, Replaced on, Replacement job no, Replaced by, 📄 Replacement cert, file name …_replaced_<date>. It has New item no and New manufacturer boxes (they change the item's own item no and make); the repair record keeps oldNo / oldMake and the list shows "🔁 Replaced <old no> <date> (was <old make>)". Same in Admin's ✎ Edit box and on the ✎ Edit list page. Repairable equipment keeps 🔧 After repairs. Tests: tests/browser/reg-edit.test.js, repaired.test.js.
 
