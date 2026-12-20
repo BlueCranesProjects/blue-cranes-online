@@ -576,6 +576,9 @@ Everything for a person is under `users/{uid}/items/`:
 
 - "Jobs planned" uses the same rule as the time sheet (BC.onDay): a job's own date, its planned working days that are not past its last worked day, or a job continued to today. Finished jobs and multi-day jobs whose days are over never count.
 
+- The card never names a planned or next job (user, 20 Dec): before the day starts it shows only Start day ›, later Open jobs ›. Only the job you are busy with is named (Busy with … / Continue job).
+- Pages that use a new shared helper must still open when the phone has the older shared/app.js for a few minutes after an update (check the helper exists and fall back).
+
 ## Start of day – vehicle and odometer (rule)
 - With no vehicles saved there is only the box to type a registration (the list is hidden). The first odometer reading is filled in from the last earlier sheet of the same vehicle (its closing reading, else its highest job reading), else the last sheet's; picking another vehicle fills in its reading unless one was typed (18 Dec 2026).
 
