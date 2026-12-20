@@ -298,6 +298,8 @@ Everything for a person is under `users/{uid}/items/`:
 ## Manufacturer from the description (rule)
 - 18 Dec 2026: 🧹 Tidy and imports put a make named in the description into Manufacturer when it is empty or "Unknown" (BC.noMake: Unknown, N/A, -, none count as empty); a make already filled stays (misspellings fixed: BC.MAKE_FIX, e.g. GAINT → GIANT). Known makes (BC.makeList): BC.MAKES + every make typed in a Manufacturer box on the client inventories (BC.seenMakes; Admin regMakes, phone adds the client's own rows) + the office's own (settings/descNames.makes), less removed ones (makesOff). Whole words, longest first; "3m" in a description is a length, never the make 3M. Length also reads 2 M / 2 meters / metres; Length, Size and SWL are filled when "Unknown" too. Admin ⚙ Settings → Descriptions → Manufacturers lists them (✕ remove, ↺ bring back, + add). Test: tests/browser/tidy-desc.test.js.
 
+- Admin → Descriptions → Manufacturers lists the makes A–Z under letter headings, in compact rows with a ✕ each, with a Find box and the count. Removed makes are listed A–Z to bring back.
+
 ## Cranes keep their hoist (rule)
 - 18 Dec 2026: overhead cranes, jib cranes, gantry cranes, monorails, davits, A-frames, mobile A-frames and load beams keep the hoist named in the description, joined with a comma, never C/W: OVERHEAD CRANE, CHAIN HOIST; JIB CRANE, CHAIN BLOCK; OVERHEAD CRANE, ROPE HOIST, CHAIN BLOCK (in the order written). Hoist kinds: ELECTRIC CHAIN HOIST, CHAIN HOIST, CHAIN BLOCK, ROPE HOIST, AIR HOIST, ELECTRIC HOIST, HOIST (only when nothing more exact). No hoist named → the plain name. Group stays the crane's (BC.HOIST_SUFFIX). Code: BC.STD_HOISTED, BC.hoistsOf. Test: tests/browser/tidy-desc.test.js.
 
@@ -344,6 +346,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Admin – needs attention (rule)
 - The Jobs tab starts with a Needs attention box for the last 30 days (not unplanned or internal jobs): jobs with reports but no Load test task, finished jobs not signed by the client, emails waiting, finished jobs not printed yet, and a due backup.
+- On a phone the job buttons sit under the line's text, wrap their words and never overlap.
 - Tapping a job opens it in the list and flashes it; the other lines open the Email, Print run or Export page. With nothing open it shows "✓ Nothing needs attention".
 
 ## Admin – search (rule)
