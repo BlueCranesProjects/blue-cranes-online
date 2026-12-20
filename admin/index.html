@@ -203,7 +203,7 @@
   const IALIAS = { 'customer':'customer', 'client':'customer', 'site':'site', 'location':'loc', 'area':'loc', 'item location':'loc', 'serial nr':'serial', 'serial no':'serial', 'serial number':'serial', 'serial':'serial', 'item no':'serial', 'item nr':'serial', 'item number':'serial', 'id no':'serial', 'id nr':'serial', 'description':'desc', 'item':'desc', 'equipment':'desc',
     'manufacturer':'make', 'make':'make', 'swl kg':'swl', 'swl':'swl', 'tonnage':'swl', 'capacity':'swl', 'wll':'swl', 'safe working load':'swl', 'safe working load kg':'swl', 'job nr':'job', 'job no':'job', 'job number':'job', 'job card':'job', 'job':'job' };
   const up = s => String(s == null ? '' : s).trim().toUpperCase().replace(/\s+/g, ' ');
-  const cardCore = s => up(s).replace(/\s+/g, '').replace(/^C(?=\d)/, '');
+  const cardCore = BC.cardCore;
   // a plain number under a heading in tons ("SWL (t)", "TONNAGE") is tons, up to 100
   const swlIn = (v, unit) => { const n = typeof v === 'number' ? v : /^\s*\d+([.,]\d+)?\s*$/.test(String(v == null ? '' : v)) ? Number(String(v).trim().replace(',', '.')) : NaN;
     if (!isNaN(n) && unit === 't' && n <= 100) return String(Math.round(n * 1000)); return swlText(v); };
@@ -594,12 +594,17 @@
     ['PT', 'pallettruck', '../pallettruck/?embed=1', 'BCP', 'Pallet_truck_report'], ['TP', 'tipper', '../tipper/?embed=1', 'BCT', 'Bin_tipper_report'], ['F', 'forklift', '../forklift/?embed=1', 'BCF', 'Forklift_report'], ['S', 'forklift', '../forklift/?embed=1', 'BCF', 'Stacker_report']];
   const repNoKey = v => String(v || '').toUpperCase().replace(/\s+/g, '');
   const repKind = no => { const k = repNoKey(no); return REP_KINDS.find(r => new RegExp('^' + r[0] + '\\d').test(k)) || null; };
-  async function regReport(it, btn){ const rk = repKind(it.report); if (!rk) return; const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
-    try { if (!(S.users || []).length) await refreshUsers(); const want = repNoKey(it.report); S._repc = S._repc || {}; let hit = null;
-      const look = async () => { for (const u of (S.users || [])){ if (!u.uid) continue; const key = u.uid + ':' + rk[1];
+  // find saved reports by their numbers (newest copy of each) – one finder for ⬇ Report, 📋 Current reports and History
+  async function findReports(nos){ nos = [...new Set(nos.map(repNoKey).filter(no => no && repKind(no)))]; const found = new Map(); if (!nos.length) return found;
+    if (!(S.users || []).length) await refreshUsers(); S._repc = S._repc || {};
+    const look = async () => { for (const no of nos){ if (found.has(no)) continue; const rk = repKind(no);
+      for (const u of (S.users || [])){ if (!u.uid) continue; const key = u.uid + ':' + rk[1];
         if (!S._repc[key]){ try { S._repc[key] = (await window.Cloud.listKindOf(u.uid, rk[1])).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ S._repc[key] = []; } }
-        const h = S._repc[key].filter(r => repNoKey(r.state.f.docno) === want).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0]; if (h) return h; } return null; };
-      hit = await look(); if (!hit){ Object.keys(S._repc).forEach(k => { if (k.endsWith(':' + rk[1])) delete S._repc[k]; }); hit = await look(); }   // fetched earlier: look again for newly sent reports
+        const h = S._repc[key].filter(r => repNoKey(r.state.f.docno) === no).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0]; if (h){ found.set(no, { rk, state:h.state }); break; } } } };
+    await look(); if (found.size < nos.length){ const kinds = new Set(nos.filter(no => !found.has(no)).map(no => repKind(no)[1])); Object.keys(S._repc).forEach(k => { if (kinds.has(k.split(':')[1])) delete S._repc[k]; }); await look(); }   // fetched earlier: look again for newly sent reports
+    return found; }
+  async function regReport(it, btn){ const rk = repKind(it.report); if (!rk) return; const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
+    try { const want = repNoKey(it.report), hit = (await findReports([it.report])).get(want);
       if (!hit){ toast('Report ' + it.report + ' was not found – the technician\'s phone may not have sent it yet'); return; }
       const t = await hiddenTool(rk[2], w => w[rk[3]] && w.jspdf && w[rk[3]]);
       try { const a = await t.api.buildPdf(JSON.parse(JSON.stringify(hit.state))); const blob = new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' });
@@ -628,12 +633,7 @@
   // 📋 Current reports (rule: README "Client inventories – reports"): every item's own report on the list in one PDF, found by its number like regReport
   async function currentReports(items, title, btn){ const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
     try { const want = [...new Set(items.map(it => repNoKey(it.report)).filter(no => no && repKind(no)))]; if (!want.length) return toast('No reports for these items');
-      if (!(S.users || []).length) await refreshUsers(); S._repc = S._repc || {}; const found = new Map();
-      const look = async () => { for (const no of want){ if (found.has(no)) continue; const rk = repKind(no);
-        for (const u of (S.users || [])){ if (!u.uid) continue; const key = u.uid + ':' + rk[1];
-          if (!S._repc[key]){ try { S._repc[key] = (await window.Cloud.listKindOf(u.uid, rk[1])).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ S._repc[key] = []; } }
-          const h = S._repc[key].filter(r => repNoKey(r.state.f.docno) === no).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0]; if (h){ found.set(no, { rk, state:h.state }); break; } } } };
-      await look(); if (found.size < want.length){ S._repc = {}; await look(); }   // fetched earlier: look again for newly sent reports
+      const found = await findReports(want);
       if (!found.size) return toast('These reports were not found – the technicians\' phones may not have sent them yet');
       const parts = [], byTool = new Map(); [...found.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric:true })).forEach(([no, v]) => { const k = v.rk[2]; if (!byTool.has(k)) byTool.set(k, []); byTool.get(k).push(v); });
       for (const [url, list] of byTool){ const g = list[0].rk[3], t = await hiddenTool(url, w => w[g] && w.jspdf && w[g]);
@@ -717,10 +717,8 @@
   }
   // the correction form (an item of the client, or a new one)
   // the correction form (an item of the client, or a new one) – the job's rules (rule: README "Client inventories – the edit box"): CAPITALS, Manufacturer with the makes list, standard names, Length only for slings, Height of lift only for fall arrestors, Size (thread) only for eye bolts and eye nuts
-  const EB_SIZES = ['M6', 'M8', 'M10', 'M12', 'M14', 'M16', 'M18', 'M20', 'M22', 'M24', 'M27', 'M30', 'M33', 'M36', 'M42', 'M48', 'M56', 'M64'];
-  const reKind = d => { d = String(d || ''); const fp = /harness|lanyard|positioning\s*belt|work[\s-]*belt|trauma/i.test(d);
-    const fall = !/sling/i.test(d) && /fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i.test(d);
-    return { sling:!fp && !fall && /sling/i.test(d), fall, eye:!fp && /eye\s*-?\s*(bolt|nut)/i.test(d) }; };
+  const EB_SIZES = BC.EB_SIZES;
+  const reKind = d => BC.itemKind(d, BC.stdGroupOf(d, S.descCfg || {}));   // the job's own rule (BC.itemKind)
   function regEdForm(c, it){ const v = f => esc(up((S.regEd.v && S.regEd.v[f] != null) ? S.regEd.v[f] : it ? (it[f] || '') : f === 'site' && c.sites.length === 1 ? c.sites[0] : ''));
     const K = reKind((S.regEd.v && S.regEd.v.desc != null) ? S.regEd.v.desc : it ? it.desc : ''), CAP = 'style="text-transform:uppercase" autocapitalize="characters" spellcheck="false"';
     const stdN = BC.stdList(S.descCfg || {}).map(x => x.name), descs = [...new Set(stdN.concat(c.items.map(x => up(x.desc)).filter(Boolean)))].sort();
@@ -1231,35 +1229,23 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     toast(Object.keys(map).length ? 'Saved – the certificates of those groups go in the other technician\'s name' : 'Saved – all certificates in the job technician\'s name'); }
   // client sign-offs (kept on the technician's inventory): the hidden report tools put the client's name + signature on the client's reports
   window.BC_SIGNOFFS = window.BC_SIGNOFFS || {}; S.signs = S.signs || {};
-  const soCore = c => String(c || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '').toUpperCase();
+  const soCore = BC.cardCore;
   const noteSign = l => { if (l && l.signoff && l.signoff.sig && soCore(l.job)) window.BC_SIGNOFFS[soCore(l.job)] = l.signoff; };
   (function hookSigns(){ if (!window.Cloud || !window.Cloud.listKindOf) return setTimeout(hookSigns, 200); if (window.Cloud._soHooked) return; window.Cloud._soHooked = true;
     const lk = window.Cloud.listKindOf.bind(window.Cloud); window.Cloud.listKindOf = async (...a) => { const r = await lk(...a); if (a[1] === 'equipment') (r || []).forEach(d => noteSign(d && d.data)); return r; }; })();
   let progBusy = false, progAt = 0;
   async function loadProgress(){
-    if (progBusy || Date.now() - progAt < 20000) return; progBusy = true; progAt = Date.now(); const cache = {}, flc = {}, crc = {}, mcc = {}, ptc = {}, tpc = {}, msc = {}; let changed = false;
+    if (progBusy || Date.now() - progAt < 20000) return; progBusy = true; progAt = Date.now(); const cache = {}, repc = {}; let changed = false;
     try { if (!S.users.length) await refreshUsers();
       for (const j of S.jobs){ if (!(j.inv || []).length && !j.sheetDate) continue;
         const u = S.users.find(x => x.email === j.tech); if (!u) continue;
         if (!cache[u.uid]){ try { cache[u.uid] = (await window.Cloud.listKindOf(u.uid, 'equipment')).map(d => Object.assign(d.data || {}, { _uid:u.uid }));   /* _uid: whose photos to fetch */ } catch(e){ cache[u.uid] = []; } }
-        if (!flc[u.uid]){ try { flc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'forklift')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ flc[u.uid] = []; } }
-        const core = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^C(?=\d)/, ''); const fl = j.card ? flc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
-        if (fl.length){ const o = S.invProg[j.id] || {}; if ((o.fl || []).length !== fl.length) changed = true; S.invProg[j.id] = Object.assign(o, { fl, uid:u.uid }); }
-        if (!crc[u.uid]){ try { crc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'crane')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ crc[u.uid] = []; } }
-        const cr = j.card ? crc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
-        if (cr.length){ const o = S.invProg[j.id] || {}; if ((o.cr || []).length !== cr.length) changed = true; S.invProg[j.id] = Object.assign(o, { cr, uid:u.uid }); }
-        if (!mcc[u.uid]){ try { mcc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'mancage')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ mcc[u.uid] = []; } }
-        const mc = j.card ? mcc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
-        if (mc.length){ const o = S.invProg[j.id] || {}; if ((o.mc || []).length !== mc.length) changed = true; S.invProg[j.id] = Object.assign(o, { mc, uid:u.uid }); }
-        if (!ptc[u.uid]){ try { ptc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'pallettruck')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ ptc[u.uid] = []; } }
-        const pt = j.card ? ptc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
-        if (pt.length){ const o = S.invProg[j.id] || {}; if ((o.pt || []).length !== pt.length) changed = true; S.invProg[j.id] = Object.assign(o, { pt, uid:u.uid }); }
-        if (!tpc[u.uid]){ try { tpc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'tipper')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ tpc[u.uid] = []; } }
-        const tp = j.card ? tpc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
-        if (tp.length){ const o = S.invProg[j.id] || {}; if ((o.tp || []).length !== tp.length) changed = true; S.invProg[j.id] = Object.assign(o, { tp, uid:u.uid }); }
-        if (!msc[u.uid]){ try { msc[u.uid] = (await window.Cloud.listKindOf(u.uid, 'mstacker')).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ msc[u.uid] = []; } }
-        const ms = j.card ? msc[u.uid].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
-        if (ms.length){ const o = S.invProg[j.id] || {}; if ((o.ms || []).length !== ms.length) changed = true; S.invProg[j.id] = Object.assign(o, { ms, uid:u.uid }); }
+        // the six report kinds of this job, one loop (fl forklift, cr crane, mc man cage, pt pallet truck, tp tipper, ms stacker)
+        const core = BC.cardCore;
+        for (const [key, kind] of [['fl', 'forklift'], ['cr', 'crane'], ['mc', 'mancage'], ['pt', 'pallettruck'], ['tp', 'tipper'], ['ms', 'mstacker']]){ const ck = u.uid + ':' + kind;
+          if (!repc[ck]){ try { repc[ck] = (await window.Cloud.listKindOf(u.uid, kind)).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ repc[ck] = []; } }
+          const got = j.card ? repc[ck].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
+          if (got.length){ const o = S.invProg[j.id] || {}; if ((o[key] || []).length !== got.length) changed = true; S.invProg[j.id] = Object.assign(o, { [key]:got, uid:u.uid }); } }
         const l = cache[u.uid].find(x => x.sched === 'A_' + j.id) || (j.sheetDate ? cache[u.uid].find(x => x.id === listIdOf(j.sheetDate, j) || (x.also || []).includes(listIdOf(j.sheetDate, j))) : null); if (!l) continue;
         if (l.signoff && l.signoff.sig && (!S.signs[j.id] || S.signs[j.id].mail !== l.signoff.mail)){ S.signs[j.id] = l.signoff; noteSign(l); changed = true; }
         const rows = (l.rows || []).filter(r => r.serial || r.desc);
@@ -1515,7 +1501,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   // every job in a period, from all technicians' synced inventories and forklift reports
   async function collectGroups(from, to){
     await refreshUsers();
-      const core = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^C(?=\d)/, '');
+      const core = BC.cardCore;
       const groups = [];
       for (const u of S.users){
         let lists = [], reps = [], prof = {};
@@ -1639,20 +1625,6 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       else { files.forEach((f, i) => setTimeout(() => dlFile(f), i * 400)); toast(files.length === 1 ? 'Downloaded' : files.length + ' files downloaded'); }
     } catch(e){ console.error(e); toast('Could not make the files'); }
     finally { btn.disabled = false; btn.textContent = old; }
-  }
-  async function certsOfJob(id, btn){
-    const g = S.invProg[id]; const j = S.jobs.find(x => x.id === id); if (!g || !j) return;
-    const old = btn.textContent; btn.disabled = true; btn.textContent = '…'; let tool = null;
-    try {
-      let prof = {}; prof = await profOf(g.uid);
-      tool = await certTool(); const l = stampJob(JSON.parse(JSON.stringify(g.list)), j); const idx = tool.api.certIdx(l);
-      if (!idx.length){ toast(l.task && !BC.taskHasInv(l.task) ? 'No certificates – this is a ' + l.task + ' job (only Inspection and Load test jobs get certificates)' : 'No certificates yet – the technician has not marked the items Safe or Unsafe'); return; }
-      l.techLmi = lmiFor(j.tech); const f = await tool.api.certDoc(l, idx, { name:prof.name || nameOf(j.tech) || '', signature:prof.signature || '', lmi:l.techLmi }, await utFor(g.uid, l, null));
-      if (!f) return toast('No certificates for this job');
-      const url = URL.createObjectURL(f.blob); const a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
-      toast(idx.length + (idx.length === 1 ? ' certificate' : ' certificates') + ' downloaded');
-    } catch(e){ console.error(e); toast('Could not make the certificates'); }
-    finally { if (tool) tool.done(); btn.disabled = false; btn.textContent = old; }
   }
   // census: report number in its own REPORT column, no remark lines under the items
   const repNo = r => String((r.report && r.report.no) || ((String(r.reason || '') + ' ' + String(r.note || '')).match(/SEE REPORT\s+([A-Z]*\d[\w.\/-]*)/i) || [])[1] || '').toUpperCase();
@@ -2326,33 +2298,6 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
 
   // ---------- exports ----------
   async function eachUser(kind, fn){ for (const u of S.users){ let list = []; try { list = await window.Cloud.listKindOf(u.uid, kind); } catch(e){ console.warn('skip', u.email, e); } list.forEach(d => fn(u, d.data)); } }
-  async function exportJobs(btn){
-    const from = $v('ef'), to = $v('et'); if (!from || !to || from > to){ toast('Choose a From and To date'); return; }
-    const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Collecting…';
-    try { await xlsxReady(); await refreshUsers(); const jobs = [], sheets = [];
-      await eachUser('sheet', (u, s) => { if (!s.date || s.date < from || s.date > to) return; const tech = s.tech || u.name || u.email;
-        (s.jobs || []).forEach((j, i) => jobs.push({ Date:s.date, Technician:tech, Email:u.email, Assistant:s.assistant || '', Vehicle:s.reg || '', 'Job nr on sheet':i + 1, 'Job card':j.card || '', Customer:j.customer || j.desc || '', Contact:j.contact || '',
-          'Hours (h:mm)':hm(j.hrs), Hours:Math.round((Number(j.hrs) || 0) * 100) / 100, 'Odometer at job':j.odo === '' || j.odo == null ? '' : Number(j.odo), Status:j.done ? 'Done' : 'Busy', Notes:j.notes || '' }));
-        const ch = clockH(s.clockIn, s.clockOut); const jh = (s.jobs || []).reduce((a, j) => a + (Number(j.hrs) || 0), 0); const km = s.lastOdo ? Number(s.lastOdo) - Number(s.firstOdo) : '';
-        const c = s.condition || {};
-        sheets.push({ Date:s.date, Technician:tech, Email:u.email, Assistant:s.assistant || '', Vehicle:s.reg || '', 'First odometer':Number(s.firstOdo) || '', 'Last odometer':s.lastOdo ? Number(s.lastOdo) : '', Km:km,
-          'Clock in':s.clockIn || '', 'Clock out':s.clockOut || '', 'Clock time (h:mm)':isNaN(ch) ? '' : hm(ch), 'Job time (h:mm)':hm(jh), Jobs:(s.jobs || []).length, Submitted:s.status === 'submitted' ? 'Yes' : 'No',
-          'Vehicle check':['Tyres','Windows','Water','Oil','Body'].map(k => k + ' ' + (c[k] || '–')).join(', '), 'Check notes':s.condNote || '' }); });
-      const cos = []; await eachUser('callout', (u, c) => { if (!c || c.del || !c.date || c.date < from || c.date > to) return; const m = coMins(c);
-        cos.push({ Date:c.date, Technician:c.tech || u.name || u.email, Email:u.email, Assistant:c.assistant || '', Vehicle:c.reg || '', 'Job card':c.card || '', Customer:c.customer || '', Site:c.site || '', Contact:c.contact || '', 'Order nr':c.order || '',
-          'Left home':c.homeOut || '', 'On site':c.siteIn || '', 'Left site':c.siteOut || '', Home:c.homeIn || '', 'Travel to site (h:mm)':m[0] != null && m[1] != null ? coHM(m[1] - m[0]) : '', 'On site (h:mm)':m[1] != null && m[2] != null ? coHM(m[2] - m[1]) : '',
-          'Travel home (h:mm)':m[2] != null && m[3] != null ? coHM(m[3] - m[2]) : '', 'Total (h:mm)':m[0] != null && m[3] != null ? coHM(m[3] - m[0]) : '', 'Start km':Number(c.startKm) || '', 'End km':Number(c.endKm) || '',
-          Km:Number(c.endKm) && Number(c.startKm) ? Number(c.endKm) - Number(c.startKm) : '', "What's wrong":c.fault || '', 'Work done':c.work || '', 'Client signed':c.sig ? (c.signName || 'Yes') : 'No', Status:c.status === 'done' ? 'Done' : 'Busy' }); });
-      if (!jobs.length && !sheets.length && !cos.length){ toast('No time sheets in that period'); return; }
-      const by = (a, b) => (a.Date + a.Technician).localeCompare(b.Date + b.Technician); jobs.sort(by); sheets.sort(by);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, sheet(jobs, [11, 22, 28, 14, 12, 8, 12, 26, 16, 10, 7, 10, 7, 30]), 'Jobs');
-      XLSX.utils.book_append_sheet(wb, sheet(sheets, [11, 22, 28, 14, 12, 10, 10, 7, 8, 8, 10, 10, 6, 9, 46, 30]), 'Time sheets');
-      if (cos.length){ cos.sort((a, b) => (a.Date + a.Technician).localeCompare(b.Date + b.Technician)); XLSX.utils.book_append_sheet(wb, sheet(cos, [11, 22, 28, 18, 10, 12, 26, 16, 16, 12, 9, 9, 9, 9, 10, 10, 10, 10, 9, 9, 7, 30, 40, 14, 8]), 'Callouts'); }
-      download(wb, `Blue Cranes jobs and time sheets ${from} to ${to}.xlsx`); toast(jobs.length + ' jobs, ' + sheets.length + ' time sheets' + (cos.length ? ', ' + cos.length + ' callouts' : '') + ' exported');
-    } catch(e){ console.error(e); toast('Export failed – check the Firebase rules'); }
-    finally { btn.disabled = false; btn.innerHTML = old; }
-  }
   // ---------- census layout (the way Blue Cranes sends inventories) ----------
   let exReady = null;
   function excelJS(){ return exReady = exReady || new Promise((res, rej) => { if (window.ExcelJS) return res(window.ExcelJS); const sc = document.createElement('script'); sc.src = '../vendor/exceljs.min.js'; sc.onload = () => res(window.ExcelJS); sc.onerror = () => { exReady = null; rej(new Error('Excel tool not loaded')); }; document.head.appendChild(sc); }); }

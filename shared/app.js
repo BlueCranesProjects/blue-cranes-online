@@ -404,6 +404,17 @@
   // same rule as the certificates: unsafe lifting tackle and fall protection can't be repaired → condemned
   BC.isCondemnedRow = r => !!r && r.status === 'UNSAFE' && (RFP.some(x => x.test(String(r.desc || ''))) || RNOREPAIR.test(String(r.desc || '')));
   // items under the condemned rule can't be repaired: after an unsafe result they are REPLACED, so the office's words say replace, not repair (rule: README "Client inventories – after repairs")
+  // which boxes an item has (rule: README "Item boxes") – one rule for the job and for Admin's edit box: Length for slings, Height of lift for fall arrestors, Size (thread) for eye bolts / eye nuts
+  BC.SLING_GROUPS = ['Endless round slings', 'Web slings', 'Chain slings', 'Wire rope slings'];
+  BC.FALL_RX = /fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i;
+  BC.EYE_RX = /eye\s*-?\s*(bolt|nut)/i;
+  BC.isFPDesc = d => RFP.some(x => x.test(String(d || '')));
+  BC.itemKind = (desc, group) => { const d = String(desc || ''), fp = BC.isFPDesc(d), sling = !fp && (/sling/i.test(d) || BC.SLING_GROUPS.includes(group));
+    return { fp, sling, fall:!sling && BC.FALL_RX.test(d), eye:!fp && BC.EYE_RX.test(d) }; };
+  // eye bolt / eye nut thread sizes
+  BC.EB_SIZES = ['M6', 'M8', 'M10', 'M12', 'M14', 'M16', 'M18', 'M20', 'M22', 'M24', 'M27', 'M30', 'M33', 'M36', 'M42', 'M48', 'M56', 'M64'];
+  // one job card number for matching (rule: README "Job card numbers"): "C 125110N", "c125110n" and "125110N" are the same job
+  BC.cardCore = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^C(?=\d)/, '');
   BC.isNoRepair = d => RFP.some(x => x.test(String(d || ''))) || RNOREPAIR.test(String(d || ''));
   BC.rpWords = d => BC.isNoRepair(d)
     ? { title:'🔁 After replacement', did:'Replaced', on:'Replaced on', job:'Replacement job no', by:'Replaced by', cert:'Replacement cert', date:'the date it was replaced', file:'replaced', after:'after replacement',

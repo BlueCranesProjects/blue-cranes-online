@@ -402,7 +402,6 @@
   }
   function fmtKm(n){ if (n === '' || n == null || isNaN(n)) return '–'; return Number(n).toLocaleString('en-ZA').replace(/,/g,' '); }
   function parseNum(s){ if (s == null) return NaN; const t = String(s).replace(/[\s,]/g,''); return t === '' ? NaN : Number(t); }
-  function fmtH(h){ return (Math.round(h*10)/10).toFixed(1); }
   // 11.75 → "11 h 45 min"
   function fmtHMs(h){ const t = Math.round((Number(h) || 0) * 60), H = Math.floor(t / 60), M = t % 60; return H && M ? H + 'h ' + String(M).padStart(2, '0') + 'm' : H ? H + 'h' : M + 'm'; }
   function fmtHM(h){ const t = Math.round((Number(h) || 0) * 60), H = Math.floor(t / 60), M = t % 60; return H && M ? H + ' h ' + M + ' min' : H ? H + ' h' : M + ' min'; }
@@ -547,13 +546,6 @@
     return `<nav class="tabs" aria-label="Main">
       <button data-go="vehicle" ${active==='vehicle'?'aria-current="page"':''}>${ICON.truck}Vehicle</button>
       <button data-go="today" ${active==='today'?'aria-current="page"':''} ${locked ? 'class="locked" aria-label="Jobs – opens after Start day"' : ''}>${ICON.sheet}Jobs${locked ? ' 🔒' : ''}</button>
-      <button data-go="schedule" ${active==='schedule'?'aria-current="page"':''}>${ICON.cal}Schedule</button>
-      <button data-go="history" ${active==='history'?'aria-current="page"':''}>${ICON.clock}History</button></nav>`;
-  }
-  function tabsOld(active){
-    return `<nav class="tabs" aria-label="Main">
-      <button onclick="location.href='../?home=1'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profile</button>
-      <button data-go="today" ${active==='today'?'aria-current="page"':''}>${ICON.sheet}Today</button>
       <button data-go="schedule" ${active==='schedule'?'aria-current="page"':''}>${ICON.cal}Schedule</button>
       <button data-go="history" ${active==='history'?'aria-current="page"':''}>${ICON.clock}History</button></nav>`;
   }
@@ -817,50 +809,6 @@
       ${jobs.length ? `<div class="hint" style="text-align:center">Job time ${fmtHM(jobHours(sh))}${tv.total ? ' (incl. travel)' : ''} · ${fmtKm(km)} km so far</div>` : ''}
       <button class="btn secondary" data-go="end">End day</button>
       </div><div class="span">${storeLine()}</div></main>` + tabs('today');
-  }
-  function viewTodayOld(){
-    const key = curKey(); const sh = state.sheets[key];
-    const jobs = sh.jobs || []; const km = lastOdo(sh) - Number(sh.firstOdo);
-    return headerMain(niceDate(key,true), 'DAILY TIME SHEET', '<span class="pill prog">In progress</span>') + `<main>${dayBar()}
-      <section class="card grid2">
-        <div><div class="k">Technician</div><div class="v">${esc(sh.tech)}</div></div>
-        <div><div class="k">Assistant</div><div class="v">${esc(sh.assistant)||'–'}</div></div>
-        <div><div class="k">Vehicle reg</div><div class="v">${esc(sh.reg)}</div></div>
-        <div><div class="k">First odometer</div><div class="v">${fmtKm(sh.firstOdo)} km</div></div>
-      </section>
-      <section class="card" style="display:flex;flex-direction:column;gap:8px">
-        <div style="display:flex;justify-content:space-between;align-items:center"><span class="k">Vehicle check</span>
-          <button class="btn secondary" style="width:auto;height:36px;font-size:13px;border-width:1.5px" data-go="check">${PARTS.every(x=>(sh.condition||{})[x]) ? 'Edit' : 'Do check'}</button></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">${condPills(sh.condition)}</div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px">
-          ${sheetService(sh) == null ? '<span class="hint">Next service not set</span>' : `<span style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0">
-            <span class="k">Service</span>
-            <span style="display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px;font-variant-numeric:tabular-nums"><span class="hint" style="font-size:14px">Odometer now</span><b>${fmtKm(currentOdo(sh))} km</b><span class="hint" style="font-size:14px">Service due at</span><b>${fmtKm(sheetService(sh))} km</b></span>
-            ${servicePill(kmToService(sh))}</span>`}
-          <button class="btn secondary" style="width:auto;height:36px;font-size:13px;border-width:1.5px" id="svcEdit">${sheetService(sh) == null ? 'Set' : 'Update'}</button></div>
-      </section>
-      ${schedSection(key)}
-      <div style="display:flex;justify-content:space-between;align-items:baseline;padding:4px 2px 0"><h2>JOBS TODAY</h2><span class="hint">${jobs.length} ${jobs.length===1?'job':'jobs'}${jobs.length ? ' · ' + jobs.filter(x=>x.done).length + ' completed' : ''}</span></div>
-      ${jobs.length ? jobs.map((j,i)=>`<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:stretch">
-        <button class="job" data-editjob="${i}" aria-label="Edit job ${i+1}" style="flex:1;min-width:0;${j.done ? 'border-color:#9CC9AD;background:#F3FAF5' : ''}">
-          <span class="num-badge" style="${j.done ? 'background:var(--A)' : ''}">${i+1}</span>
-          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">${esc(j.card||'')}${j.card&&(j.customer||j.desc)?' · ':''}${esc(j.customer||j.desc||'')}</span>
-          <span class="hint">${j.contact ? 'Contact: ' + esc(j.contact) : ''}${j.done || (j.odo !== '' && j.odo != null) ? (j.contact ? ' · ' : '') + 'Odometer ' + fmtKm(j.odo) + ' km' : ''}</span>
-          ${j.done && j.cont ? `<span class="pill warn" style="align-self:flex-start">Day ${esc(j.day || 1)} done – continues</span>` : j.done ? '<span class="pill ok" style="align-self:flex-start">Completed</span>' : `<span class="pill prog" style="align-self:flex-start">Busy${j.day ? ' · day ' + esc(j.day) : ''} – tap to open</span>`}</span>
-          <span class="big" style="font-size:16px;white-space:nowrap">${fmtHM(jobTotal(sh, i))}</span></button>
-        <button type="button" data-done="${i}" aria-pressed="${!!j.done}" aria-label="${j.done ? 'Completed – tap to undo' : 'Mark job ' + (i+1) + ' completed'}"
-          style="width:64px;flex-shrink:0;border-radius:12px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;${j.done ? 'background:var(--A);color:#fff;border:2px solid var(--A)' : 'background:#fff;color:var(--navyDeep);border:2px dashed var(--field)'}">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${j.done ? 'Done' : 'Finish'}</button>
-        </div></div>`).join('')
-        : `<div class="empty">No jobs yet. Tap <b>Add job</b> when you arrive at your first job.</div>`}
-      <div class="grid2" style="gap:10px">
-        <div class="stat"><span class="k">Job card time</span><span class="big">${fmtHM(jobHours(sh))}</span></div>
-        <div class="stat"><span class="k">Km so far</span><span class="big">${fmtKm(km)} km</span></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <button class="btn primary" style="flex:2" data-addjob>${ICON.plus} Add job</button>
-        <button class="btn secondary" style="flex:1" data-go="end">End day</button>
-      </div>${storeLine()}</main>` + tabs('today');
   }
 
   function hoursSince(iso){ const t = Date.parse(iso || ''); if (isNaN(t)) return 1; return Math.min(24, Math.max(0.25, Math.round((Date.now() - t) / 900000) / 4)); }
@@ -1180,7 +1128,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       rq.onsuccess = () => { try { const g = rq.result.transaction('reports', 'readonly').objectStore('reports').getAll(); g.onsuccess = () => res(g.result || []); g.onerror = () => res([]); } catch(e){ res([]); } }; rq.onerror = () => res([]); } catch(e){ res([]); } });
   async function fillThisJob(k, i, j, pj, inv){
     const box = document.getElementById('thisJob'); if (!box) return;
-    const core = v => String(v || '').trim().toUpperCase().replace(/^C(?=\d)/, '');
+    const core = BC.cardCore;
     const mineOf = r => r && r.state && r.state.f && (j.card ? core(r.job || r.state.f.jobno) === core(j.card) : norm2(r.state.f.customer) === norm2(j.customer));
     const drafts = key => { try { return Object.values(JSON.parse(localStorage.getItem(key) || '{}') || {}).filter(mineOf); } catch(e){ return []; } };
     const [fl, cr, mcr, ptr, tpr, msr] = await Promise.all([idbAll('bc-forklift'), idbAll('bc-crane'), idbAll('bc-mancage'), idbAll('bc-pallettruck'), idbAll('bc-tipper'), idbAll('bc-mstacker')]);
@@ -1726,7 +1674,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
   function toggleDayFold(k, i){ let all = {}; try { all = JSON.parse(sessionStorage.getItem(DF) || '{}') || {}; } catch(e){} const l = all[k] || []; all[k] = l.includes(i) ? l.filter(x => x !== i) : l.concat(i); try { sessionStorage.setItem(DF, JSON.stringify(all)); } catch(e){} }
   // how many reports (all lifting machinery: crane / hoist, forklift, man cage) each job of a day has on this phone
   async function fillDayReports(k){ const sh = state.sheets[k]; if (!sh) return;
-    const core = v => String(v || '').trim().toUpperCase().replace(/^C(?=\d)/, '');
+    const core = BC.cardCore;
     const all = [].concat(...await Promise.all(['bc-forklift', 'bc-crane', 'bc-mancage', 'bc-pallettruck', 'bc-tipper', 'bc-mstacker'].map(idbAll))).filter(r => r && r.state && r.state.f);
     (sh.jobs || []).forEach((j, i) => { const el = document.querySelector(`[data-drep="${i}"]`); if (!el) return;
       const n = all.filter(r => j.card ? core(r.job || r.state.f.jobno) === core(j.card) : norm2(r.state.f.customer) === norm2(j.customer)).length;
@@ -2184,7 +2132,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     if (document.getElementById('cntI')){
       const pj = state.view === 'pastjob'; const k = pj ? state.pjKey : curKey(); const j = ((state.sheets[k] || {}).jobs || [])[pj ? state.pjIdx : state.jobIdx];
       if (j){
-        const core = v => String(v || '').trim().toUpperCase().replace(/^C(?=\d)/, '');
+        const core = BC.cardCore;
         const ji = pj ? state.pjIdx : state.jobIdx; const inv = invLeft(k, ji);
         if (inv.total) document.getElementById('cntE').textContent = (inv.total - inv.open) + ' of ' + inv.total + ' done';
         fillThisJob(k, ji, j, pj, inv);
