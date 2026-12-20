@@ -376,7 +376,7 @@
   // from its date; a job that was continued (Continue tomorrow) shows on today – and its other planned days – until it is finished.
   // Days already worked are on their own time sheets (x.parts), so they never show it as "to do" again.
   function workDays(x){ return BC.jobDays(x, 30); }   // Mon–Fri; public holidays skipped when the office moved the job up (x.skipHol)
-  function onDay(x, key){ return BC.onDay(x, key, todayKey()); }   // shared with the home Today card
+  function onDay(x, key){ return BC.onDay ? BC.onDay(x, key, todayKey()) : !!(x && x.date === key); }   // shared with the home Today card
   const dayNo = x => (x && (x.parts || []).length) ? x.parts.length + 1 : 1;
   const daysText = x => { const d = Number(x && x.days) || 1, n = dayNo(x); return n > 1 || d > 1 ? 'Day ' + n + (d > 1 ? ' of ' + d : '') : ''; };
   // the day number of the job on one day of the schedule week: a day it was worked → its place among the worked days; the coming days count on

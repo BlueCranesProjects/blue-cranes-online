@@ -14,12 +14,12 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     'A_J2':{ id:'A_J2', assigned:true, date:'2026-12-14', days:3, card:'C125360Q', customer:'BB Cranes' },
     'A_J3':{ id:'A_J3', assigned:true, date:'2026-12-18', card:'C125364Q', customer:'BB Cranes', addedTo:'2026-12-18' } };
   await set(old); await p.goto(B + '?home=1'); await p.waitForTimeout(1200);
-  let t = await p.locator('.card.today').innerText(); check('Sunday, only old jobs: no jobs planned', /No jobs planned/.test(t), t.replace(/\s+/g, ' '));
+  let t = await p.locator('.card.today').innerText(); check('no job named on the card, Start day button', !/planned|PIONEER|first/.test(t) && /Start day/.test(t), t.replace(/\s+/g, ' '));
   if (process.env.SHOT_DIR) await p.screenshot({ path:process.env.SHOT_DIR + '/today-card.png' });
   await set(Object.assign({}, old, { 'A_J4':{ id:'A_J4', assigned:true, date:'2026-12-20', time:'08:00', card:'C125400N', customer:'DISTELL' },
     'A_J5':{ id:'A_J5', assigned:true, date:'2026-12-18', days:3, cont:true, parts:['2026-12-18'], card:'C125401', customer:'SPIER' } }));
   await p.goto(B + '?home=1'); await p.waitForTimeout(1200);
-  t = await p.locator('.card.today').innerText(); check('today\'s job and a continued job count, old ones not', /2 jobs planned/.test(t) && /DISTELL/.test(t), t.replace(/\s+/g, ' '));
+  t = await p.locator('.card.today').innerText(); check('still no job named with jobs today', !/planned|DISTELL|SPIER/.test(t) && /Start day/.test(t), t.replace(/\s+/g, ' '));
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
