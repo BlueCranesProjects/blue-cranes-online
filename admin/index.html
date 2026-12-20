@@ -625,6 +625,25 @@
       } finally { t.done(); } }
     catch(e){ console.error(e); toast('Could not make the certificates: ' + (e && e.message || e)); }
     finally { if (btn){ btn.disabled = false; btn.textContent = old; } } }
+  // 📋 Current reports (rule: README "Client inventories – reports"): every item's own report on the list in one PDF, found by its number like regReport
+  async function currentReports(items, title, btn){ const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
+    try { const want = [...new Set(items.map(it => repNoKey(it.report)).filter(no => no && repKind(no)))]; if (!want.length) return toast('No reports for these items');
+      if (!(S.users || []).length) await refreshUsers(); S._repc = S._repc || {}; const found = new Map();
+      const look = async () => { for (const no of want){ if (found.has(no)) continue; const rk = repKind(no);
+        for (const u of (S.users || [])){ if (!u.uid) continue; const key = u.uid + ':' + rk[1];
+          if (!S._repc[key]){ try { S._repc[key] = (await window.Cloud.listKindOf(u.uid, rk[1])).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ S._repc[key] = []; } }
+          const h = S._repc[key].filter(r => repNoKey(r.state.f.docno) === no).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0]; if (h){ found.set(no, { rk, state:h.state }); break; } } } };
+      await look(); if (found.size < want.length){ S._repc = {}; await look(); }   // fetched earlier: look again for newly sent reports
+      if (!found.size) return toast('These reports were not found – the technicians\' phones may not have sent them yet');
+      const parts = [], byTool = new Map(); [...found.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric:true })).forEach(([no, v]) => { const k = v.rk[2]; if (!byTool.has(k)) byTool.set(k, []); byTool.get(k).push(v); });
+      for (const [url, list] of byTool){ const g = list[0].rk[3], t = await hiddenTool(url, w => w[g] && w.jspdf && w[g]);
+        try { for (const v of list){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(v.state))); parts.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name }); } }
+        finally { t.done(); } }
+      const file = await onePdf(parts, 'Reports_' + String(title).replace(/[^\w.-]+/g, '_') + '.pdf'); if (!file) return;
+      if (isPhone()) return phoneFiles([file]); dlFile(file);
+      const miss = want.length - found.size; toast(found.size + (found.size === 1 ? ' report' : ' reports') + (miss ? ` (${miss} not found yet)` : '')); }
+    catch(e){ console.error(e); toast('Could not make the reports: ' + (e && e.message || e)); }
+    finally { if (btn){ btn.disabled = false; btn.textContent = old; } } }
   function regCert(it){ const c = it.cert, i = it.insp; let h = '';
     if (it.repair && it.repair.date) h += `<div class="hint" style="color:var(--ok);font-weight:700">${BC.isNoRepair(it.desc) ? '🔁' : '🔧'} ${BC.rpWords(it.desc).did}${it.repair.oldNo ? ' ' + esc(it.repair.oldNo) : ''} ${esc(niceDate(it.repair.date))}${it.repair.oldMake ? ' (was ' + esc(it.repair.oldMake) + ')' : ''}${it.repair.byName ? ' · ' + esc(it.repair.byName) : ''}${it.repair.job ? ' · job ' + esc(it.repair.job) : ''}</div>`;
     if (c) h += `<div class="hint">📄 ${esc(c.no)} · ${c.kind === 'lt' ? 'load test' : 'inspection'} ${esc(niceDate(c.date))}</div>`;
@@ -780,7 +799,7 @@
       <h2>${esc(c.name)}</h2>
       <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>${regUpd(c)}
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
-      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}<button class="btn primary" id="regEditList" style="width:auto">✎ Edit list${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regTidy" style="width:auto">🧹 Tidy descriptions</button><button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}${(() => { const n = new Set(items.map(it => repNoKey(it.report)).filter(no => no && repKind(no))).size; return n ? `<button class="btn secondary" id="regReps" style="width:auto">📋 Current reports (${n})</button>` : ''; })()}${''}<button class="btn primary" id="regEditList" style="width:auto">✎ Edit list${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regTidy" style="width:auto">🧹 Tidy descriptions</button><button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
         <details class="howto" style="flex-basis:100%"><summary>ⓘ About this list</summary><span class="hint">Certificates: each item's newest certificate, with every inspection signed since filled in${q || site ? ' (of the items shown)' : ''}. ✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span></details></div>
       </section>
       <section class="card wide" style="border-left:5px solid var(--yellow)"><h2>Schedule a job with this inventory</h2>
@@ -843,6 +862,7 @@
     // the items' current certificates (rule: README "Client inventories – certificates")
     { const q = up(S.regIQ || ''), shown = c.items.filter(it => (!site || it.site === site) && (!q || [it.serial, it.desc, it.make, it.loc, it.report, it.reason].some(v => up(v).includes(q))));
       const b = $('regCerts'); if (b) b.onclick = () => currentCerts(shown.slice().sort(regSort), c.name + (site ? '_' + site : '') + '_current', b);
+      const rb = $('regReps'); if (rb) rb.onclick = () => currentReports(shown.slice().sort(regSort), c.name + (site ? '_' + site : '') + '_current', rb);
       app.querySelectorAll('[data-regcert]').forEach(x => x.onclick = () => { const it = c.items.find(i => i.k === x.dataset.regcert); if (it) currentCerts([it], c.name + '_' + (it.serial || it.desc || 'item'), x); });
       app.querySelectorAll('[data-regrep]').forEach(x => x.onclick = () => { const it = c.items.find(i => i.k === x.dataset.regrep); if (it) regReport(it, x); });
       app.querySelectorAll('[data-regrpcert]').forEach(x => x.onclick = () => { const it = c.items.find(i => i.k === x.dataset.regrpcert); if (it) repairCert(c, it, x); }); }

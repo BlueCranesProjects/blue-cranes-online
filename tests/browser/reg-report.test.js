@@ -27,6 +27,13 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rr-')), 'r.pdf'); await dl.saveAs(out);
   const txt = execFileSync('pdftotext', ['-layout', out, '-']).toString();
   check('the forklift report downloads (F124776.2, S4207)', /F124776\.2/.test(txt) && /S4207/.test(txt), dl.suggestedFilename() + ' · ' + txt.replace(/\s+/g, ' ').slice(0, 160));
+  if (SH) await a.locator('#regReps').evaluate(e => e.closest('.card, section') ? e.closest('.card, section').scrollIntoView() : 0).catch(() => {});
+  if (SH) await a.screenshot({ path:SH + '/reps.png' });
+  // 20 Dec: 📋 Current reports – all the items' reports in one PDF
+  { const t = await a.innerText('#regReps'); check('📋 Current reports (1) button on the client', /Current reports \(1\)/.test(t), t); }
+  { const [d2] = await Promise.all([a.waitForEvent('download', { timeout:60000 }), a.click('#regReps')]);
+    const o2 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rr-')), 'r2.pdf'); await d2.saveAs(o2); const t2 = execFileSync('pdftotext', ['-layout', o2, '-']).toString();
+    check('Current reports downloads one PDF with the forklift report', /F124776\.2/.test(t2) && /^Reports_Cellar_Co/.test(d2.suggestedFilename()), d2.suggestedFilename()); }
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
