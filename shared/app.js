@@ -54,6 +54,15 @@
   BC.jobDays = (j, max) => { const n = Math.min(max || 30, Math.max(1, Number(j && j.days) || 1)); const out = [j.date]; const d = new Date(j.date + 'T12:00:00'), sk = new Set(j.skip || []), ad = new Set(j.add || []);
     for (let i = 0; out.length < n && i < 400; i++){ d.setDate(d.getDate() + 1); const k = d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate()), wd = d.getDay();
       if (sk.has(k)) continue; if (ad.has(k) || (wd !== 0 && wd !== 6 && !(j.skipHol && BC.holidayName(k)))) out.push(k); } return out; };
+  // is a planned job on this day? (rule: README "Multi-day jobs") – used by the time sheet and the home Today card
+  BC.onDay = (x, key, today) => { if (!x || !x.date) return false; if (x.done) return x.date === key || (x.parts || []).includes(key);
+    const parts = x.parts || [], last = parts[parts.length - 1] || '';
+    if (parts.includes(key) || (last && key <= last)) return false;
+    // a job already started: a past day it was not worked on is not one of its days (rule: README "Schedule – day numbers")
+    if (parts.length && key < today) return false;
+    // a job carried on from an earlier day shows today – unless the office moved its next day (today left out, or a later day picked)
+    if (x.cont && key === today && !(x.skip || []).includes(key) && !(x.add || []).some(d => d > key)) return true;
+    return x.date === key || ((Number(x.days) || 1) > 1 && BC.jobDays(x, 30).includes(key)); };
   BC.season = (d) => { const q = /[?&]xmas=([01])/.exec(location.search); if (q) return q[1] === '1'; d = d || new Date(); const m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); };
   const SVG = b => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" ' + b + '</svg>');
   const TREE = (x, y, k) => '<g transform="translate(' + x + ' ' + y + ') scale(' + k + ')"><rect x="8" y="22" width="4" height="5" fill="#7A4A21"/><path d="M10 2 L19 23 H1 Z" fill="#1E7A46"/><path d="M10 2 L16 15 H4 Z" fill="#2E9B5A"/>'
