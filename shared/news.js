@@ -2,7 +2,8 @@
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
   { v:'21 Dec (B)', office:[
-    '🖨 Inventory PDF on each client (Admin → Client inventories): the list as it is now – repairs, replacements and corrections in – ready to print.' ] },
+    '🖨 Inventory PDF on each client (Admin → Client inventories): the list as it is now – repairs, replacements and corrections in – ready to print.',
+    '🧹 Tidy uses your names from the descriptions sheet (112 wordings, 231 items) – they win over the app\'s own rules.' ] },
   { v:'21 Dec (A)', tech:[
     '↕ Time sheet: a screen you go back to opens where you left it.' ], office:[
     '⚡ Client inventories save much faster: only the client you changed is shared again, not every client.',
