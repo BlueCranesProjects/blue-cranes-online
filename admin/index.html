@@ -739,14 +739,45 @@
     if (e && (!j || BC.dayOf(e.at) >= j.date)){ const d = new Date(e.at); return `<div class="hint" data-regupd style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${fmt(d)}, ${esc(d.toTimeString().slice(0, 5))}${e.who ? ' by <span style="font-weight:700">' + esc(e.who) + '</span>' : ''}</div>`; }
     if (j){ const [y, m, dd] = j.date.split('-').map(Number); return `<div class="hint" data-regupd style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${fmt(new Date(y, m - 1, dd))}${j.who ? ' by <span style="font-weight:700">' + esc(j.who) + '</span>' : ''}${j.job ? ' (job ' + esc(j.job) + ')' : ''}</div>`; }
     return ''; }
+  // 🧹 Tidy all clients (rule: README "Tidy all clients"): every client's items that Tidy would change, as one preview grouped by wording – untick a wording to leave it;
+  // saved as corrections per client (the same as 🧹 Tidy descriptions on one client), then each changed client is shared again
+  function tidyAllList(){ const out = new Map(); (S.reg ? S.reg.clients : []).forEach(c => c.items.forEach(it => { let p = null; try { p = tidyRow(it); } catch(e){} if (!p) return;
+      const k = up(it.desc) + ' → ' + (p.desc || up(it.desc)) + (p.make && p.make !== it.make ? ' [' + p.make + ']' : ''); if (!out.has(k)) out.set(k, { k, from:it.desc, to:p.desc || it.desc, make:p.make && p.make !== it.make ? p.make : '', items:[], clients:new Set() });
+      const g = out.get(k); g.items.push([c, it, p]); g.clients.add(c.name); }));
+    return [...out.values()].sort((a, b) => b.items.length - a.items.length || a.k.localeCompare(b.k)); }
+  function tidyAllCount(){ const key = (S.reg && S.reg.at || '') + '|' + ((S.descCfg && S.descCfg.at) || ''); if (S.tidyAllN && S.tidyAllN.key === key) return S.tidyAllN.n;
+    let n = 0; (S.reg ? S.reg.clients : []).forEach(c => c.items.forEach(it => { try { if (tidyRow(it)) n++; } catch(e){} })); S.tidyAllN = { key, n }; return n; }
+  function tidyAllCard(){ const L = tidyAllList(), off = S.tidyAllOff || (S.tidyAllOff = new Set()), on = L.filter(g => !off.has(g.k)), n = on.reduce((a, g) => a + g.items.length, 0), nc = new Set(on.flatMap(g => g.items.map(x => x[0].key))).size;
+    return `<section class="card wide" id="tidyAllCard" style="border:2px solid var(--navy)"><h2 style="margin:0">🧹 Tidy all clients</h2>
+      ${L.length ? `<span class="hint">${L.length} wording${L.length === 1 ? '' : 's'} can get the standard name (your names from the sheet first). Untick a wording to leave it as it is. The make, SWL, a sling's length and an eye bolt's size move to their own boxes when those are empty. Nothing changes until you press Change.</span>
+        <div class="row" style="gap:8px"><button class="x" id="taAll">Tick all</button><button class="x" id="taNone">Untick all</button></div>
+        <div class="scroll" style="max-height:60vh"><table><thead><tr><th></th><th>Description now</th><th>Becomes</th><th>Items</th><th>Clients</th></tr></thead><tbody>
+        ${L.map((g, i) => `<tr><td><input type="checkbox" data-tak="${i}" ${off.has(g.k) ? '' : 'checked'} aria-label="Tidy ${esc(g.from)}"></td><td>${esc(g.from)}</td><td><b>${esc(g.to)}</b>${g.make ? ` <span class="hint">· ${esc(g.make)}</span>` : ''}</td><td>${g.items.length}</td><td class="hint">${esc([...g.clients].slice(0, 4).join(', ') + (g.clients.size > 4 ? ' +' + (g.clients.size - 4) : ''))}</td></tr>`).join('')}</tbody></table></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" id="taGo" style="width:auto" ${n ? '' : 'disabled'}>Change ${n} item${n === 1 ? '' : 's'} at ${nc} client${nc === 1 ? '' : 's'}</button><button class="btn secondary" id="taNo" style="width:auto">Close</button><span class="hint" id="taMsg"></span></div>`
+        : `<b style="color:var(--ok)">✓ Every recognised description is already standard.</b> <button class="btn secondary" id="taNo" style="width:auto">Close</button>`}</section>`; }
+  async function tidyAllSave(btn){ const L = tidyAllList(), off = S.tidyAllOff || new Set(), by = new Map();
+    L.filter(g => !off.has(g.k)).forEach(g => g.items.forEach(([c, it, p]) => { if (!by.has(c.key)) by.set(c.key, { c, patches:[] }); by.get(c.key).patches.push([it.k, p]); }));
+    const n = [...by.values()].reduce((a, x) => a + x.patches.length, 0); if (!n) return;
+    if (!confirm('Change the description of ' + n + ' items at ' + by.size + ' clients?\n\nThey become corrections on each client\'s list (✎ Edit can change an item back).')) return;
+    btn.disabled = true; const msg = document.getElementById('taMsg'); let k = 0, bad = 0; const at = Date.now(), em = window.Cloud.email(), name = meName();
+    for (const { c, patches } of by.values()){ k++; if (msg) msg.textContent = 'Saving ' + k + ' of ' + by.size + ' – ' + c.name + '…';
+      try { const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
+        doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+        patches.forEach(([ik, set]) => { const old = doc.items[ik] || {}; doc.items[ik] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, set), at, by:em, name }); });
+        await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; } catch(e){ console.error(e); bad++; } }
+    S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes();
+    [...by.keys()].forEach(key => regShareLatest(key));
+    S.tidyAll = false; S.tidyAllOff = null; S.tidyN = null; S.tidyAllN = null; render();
+    toast(bad ? '✓ ' + (by.size - bad) + ' clients tidied – ' + bad + ' could not be saved, press 🧹 again' : '✓ ' + n + ' descriptions tidied at ' + by.size + ' clients'); }
   function vClients(){
     const R = S.reg, busy = !!S.regBusy;
     if (S.regCust && R){ const c = R.clients.find(x => x.key === S.regCust); if (c) return vClient(c); S.regCust = null; }
     const q = up(S.regQ || ''); const list = R ? R.clients.filter(c => !q || up(c.name).includes(q) || c.items.some(it => up(it.serial).includes(q))) : [];
-    return `<main><div class="steps"><section class="card wide">
+    return `<main><div class="steps">${S.tidyAll && R ? tidyAllCard() : ''}<section class="card wide">
       <div class="row" style="justify-content:space-between;align-items:center"><h2>Client inventories</h2><button class="btn secondary" id="regRefresh" style="width:auto" ${busy ? 'disabled' : ''}>${busy ? 'Collecting…' : '↻ Refresh'}</button></div>
       <span class="hint">One list per client, built from every job the technicians saved, the paper jobs and the inventories loaded on jobs. The newest result per item wins.${R && R.at ? ' Updated ' + esc(new Date(R.at).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })) + '.' : ''}</span>
       ${regShare(R)}
+      ${R && R.clients.length ? (() => { const n = tidyAllCount(); return n ? `<div class="row" style="gap:8px;align-items:center"><button class="btn secondary" id="tdAllBtn" style="width:auto">🧹 Tidy all clients (${n} item${n === 1 ? '' : 's'})</button></div>` : ''; })() : ''}
       <input type="search" id="regQ" placeholder="Search client or item no…" value="${esc(S.regQ || '')}">
       ${!R ? `<div class="hint" style="padding:16px 0">Collecting every client's inventory…</div>` : list.length ? `<div class="clist">${list.map(c => { const n = c.items.length, u = c.items.filter(it => it.status === 'UNSAFE' && !it.condemned).length, cd = c.items.filter(it => it.condemned).length;
         return `<button class="cli" data-regc="${esc(c.key)}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="hint">${n} item${n === 1 ? '' : 's'} · ${c.last ? 'last job ' + esc(niceDate(c.last)) : 'not done yet'}${c.sites.length ? ' · ' + esc(c.sites.join(', ')) : ''}</div>${regUpd(c)}</div>${tidyPill(c, R)}${u ? `<span class="pill bad">${u} unsafe</span>` : ''}${cd ? `<span class="pill bad">${cd} condemned</span>` : ''}</button>`; }).join('')}</div>`
@@ -922,6 +953,11 @@
     const ru = $('rpUse'); if (ru) ru.onclick = () => { const c = S.reg && S.reg.clients.find(x => x.key === S.rp.cust); if (!c) return; useReg(S.rp.ctx, c, S.rp.site, S.rp.cond); render(); };
     if (S.tab !== 'clients') return;
     const rf = $('regRefresh'); if (rf) rf.onclick = () => buildReg();
+    { const b = $('tdAllBtn'); if (b) b.onclick = async () => { await loadDescCfg(true); S.tidyAll = true; S.tidyAllOff = null; render(); const cd = $('tidyAllCard'); if (cd) cd.scrollIntoView({ block:'start' }); };
+      app.querySelectorAll('[data-tak]').forEach(x => x.onchange = () => { const g = tidyAllList()[+x.dataset.tak]; if (!g) return; if (x.checked) S.tidyAllOff.delete(g.k); else S.tidyAllOff.add(g.k); render(); });
+      const a = $('taAll'), z = $('taNone'); if (a) a.onclick = () => { S.tidyAllOff = new Set(); render(); }; if (z) z.onclick = () => { S.tidyAllOff = new Set(tidyAllList().map(g => g.k)); render(); };
+      const no = $('taNo'); if (no) no.onclick = () => { S.tidyAll = false; S.tidyAllOff = null; render(); };
+      const go = $('taGo'); if (go) go.onclick = () => tidyAllSave(go); }
     const q = $('regQ'); if (q) q.oninput = () => { S.regQ = q.value; const pos = q.selectionStart; render(); const n = $('regQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     const iq = $('regIQ'); if (iq) iq.oninput = () => { S.regIQ = iq.value; const pos = iq.selectionStart; render(); const n = $('regIQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     // back to the list of clients at the same spot, with the last client marked (rule: README "Client inventories – keep your place")
