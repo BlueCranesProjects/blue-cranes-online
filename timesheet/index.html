@@ -509,7 +509,12 @@
     let t = document.querySelector('.toast'); if (!t){ t = document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); document.body.appendChild(t); }
     t.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(()=>{ t.remove(); }, 2600);
   }
-  function go(view, extra){ Object.assign(state, { view }, extra||{}); render(); window.scrollTo(0,0); }
+  // keep the place (rule: README "Keep your place"): a screen you go back to opens where you left it; a new screen opens at the top
+  const tsKey = () => [state.view, state.detailKey || '', state.view === 'jobpage' || state.view === 'job' ? state.jobIdx : '', state.schedId || '', state.pjKey || '', state.pjIdx == null ? '' : state.pjIdx].join('|');
+  function go(view, extra){ try { sessionStorage.setItem('bco-ts-pos:' + tsKey(), String(Math.round(window.scrollY))); } catch(e){}
+    Object.assign(state, { view }, extra||{}); render();
+    let y = 0; try { y = Number(sessionStorage.getItem('bco-ts-pos:' + tsKey())) || 0; } catch(e){}
+    window.scrollTo(0, y); }
 
   // ---------- views ----------
   const app = document.getElementById('app');
