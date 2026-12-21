@@ -2390,7 +2390,9 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     catch(e){ console.error(e); toast('Could not make the callout sheet'); } finally { btn.disabled = false; btn.innerHTML = old; } }
 
   // ---------- exports ----------
-  async function eachUser(kind, fn){ for (const u of S.users){ let list = []; try { list = await window.Cloud.listKindOf(u.uid, kind); } catch(e){ console.warn('skip', u.email, e); } list.forEach(d => fn(u, d.data)); } }
+  // every user's items of one kind – asked for all users at once (speed), handled in the users' order as before
+  async function eachUser(kind, fn){ const lists = await Promise.all(S.users.map(u => window.Cloud.listKindOf(u.uid, kind).catch(e => { console.warn('skip', u.email, e); return []; })));
+    S.users.forEach((u, i) => (lists[i] || []).forEach(d => fn(u, d.data))); }
   // ---------- census layout (the way Blue Cranes sends inventories) ----------
   let exReady = null;
   function excelJS(){ return exReady = exReady || new Promise((res, rej) => { if (window.ExcelJS) return res(window.ExcelJS); const sc = document.createElement('script'); sc.src = '../vendor/exceljs.min.js'; sc.onload = () => res(window.ExcelJS); sc.onerror = () => { exReady = null; rej(new Error('Excel tool not loaded')); }; document.head.appendChild(sc); }); }
@@ -2983,12 +2985,12 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       S.descEd = JSON.parse(JSON.stringify(Object.assign({ custom:[], extra:{} }, BC.stdCfgFix(S.descCfg)))); delete S.descEd._fixed; }   // a renamed standard name keeps its changes
     const stdText = (n, re) => { const o = (S.descEd.std || {})[n] || {}; return (o.words && o.words.length ? o.words : BC.stdWords(re).concat((S.descEd.extra || {})[n] || [])).join(', '); };
     const e = S.descEd, plain = re => re.replace(/\\s\*|\\s\+|\[\\s-\]\*/g, ' ').replace(/\\b|\\/g, '').replace(/\(\?:|[()?^$]/g, '').replace(/\s*-\?\s*/g, ' ').split('|').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
-    const t = S.descTry || '', r = t ? BC.tidyDesc(t, '', BC.stdList(e)) : null;
+    const t = S.descTry || '', r = t ? BC.tidyDesc(t, '', BC.stdList(Object.assign({}, e))) : null;
     return `<main><div class="steps" style="grid-template-columns:1fr">
       <section class="card wide dsf" data-dsf="Standard descriptions"><h2>Standard descriptions</h2>
         <span class="hint" style="font-size:14px;line-height:1.5">Every Excel import (new jobs, paper jobs, client inventories) and <b>🧹 Tidy descriptions</b> on a client's inventory give each item its <b>standard name</b> – "crawl beam", "load beam complete with crawl" and "CRAWL BEAM - KITO - LOAD TEST DEFLECTION" all become <b>CRAWL BEAM</b>. A known make goes to Manufacturer (see Manufacturers); an SWL or a sling's length in the description goes to its own box. Your own names and words are checked first.</span>
         <div class="field"><label for="dsTry">Try a description</label><input id="dsTry" value="${esc(t)}" placeholder="e.g. load beam complete with crawl" autocomplete="off"></div>
-        ${r ? `<div style="font-size:15px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' · make <b>' + esc(r.make) + '</b>' : ''}${BC.stdGroupOf(r.desc, e) ? ' · group <b>' + esc(BC.stdGroupOf(r.desc, e).replace(/^FP-\d+\s+/, '')) + '</b>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not recognised – stays as it is. Add it below.</span>'}</div>` : ''}</section>
+        ${r ? `<div style="font-size:15px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' · make <b>' + esc(r.make) + '</b>' : ''}${BC.stdGroupOf(r.desc, Object.assign({}, e)) ? ' · group <b>' + esc(BC.stdGroupOf(r.desc, Object.assign({}, e)).replace(/^FP-\d+\s+/, '')) + '</b>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not recognised – stays as it is. Add it below.</span>'}</div>` : ''}</section>
       <section class="card wide dsf" data-dsf="Your own names"><h2>Your own names</h2>
         <span class="hint">A name that is not in the standard list, e.g. <b>SPREADER FRAME</b>, with the words that mean it (comma between them).</span>
         ${(e.custom || []).map((c, i) => `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:1;min-width:180px"><label for="dcN${i}">Name</label><input id="dcN${i}" data-dcn="${i}" value="${esc(c.name || '')}" style="text-transform:uppercase" autocomplete="off"></div>
