@@ -1319,6 +1319,7 @@
         <div class="field"><label for="soEmail">Email the ${DN ? 'delivery note' : 'reports'} to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}"><div class="hint">More than one person: put a comma between the addresses.</div>
           <span class="hint">${DN ? 'The signed delivery note goes' : BC.taskAllIn(d.type, NO_CERT_TASKS) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. Admin can fill it in on the job.</span></div>
         <div class="hint" id="soReps"></div></section>
+      <button class="btn secondary" id="soPrev" style="height:50px">👁 Preview the email and reports</button>
       <button class="btn primary" id="soSign" style="height:58px;font-size:18px">✓ ${SIGN_FIN ? 'Sign &amp; finish job' : 'Save sign-off'}</button>
       ${SIGN_FIN ? '<button class="btn secondary" id="soSkip">Skip – client not here</button>' : ''}
     </main>`;
@@ -1354,14 +1355,23 @@
     $('soClr').onclick = () => { d.sig = ''; keep(); render(); };
     const leave = () => { try { localStorage.removeItem('bco-so-draft:' + l.id); sessionStorage.removeItem('bco-so-draft:' + l.id); } catch(e){}
       if (SIGN_FIN && S.active){ try { localStorage.setItem('bco-finish-now', JSON.stringify({ date:S.active.date, idx:S.active.idx, at:Date.now() })); } catch(e){} location.replace('../timesheet/'); } else history.length > 1 ? history.back() : location.replace('../timesheet/'); };
+    // the card as it is filled in now (used by Sign & finish and by 👁 Preview)
+    const cardNow = () => { const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
+        materials:BC.taskAllIn(d.type, NO_MATS) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV || isBD(d.type) ? '' : d.fileUpd, newFile:d.type === DELIV || isBD(d.type) ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
+        site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
+      if (l.callout){ const co = calloutOf(l); card.callout = { date:(co && co.date) || l.date || '', hours:calloutHours(co) }; }   // the card says CALLOUT – 4 HOURS; extra hours are added afterwards
+      return card; };
+    // 👁 Preview before the client signs (rule: README "Client email – check before sending"): the email and every attachment as they would go now – nothing saved or sent
+    { const pv = $('soPrev'); if (pv) pv.onclick = async () => { const prev = l.signoff; const b = busy('Making the PDFs…'); let pre = null;
+        try { l.signoff = { name:String(d.name || '').trim(), email:d.email || '', sig:d.sig || '', at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', preview:true, card:cardNow() };
+          const files = await clientFiles(l, t => { const h = b.querySelector('.modal > div'); if (h) h.textContent = t; }); pre = { files, m:mailText(l, files) }; }
+        catch(err){ console.error(err); toast('Could not make the preview'); } finally { l.signoff = prev; const bb = document.getElementById('busyBox'); if (bb) bb.remove(); }
+        if (pre) await checkMail(d.email || '(no email yet)', pre, true); }; }
     $('soSign').onclick = () => {
       if (!String(d.name || '').trim()){ toast("Fill in the client's name"); $('soName').focus(); return; }
       if (!d.sig){ toast('The client still has to sign'); return; }
       if (d.email && !okEmail(d.email)){ toast('That email address doesn\'t look right'); $('soEmail').focus(); return; }
-      const card = { type:d.type, order:String(d.order || '').trim(), reportTo:String(d.reportTo || '').trim(), equipment:String(d.equip || '').trim(), work:String(d.work || '').trim(),
-        materials:BC.taskAllIn(d.type, NO_MATS) || d.type === DELIV ? [] : d.mat.map(m => String(m || '').trim()).filter(Boolean), fileUpd:d.type === DELIV || isBD(d.type) ? '' : d.fileUpd, newFile:d.type === DELIV || isBD(d.type) ? '' : d.newFile, timeOn:d.type !== DELIV && !!d.timeOn, time:d.type !== DELIV && d.timeOn ? d.time : [],
-        site:l.location || (S.active && S.active.site) || '', tech:(S.profile && S.profile.name) || l.tech || '', techSig:(S.profile && S.profile.signature) || '' };
-      if (l.callout){ const co = calloutOf(l); card.callout = { date:(co && co.date) || l.date || '', hours:calloutHours(co) }; }   // the card says CALLOUT – 4 HOURS; extra hours are added afterwards
+      const card = cardNow();
       const so = { name:String(d.name).trim(), email:d.email || '', sig:d.sig, at:new Date().toISOString(), by:(S.profile && S.profile.name) || '', mail:d.email ? 'waiting' : 'none', card };
       const done = () => { l.signoff = so; saveList(l, true); S.soDraft = null; try { localStorage.removeItem('bco-so-draft:' + l.id); } catch(e){} toast('Signed by ' + so.name); };
       if (!so.email){ done(); setTimeout(leave, 400); return; }
@@ -1414,16 +1424,16 @@
   let mailCfgP = null; const mailCfg = () => mailCfgP || (mailCfgP = (cloudOK() && Cloud.getSetting ? Cloud.getSetting('email') : Promise.resolve(null)).catch(() => null)
     .then(c => { if (!c || !c.url) mailCfgP = null; return c; }));
   // the check screen before a client email goes: to, subject, the message and every attachment (tap one to open it)
-  function checkMail(to, pre){ return new Promise(res => {
-    const m = modal(`<div style="font-size:17px;font-weight:800;color:var(--navyDeep)">Check the email before it goes</div>
+  function checkMail(to, pre, preview){ return new Promise(res => {
+    const m = modal(`<div style="font-size:17px;font-weight:800;color:var(--navyDeep)">${preview ? '👁 Preview – not signed yet' : 'Check the email before it goes'}</div>${preview ? '<div class="hint">This is what the client will get. Nothing is saved or sent – the card is signed and emailed after the client signs.</div>' : ''}
       <div class="hint" style="font-size:14px"><b>To:</b> ${esc(to)}<br><b>Subject:</b> ${esc(pre.m.subject)}</div>
       <div style="font-size:13px;white-space:pre-wrap;background:#F3F5F9;border-radius:10px;padding:10px;max-height:28vh;overflow:auto">${esc(pre.m.text)}</div>
       <div style="font-size:14px;font-weight:700">Attachments (${pre.files.length}) – tap to open</div>
       <div style="display:flex;flex-direction:column;gap:6px">${pre.files.map((f, i) => `<button class="btn secondary" data-ckf="${i}" style="text-align:left;font-size:13px;padding:8px 10px">📄 ${esc(f.name)}</button>`).join('') || '<span class="hint">No attachments</span>'}</div>
-      <button class="btn primary" id="ckSend">✉ Send email</button><button class="btn secondary" id="ckBack">← Back – change something</button>`);
+      ${preview ? '<button class="btn primary" id="ckBack">Close</button>' : '<button class="btn primary" id="ckSend">✉ Send email</button><button class="btn secondary" id="ckBack">← Back – change something</button>'}`);
     { const box = m.querySelector('.modal'); if (box){ box.style.maxHeight = '92vh'; box.style.overflow = 'auto'; } }
     m.querySelectorAll('[data-ckf]').forEach(b => b.onclick = () => { const f = pre.files[Number(b.dataset.ckf)]; if (f) BC.saveFile(f.blob, f.name, 'application/pdf', f.name); });
-    m.querySelector('#ckSend').onclick = () => { m.remove(); res(true); }; m.querySelector('#ckBack').onclick = () => { m.remove(); res(false); }; }); }
+    { const sd = m.querySelector('#ckSend'); if (sd) sd.onclick = () => { m.remove(); res(true); }; } m.querySelector('#ckBack').onclick = () => { m.remove(); res(false); }; }); }
   async function mailJob(l, say, pre){
     const so = l && l.signoff; if (!so || !so.email || so.mail === 'sent') return 'skip';
     const why = t => { so.mailErr = t; so.mailTry = new Date().toISOString(); saveList(l, true); };

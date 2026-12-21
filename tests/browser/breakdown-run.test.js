@@ -41,6 +41,13 @@ const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[
   await p.fill('[data-tm="0"][data-k="work"]', '1:00'); await p.locator('[data-tm="0"][data-k="work"]').blur(); await p.waitForTimeout(500);
   const tot = await p.evaluate(() => { const tr = [...document.querySelectorAll('tr')].find(r => /21 Dec/.test(r.innerText)); return tr ? tr.innerText.replace(/\s+/g, ' ') : ''; });
   ok('sign-off: 1 h workshop work added → total 6 h', /6:00/.test(tot), tot);
+  // 👁 Preview before the client signs: the email and the attachments, nothing saved or sent
+  await p.click('#soPrev'); await p.waitForSelector('#ckBack', { timeout:30000 }).catch(() => {}); const pv = (await p.locator('.modal').last().innerText().catch(() => '')).replace(/\s+/g, ' ');
+  const lsBefore = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('bco-equipment') || '{}')).some(l => l.signoff));
+  ok('👁 Preview before signing: not signed yet, to jan@millco.co.za, Breakdown job card subject, the card attached, only Close', /Preview – not signed yet/.test(pv) && /jan@millco\.co\.za/.test(pv) && /Breakdown job card/.test(pv) && /Report_and_time_card/.test(pv) && await p.locator('#ckSend').count() === 0 && !lsBefore, pv.slice(0, 300));
+  if (process.env.SHOT_DIR) await p.screenshot({ path:process.env.SHOT_DIR + '/preview.png' });
+  await p.click('#ckBack'); await p.waitForTimeout(400);
+  ok('after the preview: back on the sign-off, still not signed', await p.locator('#soSign').isVisible() && !(await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('bco-equipment') || '{}')).some(l => l.signoff))));
   await p.fill('#soName', 'Jan Mill'); const pad = p.locator('#soPad'); await pad.scrollIntoViewIfNeeded(); const bb = await pad.boundingBox(); await p.mouse.move(bb.x + 20, bb.y + 30); await p.mouse.down(); await p.mouse.move(bb.x + 160, bb.y + 60, { steps:8 }); await p.mouse.up();
   await p.click('#soSign'); await p.waitForSelector('#ckSend', { timeout:30000 }).catch(() => {}); await dump(p, 'check');
   const [cdl] = await Promise.all([p.waitForEvent('download', { timeout:20000 }).catch(() => null), p.click('[data-ckf="0"]').catch(() => null)]);
