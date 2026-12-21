@@ -628,17 +628,19 @@
         BC.saveFile(blob, a.name || (rk[4] + '_' + want + '.pdf'), 'application/pdf'); toast('Report ' + it.report + ' downloaded'); } finally { t.done(); } }
     catch(e){ console.error(e); toast('Could not make the report' + (e && e.message ? ' (' + e.message + ')' : '')); }
     finally { if (btn){ btn.disabled = false; btn.textContent = old; } } }
-  async function currentCerts(items, title, btn){ const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
+  // a client's items (c given): a repaired / replaced item that is now Safe gets its repair certificate (rule: README "Client inventories – after repairs")
+  async function currentCerts(items, title, btn, c){ const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
     try { if (!S.regSrc) await buildReg(true);
-      const groups = new Map(); let missing = 0;
-      items.forEach(it => { if (!it.cert) return; const x = S.regSrc && S.regSrc.get(it.cert.list); if (!x){ missing++; return; } if (!groups.has(x)) groups.set(x, []); groups.get(x).push(it.cert.row); });
-      if (!groups.size){ toast(missing ? 'The job these certificates come from was not found – press ↻ Refresh and try again' : 'No certificates for these items yet'); return; }
+      const groups = new Map(); let missing = 0; const rps = c ? items.filter(it => it.repair && it.repair.date && it.status === 'SAFE') : [];
+      items.forEach(it => { if (!it.cert || rps.includes(it)) return; const x = S.regSrc && S.regSrc.get(it.cert.list); if (!x){ missing++; return; } if (!groups.has(x)) groups.set(x, []); groups.get(x).push(it.cert.row); });
+      if (!groups.size && !rps.length){ toast(missing ? 'The job these certificates come from was not found – press ↻ Refresh and try again' : 'No certificates for these items yet'); return; }
       const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE); let all = [], first = null;
       try { for (const [x, rows] of groups){ const l = stampJob(JSON.parse(JSON.stringify(x.list))); first = first || l; let tech, ut = null;
           if (x.src === 'paper'){ tech = { name:l.tech || '', signature:l.techSig || '', lmi:l.techLmi || '' }; ut = l.techLmi ? null : (l.ut && (l.ut.name || l.ut.sig) ? l.ut : null); }
           else { const j = /^A_/.test(l.sched || '') ? (S.jobs || []).find(y => y.id === l.sched.slice(2)) : null, prof = await profOf(x.uid); l.techLmi = j ? lmiFor(j.tech) : ''; ut = await utFor(x.uid, l, null);
             tech = { name:prof.name || x.tech || '', signature:prof.signature || '', lmi:l.techLmi }; }
           const parts = await t.api.itemCertParts(l, tech, ut, rows); all = all.concat(parts); }
+        for (const it of rps){ const s = await repairSrc(c, it); first = first || s.l; all = all.concat(await t.api.itemCertParts(s.l, s.tech, s.ut, [s.row.id])); }
         if (!all.length){ toast('No certificates for these items yet'); return; }
         all.sort((a, b) => String(a.no).localeCompare(String(b.no), 'en', { numeric:true }));
         const f = await t.api.mergeCerts(first, all); if (!f) return;
@@ -819,8 +821,8 @@
         ${BC.isNoRepair((S.regEd && S.regEd.v && S.regEd.v.desc) || it.desc) ? `<div class="field" style="flex:1;min-width:130px"><label for="rpNo">New item no</label><input id="rpNo" value="${esc((S.regEd.v && S.regEd.v.serial != null) ? S.regEd.v.serial : it.serial || '')}" autocomplete="off" style="text-transform:uppercase"></div><div class="field" style="flex:1;min-width:130px"><label for="rpMk">New manufacturer</label><input id="rpMk" value="${esc((S.regEd.v && S.regEd.v.make != null) ? S.regEd.v.make : it.make || '')}" autocomplete="off" style="text-transform:uppercase"></div>` : ''}
         <div class="field" style="flex:1;min-width:170px"><label for="rpBy">${W.by}</label><select id="rpBy"><option value="">–</option>${techs.map(u => `<option value="${esc(u.uid)}" ${r.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div></div>`; }
   // the repaired item's certificate: from the item's last certificate (or the item itself), dated the repair date, in the repairer's name
-  async function repairCert(c, it, btn){ const rp = it.repair; if (!rp || it.status !== 'SAFE') return; const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
-    try { if (!S.regSrc) await buildReg(true);
+  // the repaired / replaced item's certificate source: its last certificate's job (or the item alone), one row SAFE on the repair date, in the repairer's name
+  async function repairSrc(c, it){ const rp = it.repair; if (!S.regSrc) await buildReg(true);
       const x = it.cert && S.regSrc && S.regSrc.get(it.cert.list); let l, row;
       if (x){ l = stampJob(JSON.parse(JSON.stringify(x.list))); row = JSON.parse(JSON.stringify((l.rows || []).find(r => r.id === it.cert.row) || (l.rows || [])[it.cert.row] || {})); }
       else { l = { customer:c.name, location:it.site || '', rows:[] }; row = {}; }
@@ -832,6 +834,9 @@
       const u = (S.users || []).find(z => z.uid === rp.by), prof = u ? await profOf(u.uid) : null;
       const tech = { name:(prof && prof.name) || rp.byName || (u && u.name) || '', signature:(prof && prof.signature) || '', lmi:u ? lmiFor(u.email) : '' }; l.tech = tech.name; l.techLmi = tech.lmi;
       const ut = u ? await utFor(u.uid, l, null) : null;
+      return { l, row, tech, ut }; }
+  async function repairCert(c, it, btn){ const rp = it.repair; if (!rp || it.status !== 'SAFE') return; const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
+    try { const { l, row, tech, ut } = await repairSrc(c, it);
       const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
       try { const parts = await t.api.itemCertParts(l, tech, ut, [row.id]); if (!parts || !parts.length){ toast('This item has no certificate'); return; }
         const f = await t.api.mergeCerts(l, parts); if (!f) return;
@@ -977,7 +982,7 @@
     app.querySelectorAll('[data-regto]').forEach(b => b.onclick = () => { S.invAdd = b.dataset.regto; S.editJob = null; useReg('ia', c, site, S.regCond); S.rp = null; S.tab = 'jobs'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'jobs'); } catch(e){} render(); window.scrollTo(0, 0); });
     // the items' current certificates (rule: README "Client inventories – certificates")
     { const q = up(S.regIQ || ''), shown = c.items.filter(it => (!site || it.site === site) && (!q || [it.serial, it.desc, it.make, it.loc, it.report, it.reason].some(v => up(v).includes(q))));
-      const b = $('regCerts'); if (b) b.onclick = () => currentCerts(shown.slice().sort(regSort), c.name + (site ? '_' + site : '') + '_current', b);
+      const b = $('regCerts'); if (b) b.onclick = () => currentCerts(shown.slice().sort(regSort), c.name + (site ? '_' + site : '') + '_current', b, c);
       { const hb = $('regHist'); if (hb) hb.onclick = () => clientHist(c, site, hb); }
       app.querySelectorAll('[data-reghist]').forEach(x => x.onclick = () => { const it = c.items.find(y => y.k === x.dataset.reghist); if (it) itemHist(c, it, x); });
       const rb = $('regReps'); if (rb) rb.onclick = () => currentReports(shown.slice().sort(regSort), c.name + (site ? '_' + site : '') + '_current', rb);
@@ -1315,7 +1320,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const lk = window.Cloud.listKindOf.bind(window.Cloud); window.Cloud.listKindOf = async (...a) => { const r = await lk(...a); if (a[1] === 'equipment') (r || []).forEach(d => noteSign(d && d.data)); return r; }; })();
   let progBusy = false, progAt = 0;
   async function loadProgress(){
-    if (progBusy || Date.now() - progAt < 20000) return; progBusy = true; progAt = Date.now(); const cache = {}, repc = {}; let changed = false;
+    if (progBusy || Date.now() - progAt < 20000) return; if (!S.jobsIn) return;   // the jobs are not in yet – refreshJobs starts it
+    progBusy = true; progAt = Date.now(); const cache = {}, repc = {}; let changed = false;
     // only the jobs on screen (rule: README "Speed"): the Jobs list's range (from a week ago, or All jobs), and jobs not finished yet; their reports only
     const wk = keyOf(new Date(Date.now() - 8 * 864e5)), onScreen = j => S.allJobs || !j.date || j.date >= wk || j.status !== 'done';
     const repJobs = u => { const out = []; S.jobs.filter(j => j.tech === u.email && j.card && onScreen(j)).forEach(j => { const c = BC.cardCore(j.card); out.push(j.card, 'C' + c, 'C ' + c, c); }); return out; };
@@ -1699,7 +1705,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   async function downloadJob(id, which, btn, day){
     const j = S.jobs.find(x => x.id === id); const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
     try { const files = await jobFiles(id, which, day);
-      if (!files.length){ toast(which === 'certs' ? (j && j.task && !BC.taskHasInv(j.task) ? 'No certificates – this is a ' + j.task + ' job (only Inspection and Load test jobs get certificates)' : 'No certificates yet – the technician has not marked the items Safe or Unsafe') : which === 'ts' ? 'No time sheet for this day' : 'Nothing to download yet'); return; }
+      if (!files.length){ toast(which === 'certs' ? (j && j.task && !BC.taskHasInv(j.task) ? 'No certificates – this is a ' + j.task + ' job (only Inspection and Load test jobs get certificates)' : j && j.sign && j.task === 'Inspection' ? 'No new certificates – this inspection signs the existing certificates in the client\'s file (only new items get one)' : 'No certificates yet – the technician has not marked the items Safe or Unsafe') : which === 'ts' ? 'No time sheet for this day' : 'Nothing to download yet'); return; }
       if (isPhone()){ btn.disabled = false; btn.textContent = old; return phoneFiles(files); }
       if (which === 'all'){ await xlsxReady(); for (let i = 0; i < 50 && !window.JSZip; i++){ if (!document.getElementById('jszipS')){ const sc = document.createElement('script'); sc.id = 'jszipS'; sc.src = '../vendor/jszip.min.js'; document.head.appendChild(sc); } await new Promise(r => setTimeout(r, 100)); }
         const folder = BC.zipDir(j.card, j.customer);
@@ -2328,7 +2334,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     app.querySelectorAll('[data-xone]').forEach(b => b.onclick = () => { const g = (S.xfound || [])[Number(b.dataset.xone)]; if (g) exportEverything(b, [g], `Blue Cranes ${g.l.date} - Job ${String(g.l.job || 'no nr').replace(/[\\/:*?"<>|]+/g, '-')} - ${String(g.l.customer || 'Customer').replace(/[\\/:*?"<>|]+/g, '-')}`); });
     const ic = $('icen'); if (ic) ic.onclick = () => censusFromUpload(ic);
   }
-  async function refreshJobs(){ try { S.jobs = await window.Cloud.allJobs(); } catch(e){ toast('Could not read jobs – check the Firebase rules'); return; } await addUnplanned(); }
+  // the jobs just came in: the progress, signatures and downloads are looked up straight away (not only on the next click after 20 s – found by the full run-through test, 21 Dec)
+  async function refreshJobs(){ try { S.jobs = await window.Cloud.allJobs(); } catch(e){ toast('Could not read jobs – check the Firebase rules'); return; } await addUnplanned(); S.jobsIn = true; if (!progBusy){ progAt = 0; if (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail') setTimeout(loadProgress, 0); } }
   // unplanned jobs (rule: README "Admin – unplanned jobs"): jobs a technician started on the phone (+ Unplanned job) are on their time sheets,
   // not in the office's jobs. They are added to the Jobs list read-only (id U_…), marked Unplanned: the job PDF, files and Send now work,
   // but the office can't edit, remove or import into them, and they are not in the print run. Internal jobs (office, workshop …) are left out.

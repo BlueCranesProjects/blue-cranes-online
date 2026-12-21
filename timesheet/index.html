@@ -920,10 +920,13 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         ${locked ? `<div class="hint" style="display:flex;gap:8px;align-items:center;color:var(--label)">${ICON.cal}<span>From your schedule. Job card no., customer and contact can only be changed on the Schedule tab.</span></div>` : ''}
         ${locked ? `<div class="field"><label for="card">Job card no.</label><input id="card" value="${esc(j.card)}" ${ro}></div>` : (() => { const c = cardParts(j.card); return `<div class="field"><label for="cardNo">Job card</label><div class="jcard"><span class="pre" aria-hidden="true">C</span><input id="cardNo" value="${esc(c.no)}" inputmode="numeric" autocomplete="off" placeholder="125260" aria-label="Job card number after the C">
           <div class="jq" role="group" aria-label="Quoted?"><button type="button" data-jcq="N" aria-pressed="${c.q === 'N'}" title="Not quoted – hours are billed">N</button><button type="button" data-jcq="Q" aria-pressed="${c.q === 'Q'}" title="Quoted – no hours billed">Q</button></div></div>
-          <input id="card" type="hidden" value="${esc(j.card || '')}"><span class="hint">N = not quoted (hours billed) · Q = quoted</span></div>`; })()}
+          <input id="card" type="hidden" value="${esc(j.card || '')}"><span class="hint">N = not quoted (hours billed) · Q = quoted${state.jobIdx == null ? ' · no job card? Leave it empty – the client\'s name and a number is used (e.g. PACK 01)' : ''}</span></div>`; })()}
         <div class="field"><label for="customer">Customer</label><input id="customer" autocomplete="organization" value="${esc(j.customer||j.desc||'')}" ${ro}></div>
         ${locked && j.contact ? `<div class="field"><label for="contact">Contact person</label><input id="contact" value="${esc(j.contact)}" ${ro}></div>` : ''}
         ${!locked ? `<div class="field"><label for="contactIn">Contact person (optional)</label><input id="contactIn" autocomplete="name" value="${esc(j.contact || '')}"></div>` : ''}
+        ${!locked && !j.sched ? `<div class="field"><label for="taskIn">Kind of work</label><select id="taskIn">${UP_TASKS.map(x => `<option ${((j.task || 'Breakdown') === x) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="hint">Goes on the job card – you can still change it when the client signs.</span></div>
+          <div class="field"><label for="todoIn" id="todoLab">${/Breakdown/.test(j.task || 'Breakdown') ? 'What is wrong?' : 'What to do'}</label><textarea id="todoIn" rows="2" placeholder="e.g. Hoist not lifting">${esc(j.todo || '')}</textarea></div>
+          <div class="field"><label for="emailIn">Client email (optional – the signed card goes here)</label><input id="emailIn" type="email" inputmode="email" autocomplete="email" placeholder="name@company.co.za" value="${esc(j.email || '')}"></div>` : ''}
         <div class="grid2" style="gap:10px"><div class="field"><label for="orderIn">Order nr</label><input id="orderIn" autocomplete="off" value="${esc(j.order || '')}"></div>
           ${(() => { const il = state.jobIdx != null ? (invLeft(curKey(), state.jobIdx).loc || '') : ''; return il
             ? `<div class="field"><label for="siteIn">Site</label><input id="siteIn" value="${esc(il)}" readonly aria-readonly="true" style="background:#EEF2F7;color:var(--label);border-style:dashed"><span class="hint">From the client's inventory – change it there (Job details).</span></div>`
@@ -1192,10 +1195,12 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       + grp('tp', ICON.tipper, 'Hydraulic tipper', 'Floor-mounted tipper – inspection or load test', 'cntT', sub('TIPPER-INSPECTION', 'Inspection', 'cntTI'), sub('TIPPER-LOAD TEST', 'Load test', 'cntTL'))
       + grp('ms', ICON.mstacker, 'Manual stacker', 'Hand-pump pedestrian stacker – inspection or load test', 'cntK', sub('MSTACKER-INSPECTION', 'Inspection', 'cntKI'), sub('MSTACKER-LOAD TEST', 'Load test', 'cntKL'));
   }
+  // an unplanned job's kind of work (rule: README "Unplanned jobs"): Breakdown first – that is what most unplanned client jobs are
+  const UP_TASKS = ['Breakdown', 'Installation / repairs', 'Service', 'Inspection', 'Load test', 'Delivery / supply', 'Breakdown + Load test', 'Installation / repairs + Load test', 'Inspection + Load test', 'Service + Load test'];
   function openReport(k, i, type, editPast){
     keepPlace();
     const sh = state.sheets[k]; const j = sh && sh.jobs[i]; if (!j || (j.done && !editPast)) return;
-    try { localStorage.setItem('bco-active-job', JSON.stringify(Object.assign({ date:k, idx:i, card:j.card || '', customer:j.customer || j.desc || '', contact:j.contact || '', order:j.order || '', site:j.site || '', at:new Date().toISOString() }, editPast ? { edit:true } : {}))); } catch(e){}
+    try { localStorage.setItem('bco-active-job', JSON.stringify(Object.assign({ date:k, idx:i, card:j.card || '', customer:j.customer || j.desc || '', contact:j.contact || '', order:j.order || '', site:j.site || '', at:new Date().toISOString() }, j.sched ? {} : { task:j.task || '', todo:j.todo || '', email:j.email || '' }, editPast ? { edit:true } : {}))); } catch(e){}
     location.href = type === 'EQUIPMENT' ? '../equipment/' : type === 'SIGNOFF' ? '../equipment/?signoff=1' : type === 'SIGNOFF-FIN' ? '../equipment/?signoff=fin' : type === 'FL-OPEN' ? '../forklift/' : type === 'CR-OPEN' ? '../crane/' : type === 'MS-OPEN' ? '../mstacker/' : /^MSTACKER-/.test(type || '') ? '../mstacker/?type=' + encodeURIComponent(type.slice(9)) : type === 'TP-OPEN' ? '../tipper/' : /^TIPPER-/.test(type || '') ? '../tipper/?type=' + encodeURIComponent(type.slice(7)) : type === 'PT-OPEN' ? '../pallettruck/' : /^PALLET-/.test(type || '') ? '../pallettruck/?type=' + encodeURIComponent(type.slice(7)) : type === 'MC-OPEN' ? '../mancage/' : /^MANCAGE-/.test(type || '') ? '../mancage/?type=INSPECTION' : /^CRANE-/.test(type || '') ? '../crane/?type=' + encodeURIComponent(type.slice(6)) : /^STACKER-/.test(type || '') ? '../forklift/?type=' + encodeURIComponent(type.slice(8)) + '&machine=STACKER' : '../forklift/?type=' + encodeURIComponent(type || 'INSPECTION') + '&machine=FORKLIFT';
   }
   // today's scheduled jobs, shown first so the technician sees the day's work; tap one to open it (and its inventory)
@@ -2256,6 +2261,8 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         if (gone && gone.sched && state.schedule[gone.sched]){ delete state.schedule[gone.sched].addedTo; delete state.schedule[gone.sched].done; saveSched(gone.sched); }
         saveSheet(k); if (state._jobBack){ state.activeDate = null; state._jobBack = null; go('history', { jobIdx:null }); return; } go('today', { jobIdx:null });
       });
+      const upFields = o => { const ti = document.getElementById('taskIn'), di = document.getElementById('todoIn'), ei = document.getElementById('emailIn'); if (ti) o.task = ti.value; if (di) o.todo = di.value.trim(); if (ei) o.email = ei.value.trim(); return o; };
+      { const ti = document.getElementById('taskIn'), lb = document.getElementById('todoLab'); if (ti && lb) ti.onchange = () => { lb.textContent = /Breakdown/.test(ti.value) ? 'What is wrong?' : 'What to do'; }; }
       jf.onsubmit = e => {
         e.preventDefault();
         const k = curKey(); const sh = state.sheets[k]; const err = document.getElementById('jobErr');
@@ -2265,6 +2272,10 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         const cIn = document.getElementById('contactIn');
         if (state.jobIdx == null && !state.prefill){   // Add job → start it straight away, no odometer or hours yet
           const nj = { card: jf.card.value.trim(), customer: jf.customer.value.trim(), contact: cIn ? cIn.value.trim() : '', order: (document.getElementById('orderIn') || {}).value ? document.getElementById('orderIn').value.trim() : '', site: (document.getElementById('siteIn') || {}).value ? document.getElementById('siteIn').value.trim() : '' };
+          upFields(nj);
+          // no job card on a client job (rule: README "Unplanned jobs"): the client's first name and a number, as on a callout (PACK 01) – so the card, the hours and Admin find it
+          if (!nj.card && nj.customer){ const base = nj.customer.toUpperCase().split(/\s+/)[0]; const used = new Set(); Object.values(state.sheets || {}).forEach(s => (s.jobs || []).forEach(x => used.add(String(x.card || '').toUpperCase()))); Object.values(state.callouts || {}).forEach(c => used.add(String(c.card || '').toUpperCase()));
+            let n = 1; while (used.has(base + ' ' + String(n).padStart(2, '0'))) n++; nj.card = base + ' ' + String(n).padStart(2, '0'); }
           askOdo(k, 'Start ' + ([nj.card, nj.customer].filter(Boolean).join(' · ') || 'job'), odo => {
             sh.jobs = sh.jobs || [];
             sh.jobs.push(Object.assign(nj, { odo, arrOdo:odo, hrs:0, notes:'', done:false, startedAt:new Date().toISOString() }));
@@ -2278,6 +2289,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         const job = { card: jf.card.value.trim(), customer: jf.customer.value.trim(), contact: cIn ? cIn.value.trim() : '', order: oIn ? oIn.value.trim() : '', site: sIn ? sIn.value.trim() : '', odo: needOdo ? odo : '', hrs: state._hrs, notes: jf.notes.value.trim(), done: !!state._done };
         if (state.jobIdx != null){ const was = sh.jobs[state.jobIdx]; if (was && was.jid) job.jid = was.jid; if (was && was.internal){ job.internal = true; job.card = ''; } if (was && was.startedAt) job.startedAt = was.startedAt; if (was && was.arrOdo != null) job.arrOdo = was.arrOdo;
           if (was && was.sched){ Object.assign(job, { sched: was.sched, card: was.card || '', customer: was.customer || '', contact: was.contact || '' }); }
+          if (was && !was.sched){ ['task', 'todo', 'email'].forEach(f => { if (was[f]) job[f] = was[f]; }); upFields(job); }
           if (was && was.day) job.day = was.day; if (was && was.cont && job.done) job.cont = true;
           if (was && was.done && job.done) job.doneAt = was.doneAt;
           sh.jobs[state.jobIdx] = job; }
