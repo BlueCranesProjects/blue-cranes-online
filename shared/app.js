@@ -440,7 +440,18 @@
   BC.buildRegister = sources => {
     const by = new Map(); const FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'size'];
     const order = s => (s.src === 'office' ? '0' : '1') + String(s.list.date || '') + String(s.list.savedAt || 0).padStart(15, '0');
-    sources.filter(s => s && s.list && (s.list.rows || []).length).sort((a, b) => order(a).localeCompare(order(b))).forEach(s => {
+    const srcs = sources.filter(s => s && s.list && (s.list.rows || []).length).sort((a, b) => order(a).localeCompare(order(b)));
+    // one item number on different items (rule: README "Client inventories register"): when one job lists the same number on items of different kinds
+    // (001 a bow shackle and 001 an A-frame), they stay separate items. In that job the kinds are ranked from the last one up: the last keeps the plain key
+    // (so earlier corrections stay on it), the one before S:<no>~2, then ~3 … – the jobs of a client list them in the same order, so each keeps its place.
+    // The same number on the same kind of item is one item, as before. Kind = the standard group, else the first word of the description.
+    const famCfg = BC.descCached ? BC.descCached() : {}; let famL = null; const fam = r => { const d = String(r.desc || '').trim(); if (!d) return ''; let g = ''; try { g = BC.stdGroupOf(d, famCfg) || BC.stdGroupOf(BC.tidyDesc(d, '', famL || (famL = BC.stdList(famCfg))).desc, famCfg); } catch(e){} return String(g || BC.descKey(d).split(' ')[0] || '').toUpperCase(); };
+    const rowKey = new Map();   // row → key, for the numbers that are on different kinds of item in its own job
+    srcs.forEach(s => { const by = new Map(); (s.list.rows || []).forEach(r => { const sn = rUp(r && r.serial), f = r && fam(r); if (!sn || !f) return; if (!by.has(sn)) by.set(sn, []); by.get(sn).push([r, f]); });
+      by.forEach((rs, sn) => { const fams = []; rs.slice().reverse().forEach(([, f]) => { if (!fams.includes(f)) fams.push(f); }); if (fams.length < 2) return;
+        rs.forEach(([r, f]) => { const n = fams.indexOf(f); rowKey.set(r, 'S:' + sn + (n ? '~' + (n + 1) : '')); }); }); });
+    const keyOf = (ck, r) => rowKey.get(r) || BC.regItemKey(r);
+    srcs.forEach(s => {
       const l = s.list, name = String(l.customer || '').trim(), ck = BC.custKey(name); if (!ck) return;
       const c = by.get(ck) || { key:ck, name, last:'', sites:new Set(), jobs:new Set(), items:new Map() }; by.set(ck, c);
       // the name as last written, but a properly written one ("Spier Wines") beats one typed in capitals ("SPIER WINES")
@@ -449,7 +460,10 @@
       const site = String(l.location || l.site || '').trim(); if (site) c.sites.add(site);
       if (s.src !== 'office'){ if (String(l.date || '') > c.last) c.last = String(l.date || ''); if (l.job) c.jobs.add(String(l.job)); }
       (l.rows || []).forEach(r => { if (!r || (!String(r.serial || '').trim() && !String(r.desc || '').trim())) return;
-        const k = BC.regItemKey(r), prev = c.items.get(k);
+        let k = keyOf(ck, r);
+        // a job with only one of them (e.g. one site): the number goes to the item of the same kind
+        if (!rowKey.has(r) && /^S:/.test(k) && c.items.has(k + '~2')){ const f = fam(r); const same = [...c.items.keys()].filter(x => x === k || x.startsWith(k + '~')).find(x => fam(c.items.get(x)) === f); if (same) k = same; }
+        const prev = c.items.get(k);
         if (prev && s.src === 'office') return;   // the office's imported lists only add items nobody has listed yet
         const it = Object.assign({ k }, prev || {});
         FIELDS.forEach(f => { const v = r[f] == null ? '' : String(r[f]).trim(); if (v) it[f] = v; else if (it[f] == null) it[f] = ''; });
