@@ -291,6 +291,13 @@ Everything for a person is under `users/{uid}/items/`:
 - Admin – one Files button per job: a job's downloads (inventory, Excel, certificates, 👷, reports, report & time card, time sheet, quote, Job PDF, All files) fold behind "⬇ Files (n)" (filesMenu); one download alone stays a plain button. The browser tests open the menus (window.__filesOpenAll in the fake-firebase harness).
 - Bigger buttons for gloves: report marks ✓ / W / X / N/A are 48 px, 8 px apart (on a phone they go on their own line under the item's name; per-part marks 44 px); inventory Safe / Unsafe 56 px high, 12 px apart; time sheet A / W / X 52 px, 10 px apart. Test: tests/browser/easy-two.test.js.
 
+## Client inventories – fast save (rule)
+- A correction (✎ Edit, Edit list, Tidy) shares only that client with the technicians (Cloud.putRegisterClient: its parts written, its old extra parts removed). The other clients are not read or written again. A full ↻ Refresh / build still shares the whole list.
+- New wordings learned from a save go in one write, in a queue, so two saves at once can't lose a learned wording.
+
+## Keep your place (rule)
+- Every screen remembers where it was scrolled to and opens there when you go back to it: Admin (each tab, an open job, an open client – the client list keeps the client you opened on screen), the inventory page (each screen) and the time sheet (a screen you go back to). A new screen opens at the top.
+
 ## Client inventories – edit like a job (rule)
 - 19 Dec 2026: Client inventories → a client → ✎ Edit list (per site when a site is picked) opens the inventory page in REG mode (equipment/?reg=<client key>; the list is handed over in localStorage bco-regedit-in and kept on this computer only, never in the cloud). Same layout and rules as a job: To do / Completed, groups (shown, not changed – groups come from ⚙ Settings → Descriptions), search, locations, select, + Add item, Copy last, Auto no., remove, 🧹 Tidy, standard names, makes, SWL check, Unsafe needs a reason, duplicate item numbers stop the save. Safe / Unsafe follows the after-repairs rules: a changed condition (or a new unsafe reason) needs the repair date (today filled in), with repair job no and who repaired it. 💾 Save changes lists what to fix first, then hands the changes back (bco-regedit-out) and Admin writes them in one go as the office's corrections (set / add / del / repair, learned descriptions too). Undo all throws the changes away; leaving without saving asks first. Test: tests/browser/reg-edit.test.js.
 - 🧹 Tidy on a paper job: every item has a tick box (Tick all / Untick all); only ticked items change.

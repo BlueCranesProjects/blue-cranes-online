@@ -1,6 +1,10 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (A)', tech:[
+    '↕ Time sheet: a screen you go back to opens where you left it.' ], office:[
+    '⚡ Client inventories save much faster: only the client you changed is shared again, not every client.',
+    '↕ Admin keeps your place on every tab – switch tabs and come back without scrolling again.' ] },
   { v:'20 Dec (H)', tech:[ '📅 Today card on the home screen: just the Start day / Open jobs button – no planned or next job named. The home screen and time sheet also open straight after an update.' ], office:[ '📅 Today card on the home screen: just the Start day / Open jobs button – no planned or next job named. The home screen and time sheet also open straight after an update.' ] },
   { v:'20 Dec (G)', tech:[
     '📅 Today card on the home screen: only counts the jobs that are really on today – finished jobs that ran over several days no longer show as planned.' ], office:[
