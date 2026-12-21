@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (H)', tech:[
+    '👁 Sign-off: Preview the email and reports before the client signs – nothing is saved or sent.' ] },
   { v:'21 Dec (G)', tech:[
     '➕ Unplanned job: pick the Kind of work (Breakdown first), say what is wrong and add the client\'s email – the job card opens ready.',
     '🔢 No job card number? Leave it empty – the client\'s name and a number is used (e.g. PACK 01).',
