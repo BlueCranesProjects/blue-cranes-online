@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (J)', office:[
+    '✍ Fixed: older finished jobs the client signed no longer show under Needs attention as not signed.' ] },
   { v:'21 Dec (I)', office:[
     '🔢 Client inventories: the same item number on different items (001 a shackle, 001 an A-frame) now stays two items – press ↻ Refresh once.' ] },
   { v:'21 Dec (H)', tech:[
