@@ -291,6 +291,9 @@ Everything for a person is under `users/{uid}/items/`:
 - Admin – one Files button per job: a job's downloads (inventory, Excel, certificates, 👷, reports, report & time card, time sheet, quote, Job PDF, All files) fold behind "⬇ Files (n)" (filesMenu); one download alone stays a plain button. The browser tests open the menus (window.__filesOpenAll in the fake-firebase harness).
 - Bigger buttons for gloves: report marks ✓ / W / X / N/A are 48 px, 8 px apart (on a phone they go on their own line under the item's name; per-part marks 44 px); inventory Safe / Unsafe 56 px high, 12 px apart; time sheet A / W / X 52 px, 10 px apart. Test: tests/browser/easy-two.test.js.
 
+## Client inventories – updated inventory PDF (rule)
+- 🖨 Inventory PDF on a client's page: the client's list as it is now (corrections, repairs and replacements in), in the job inventory list's layout (census, by type, lowest to highest SWL), dated today. Repaired items show REPAIRED <date> JOB <no>, replaced ones REPLACED <date> in REPORT; unsafe items stay red; not found items are left out; a chosen site prints only that site.
+
 ## Client inventories – fast save (rule)
 - A correction (✎ Edit, Edit list, Tidy) shares only that client with the technicians (Cloud.putRegisterClient: its parts written, its old extra parts removed). The other clients are not read or written again. A full ↻ Refresh / build still shares the whole list.
 - New wordings learned from a save go in one write, in a queue, so two saves at once can't lose a learned wording.
