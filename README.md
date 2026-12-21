@@ -276,6 +276,8 @@ Everything for a person is under `users/{uid}/items/`:
 - 20 Dec 2026: 📋 Current reports (n) on a client (or a site) puts every item's own report in one PDF (currentReports; found by number like ⬇ Report, newest saved copy; reports typed only on a paper job or not sent yet are left out and counted).
 - 🕘 History per item (data-reghist): every saved job of the client that listed the item (matched by its key, its item no and a replaced item's old no), newest first – result (Safe / Unsafe + reason / Not found on a finished job), job type, job no, technician, report no, certificate no, signed line – plus the office's corrections, additions and repairs / replacements. 🕘 History per client (regHist): every saved job (site filter applies) with item counts and ⬇ Inventory / 📄 Certificates / 📋 Reports made again from the saved job. Nothing new is stored: all read from S.regSrc (buildReg). Tests: tests/browser/reg-history.test.js, reg-report.test.js.
 
+- Repairs and replacements (🔧 After repairs) show in 🕘 History as their own line per repair date and job, among the jobs by date: the items repaired / replaced, 🖨 Updated inventory (the list as it is now) and 📄 Repair / Replacement cert for each item now Safe.
+
 ## Client inventories – keep your place (rule)
 - 20 Dec 2026: opening a client remembers where the list was (regSpot: scroll and client key, also in sessionStorage bco-reg-spot so it survives ✎ Edit list's reload). ← Back, the browser's back and coming back from ✎ Edit list scroll the list back there (regBackSpot) and mark that client with a yellow ring for a few seconds. Test: tests/browser/reg-spot.test.js.
 

@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (C)', office:[
+    '🖨 Inventory PDF on each client is now really there (it was missed in 21 Dec B).',
+    '🕘 History shows repairs as their own dated line – 🖨 Updated inventory and the repair certificates right there.' ] },
   { v:'21 Dec (B)', office:[
     '🖨 Inventory PDF on each client (Admin → Client inventories): the list as it is now – repairs, replacements and corrections in – ready to print.',
     '🧹 Tidy uses your names from the descriptions sheet (112 wordings, 231 items) – they win over the app\'s own rules.' ] },
