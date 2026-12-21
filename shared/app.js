@@ -723,7 +723,11 @@ BC.descCached = () => { try { return JSON.parse(localStorage.getItem('bco-descna
 BC.setDescCached = cfg => { try { localStorage.setItem('bco-descnames', JSON.stringify(cfg || {})); } catch(e){} };
 // a standard description's group: the office's own name's group, else the standard one ('' = not a standard description)
 BC.stdGroupOf = (desc, cfg) => { const g = BC._stdGroupOf(desc, cfg); return g && BC.groupOff(g, cfg) ? '' : g; };   // a removed group: the item finds its group the normal way
-BC._stdGroupOf = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = BC.stdCfgFix(cfg || {}) || {};
+// remembered per settings object and wording (speed: the client inventories ask this for every item – 14 s → well under 1 s on the office PC)
+BC._sgMemo = new WeakMap(); BC._sgNone = {};
+BC._stdGroupOf = (desc, cfg) => { const c0 = cfg && typeof cfg === 'object' ? cfg : BC._sgNone; let m = BC._sgMemo.get(c0); if (!m){ m = new Map(); BC._sgMemo.set(c0, m); }
+  const key = String(desc || ''); if (m.has(key)) return m.get(key); const g = BC._stdGroupOfNow(desc, cfg); if (m.size > 20000) m.clear(); m.set(key, g); return g; };
+BC._stdGroupOfNow = (desc, cfg) => { const k = BC.descKey(desc); if (!k) return ''; cfg = BC.stdCfgFix(cfg || {}) || {};
   const own = (cfg.custom || []).find(c => BC.descKey(c.name) === k); if (own) return BC.ownGroupOf(own);
   const k0 = k.replace(/ \d LEG$/, ''), kh = k0.replace(BC.HOIST_SUFFIX, ''), base = BC.STD_HOISTED.includes(kh) ? kh : k0, std = cfg.std || {};
   const ren = Object.keys(std).find(o => std[o] && std[o].name && BC.descKey(std[o].name) === base); if (ren) return std[ren].group || BC.STD_GROUP[ren] || '';
@@ -740,7 +744,8 @@ BC.stdWords = re => { const top = s => { const out = []; let d = 0, cur = ''; fo
 // what the office corrected before (learned, the whole description), then the office's names, then the standard list with the office's extra words
 // standard names renamed later (the office's changes and learned fixes under the old name carry over)
 BC.STD_RENAMED = { 'CRAWL BEAM':'LOAD BEAM, CRAWL' };
-BC.stdCfgFix = cfg => { if (!cfg || cfg._fixed) return cfg; const c = Object.assign({}, cfg, { _fixed:true }), R = BC.STD_RENAMED;
+BC._cfgFixMemo = new WeakMap();
+BC.stdCfgFix = cfg => { if (!cfg || cfg._fixed) return cfg; if (typeof cfg === 'object' && BC._cfgFixMemo.has(cfg)) return BC._cfgFixMemo.get(cfg); const c = Object.assign({}, cfg, { _fixed:true }), R = BC.STD_RENAMED; if (typeof cfg === 'object') BC._cfgFixMemo.set(cfg, c);
   if (c.std){ c.std = Object.assign({}, c.std); Object.keys(R).forEach(o => { if (c.std[o] && !c.std[R[o]]){ c.std[R[o]] = c.std[o]; } delete c.std[o]; }); }
   if (c.extra){ c.extra = Object.assign({}, c.extra); Object.keys(R).forEach(o => { if (c.extra[o] && !c.extra[R[o]]) c.extra[R[o]] = c.extra[o]; delete c.extra[o]; }); }
   if (c.learned){ const l = {}; Object.entries(c.learned).forEach(([k, v]) => { l[k] = R[v] || v; }); c.learned = l; }
