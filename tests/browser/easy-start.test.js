@@ -14,14 +14,14 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const sched = { a:{ date:K, card:'C700N', customer:'SPIER WINES', time:'08:00' }, b:{ date:K, card:'C701Q', customer:'DISTELL', time:'10:00' } };
   // ---- 📅 Today card ----
   await setTS({ sheets:{}, schedule:sched, callouts:{}, settings:{ tech:'Tiaan van Tonder', reg:'' } });
-  let t = await home(); check('home: Today card first – 2 jobs planned, first Spier, Start day', /2 jobs planned/.test(t) && /SPIER WINES · C700N/.test(t) && /Start day/.test(t) && await p.evaluate(() => { const m = document.querySelector('main'); return m && m.firstElementChild && m.firstElementChild.classList.contains('today'); }), t.replace(/\n/g, ' | '));
+  let t = await home(); check('home: Today card first – no job named (rule 20 Dec), Start day', !/planned|SPIER/.test(t) && /Start day/.test(t) && await p.evaluate(() => { const m = document.querySelector('main'); return m && m.firstElementChild && m.firstElementChild.classList.contains('today'); }), t.replace(/\n/g, ' | '));
   if (SH) await p.screenshot({ path:SH + '/today-start.png' });
   await setTS({ sheets:{ [K]:{ reg:'CA 1', firstOdo:'1000', startedAt:new Date().toISOString(), jobs:[{ sched:'a', card:'C700N', customer:'SPIER WINES', done:false, startedAt:new Date().toISOString() }] } }, schedule:sched, callouts:{}, settings:{ reg:'CA 1' } });
   await p.evaluate(K => localStorage.setItem('bco-active-job', JSON.stringify({ date:K, card:'C700N', customer:'SPIER WINES' })), K);
   t = await home(); check('home: busy with a job → Continue job and Client\'s inventory', /Busy with/i.test(t) && /SPIER WINES · C700N/.test(t) && /Continue job/.test(t) && /Client's inventory/.test(t), t.replace(/\n/g, ' | '));
   if (SH) await p.screenshot({ path:SH + '/today-busy.png' });
   await setTS({ sheets:{ [K]:{ reg:'CA 1', firstOdo:'1000', startedAt:new Date().toISOString(), jobs:[{ sched:'a', card:'C700N', customer:'SPIER WINES', done:true }] } }, schedule:sched, callouts:{}, settings:{ reg:'CA 1' } });
-  t = await home(); check('home: one done → Next job Distell', /Next job/i.test(t) && /DISTELL · C701Q/.test(t) && /Open jobs/.test(t), t.replace(/\n/g, ' | '));
+  t = await home(); check('home: one done → Open jobs, no job named', !/Next job|DISTELL/i.test(t) && /Open jobs/.test(t), t.replace(/\n/g, ' | '));
   await setTS({ sheets:{ [K]:{ reg:'CA 1', firstOdo:'1000', startedAt:'x', status:'submitted', jobs:[] } }, schedule:{}, callouts:{}, settings:{} });
   t = await home(); check('home: day ended', /Day ended/.test(t), t.replace(/\n/g, ' | '));
   // ---- start of day: vehicle box and odometer ----

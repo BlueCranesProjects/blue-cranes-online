@@ -331,10 +331,15 @@
     return S.descCfg; }
   // learning from the office's fixes (rule: README "Standard descriptions"): a description corrected by hand is remembered – the old text becomes the new name next time
   // learn only wordings the standard names don't know: a fix to an item that already has a standard name (OVERHEAD CRANE → …, ROPE HOIST) is about that one item, not a rule for all (rule: README "Tidy – the main item")
-  async function learnDesc(from, to){ const f = BC.descKey(from), t = String(to || '').trim().toUpperCase(); if (!f || !t || f === BC.descKey(t)) return;
-    { const L = BC.stdList(Object.assign({}, S.descCfg || {}, { learned:{} })); if (BC.stdHit(from, L)) return; }
-    try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}); if (cfg.learned && cfg.learned[f] === t) return;
-      cfg.learned = Object.assign({}, cfg.learned || {}, { [f]:t }); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; BC.setDescCached(cfg); } catch(e){ console.warn('learn description', e); } }
+  // learn new wordings – one at a time in a queue, many in one write (two saves at once can't lose a learned wording)
+  function learnDesc(from, to){ const pairs = Array.isArray(from) ? from : [[from, to]];
+    return (S.learnQ = (S.learnQ || Promise.resolve()).then(() => learnDescNow(pairs)).catch(e => console.warn('learn description', e))); }
+  async function learnDescNow(pairs){ const L = BC.stdList(Object.assign({}, S.descCfg || {}, { learned:{} }));
+    const add = {}; pairs.forEach(([from, to]) => { const f = BC.descKey(from), t = String(to || '').trim().toUpperCase(); if (!f || !t || f === BC.descKey(t) || BC.stdHit(from, L)) return; add[f] = t; });
+    if (!Object.keys(add).length) return;
+    const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}); const was = cfg.learned || {};
+    if (Object.keys(add).every(f => was[f] === add[f])) return;
+    cfg.learned = Object.assign({}, was, add); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; BC.setDescCached(cfg); }
   const descList = () => S.descList || (S.descList = BC.stdList(S.descCfg || {}));
   // every make typed in a Manufacturer box on the client inventories is known to 🧹 Tidy (BC.seenMakes)
   function regMakes(){ const m = new Set(); ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (!BC.noMake(it.make)) m.add(BC.makeFix(it.make)); })); BC.seenMakes = [...m]; S.descList = null; S.tidyN = null; }
@@ -549,13 +554,18 @@
     doc.items[k] = Object.assign({}, old, patch, { set:Object.assign({}, old.set || {}, patch.set || {}), at:Date.now(), by:window.Cloud.email(), name:meName() });
     await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render();
-    regShareLatest(); }
+    regShareLatest(c.key); }
   // share with the technicians one at a time, always the newest list (two quick corrections can't arrive in the wrong order)
-  function regShareLatest(){ S.regShareDirty = true; S.reg.share = 'busy';
+  // key = only that client changed (fast save, rule: README "Client inventories – fast save"); no key = share the whole list (after a full build)
+  function regShareLatest(key){ if (key) (S.regShareKeys = S.regShareKeys || new Set()).add(key); else S.regShareAll = true;
+    S.regShareDirty = true; S.reg.share = 'busy';
     if (S.regSharing) return S.regSharing;
     S.regSharing = (async () => { while (S.regShareDirty){ S.regShareDirty = false;
-        try { await window.Cloud.putRegister(regShareList(), window.Cloud.email()); if (!S.regShareDirty) S.reg.share = 'ok'; }
-        catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); } }
+        const all = S.regShareAll, keys = [...(S.regShareKeys || [])]; S.regShareAll = false; S.regShareKeys = new Set();
+        try { if (all || !window.Cloud.putRegisterClient) await window.Cloud.putRegister(regShareList(), window.Cloud.email());
+          else for (const k of keys){ const c = S.reg.clients.find(x => x.key === k); const o = Object.assign({ key:k, name:(c && c.name) || k, items:[] }, c || {}); delete o.removed; await window.Cloud.putRegisterClient(o, window.Cloud.email()); }
+          if (!S.regShareDirty) S.reg.share = 'ok'; }
+        catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); if (all) S.regShareAll = true; keys.forEach(k => S.regShareKeys.add(k)); } }
       S.regSharing = null; render(); })();
     return S.regSharing; }
   const regFind = name => { const k = BC.custKey(name); return k && S.reg ? S.reg.clients.find(c => c.key === k) : null; };
@@ -806,7 +816,7 @@
     patches.forEach(([k, set]) => { const old = doc.items[k] || {}; doc.items[k] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, set), at, by, name }); });
     await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); render();
-    regShareLatest(); }
+    regShareLatest(c.key); }
   // ✎ Edit list (rule: README "Client inventories – edit like a job"): the client's list opens in the job's inventory page; Save there brings the changes back here as corrections
   function regEditOpen(c, site){ const items = c.items.filter(it => !site || it.site === site).slice().sort(regSort).map(it => ({ k:it.k, serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', loc:it.loc || '', len:it.len || '', hol:it.hol || '', size:it.size || '', site:it.site || '', status:it.status || '', reason:it.reason || '', report:it.report || '', nf:it.nf || '', repair:it.repair || null }));
     const js = JSON.stringify(items); let h = 0; for (let i = 0; i < js.length; i++) h = (h * 31 + js.charCodeAt(i)) | 0;
@@ -820,12 +830,13 @@
     S.tab = 'clients'; S.regCust = o.key; render();
     try { S.tidyN = null; const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
       doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
-      const at = Date.now(), by = window.Cloud.email(), name = meName();
+      const at = Date.now(), by = window.Cloud.email(), name = meName(), learn = [];
       o.patches.forEach(([k, p]) => { const old = doc.items[k] || {}; const it = c.items.find(x => x.k === k);
-        if (it && p.set && p.set.desc && it.desc && BC.descKey(it.desc) !== BC.descKey(p.set.desc)) learnDesc(it.desc, p.set.desc);
+        if (it && p.set && p.set.desc && it.desc && BC.descKey(it.desc) !== BC.descKey(p.set.desc)) learn.push([it.desc, p.set.desc]);
         doc.items[k] = Object.assign({}, old, p, { set:Object.assign({}, old.set || {}, p.set || {}), at, by, name }); });
+      if (learn.length) learnDesc(learn);
       await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; localStorage.removeItem('bco-regedit-out');
-      S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render(); regShareLatest();
+      S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render(); regShareLatest(c.key);
       toast('✓ ' + o.patches.length + ' change' + (o.patches.length === 1 ? '' : 's') + ' saved on ' + c.name + "'s list"); }
     catch(e){ console.error(e); toast('Could not save the changes – check the connection. They are kept; reopen Admin to try again.'); } }
   function regSpot(key){ S.regListY = window.scrollY; S.regLast = key; try { sessionStorage.setItem('bco-reg-spot', JSON.stringify({ y:S.regListY, k:key })); } catch(e){} }
@@ -2013,10 +2024,23 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     render: () => render() });
   // What's new (rule: README "What's new"): once after an update, the changes since this computer last looked
   const showNews = all => window.BC_showNews && window.BC_showNews('office', 'bco-news-seen', all);
+  // keep the place on every screen (rule: README "Keep your place"): each screen (tab, open job, open client) remembers where it was
+  // scrolled to; going back to it returns there – also after visiting another page (the inventory page) and coming back
+  const spotKey = () => (S.tab || 'load') + '|' + (S.editJob ? 'job:' + S.editJob : S.invAdd ? 'add:' + S.invAdd : S.tab === 'clients' ? (S.regCust || 'list') : '');
+  let spotLast = null, spotT;
+  const spotSave = () => { if (spotLast) try { sessionStorage.setItem('bco-ad-pos:' + spotLast, String(Math.round(window.scrollY))); } catch(e){} };
+  window.addEventListener('scroll', () => { clearTimeout(spotT); spotT = setTimeout(spotSave, 150); }, { passive:true });
+  window.addEventListener('pagehide', spotSave);
+  function keepSpot(){ const k = spotKey(); if (k === spotLast) return;
+    const was = spotLast; spotLast = k; if (!was && !S.tab) return;
+    if (k === 'clients|list') return;   // the client list has its own (keeps the client you opened on screen)
+    let y = 0; try { y = Number(sessionStorage.getItem('bco-ad-pos:' + k)) || 0; } catch(e){}
+    if (y) window.scrollTo(0, y); }
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); setTimeout(() => { if (!S.noAdmin) showNews(); }, 900); }
     // a redraw (e.g. new data from the cloud) keeps the cursor in the box being typed in, so no letters get lost
     const ae = document.activeElement, fid = ae && ae.id && app.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? ae.id : '', fsel = fid ? [ae.selectionStart, ae.selectionEnd] : null;
     app.innerHTML = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad()); wire(); if (NAVON) NAV.note();
+    keepSpot();
     if (fid){ const n = document.getElementById(fid); if (n && n !== document.activeElement){ try { n.focus({ preventScroll:true }); if (fsel && fsel[0] != null) n.setSelectionRange(fsel[0], fsel[1]); } catch(e){} } } }
   function wire(){
     const $ = id => document.getElementById(id);

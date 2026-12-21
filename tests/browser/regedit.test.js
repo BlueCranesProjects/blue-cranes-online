@@ -16,7 +16,8 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
     'users/u-tiaanbccoza/items/eq-2026-06-01_7001': { kind:'equipment', id:'2026-06-01_7001', customer:'Spier Wines (Pty) Ltd', location:'Stellenbosch', date:'2026-06-01', job:'7001', tech:'Tiaan van Tonder', savedAt:1, signoff:{ at:'2026-06-01T14:00:00Z' }, rows:[
       { id:'a1', serial:'SW-001', desc:'Chain block', make:'Yale', swl:'1000', loc:'Workshop', status:'SAFE', t:1 },
       { id:'a2', serial:'SW-002', desc:'Web sling', swl:'2000', len:'2', loc:'Workshop', status:'UNSAFE', reason:'Cut in the webbing', t:1 },
-      { id:'a3', serial:'SW-003', desc:'Shackle', swl:'3250', loc:'Workshop', status:'SAFE', t:1 } ] } };
+      { id:'a3', serial:'SW-003', desc:'Shackle', swl:'3250', loc:'Workshop', status:'SAFE', t:1 } ] },
+    'users/u-tiaanbccoza/items/eq-2026-06-02_7002': { kind:'equipment', id:'2026-06-02_7002', customer:'Other Farm', location:'Paarl', date:'2026-06-02', job:'7002', tech:'Tiaan van Tonder', savedAt:1, signoff:{ at:'2026-06-02T14:00:00Z' }, rows:[ { id:'b1', serial:'OF-1', desc:'Shackle', swl:'1000', loc:'Shed', status:'SAFE', t:1 } ] } };
   const techJob = JSON.stringify(DB['users/u-tiaanbccoza/items/eq-2026-06-01_7001']);
   const open = async (email) => { const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:1000 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
     const p = await ctx.newPage(); p._errs = []; p.on('pageerror', e => p._errs.push(String(e)));
@@ -37,7 +38,12 @@ const SHOTS = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'regedi
   check('✎ Edit opens the form with the item\'s details', (await p.inputValue('#reSerial')) === 'SW-001' && (await p.inputValue('#reSwl')) === '1000' && (await p.inputValue('#reLoc')) === 'WORKSHOP' && (await p.inputValue('#reMake')) === 'YALE');
   await setF('reSwl', '2000'); await setF('reLoc', 'Bay 2'); await setF('reMake', 'Kito');
   await p.screenshot({ path:path.join(SHOTS, 'regedit-1-form.png'), fullPage:true });
+  const otherKey = () => Object.keys(DB).find(k => /^register\//.test(k) && DB[k].key && /OTHER FARM/.test(DB[k].key));
+  const otherAt = otherKey() && DB[otherKey()].builtAt; const spKey = Object.keys(DB).find(k => /^register\//.test(k) && /SPIER/.test(DB[k].key || ''));
+  DB[spKey + '~1'] = Object.assign({}, DB[spKey], { part:1, items:[] });   // an old extra part that is no longer needed
   await p.click('#reSave'); await p.waitForTimeout(2500);
+  check('fast save: only the changed client is shared again – the other clients are not rewritten', !!otherKey() && DB[otherKey()].builtAt === otherAt && DB[spKey].builtAt > otherAt, otherKey() + ' ' + otherAt);
+  check('fast save: the changed client\'s old extra part is removed', !DB[spKey + '~1']);
   let t = await row(p, 'SW-001');
   check('saved: SW-001 shows the new SWL, make and location, marked "Corrected by Office Admin"', /KITO/i.test(t) && /2 TON/.test(t) && /Bay 2/i.test(t) && /✎ Corrected by Office Admin/.test(t), t);
   { const u = await p.innerText('[data-regupd]'); check('after a correction: "Updated <today>, <time> by Office Admin" on the client\'s page', /🕓 Updated \d{1,2} \w{3} \d{4}, \d\d:\d\d by Office Admin/.test(u), u); }

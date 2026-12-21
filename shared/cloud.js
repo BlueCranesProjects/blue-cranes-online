@@ -219,6 +219,18 @@ window.Cloud = api;
         await within(track(b.commit()), 30000); }
       return { docs:keep.size, at };
     };
+    // shares ONE client after a correction (rule: README "Client inventories – fast save"): writes only that client's parts and
+    // removes its parts that are no longer needed – the other clients are not read or written again
+    api.putRegisterClient = async (c, by) => {
+      const col = F.collection(fs, 'register'), at = Date.now(), keep = new Set(), writes = [], items = c.items || [], id = window.BC.regDocId(c.key), PART = 700;
+      if (items.length) for (let p = 0, i = 0; i === 0 || i < items.length; p++, i += PART){ const did = p ? id + '~' + p : id; keep.add(did);
+        writes.push(['set', did, JSON.parse(JSON.stringify({ kind:'register', key:c.key, name:c.name, last:c.last, sites:c.sites, jobs:c.jobs, part:p, items:items.slice(i, i + PART), builtAt:at, builtBy:by || '' }))]); }
+      let old = []; try { old = (await within(F.getDocsFromServer(F.query(col, F.where('key', '==', c.key))), 8000)).docs.map(d => d.id); } catch (e) {}
+      old.filter(x => !keep.has(x)).forEach(x => writes.push(['del', x]));
+      const b = F.writeBatch(fs); writes.forEach(([op, x, data]) => op === 'del' ? b.delete(F.doc(col, x)) : b.set(F.doc(col, x), data));
+      if (writes.length) await within(track(b.commit()), 30000);
+      return { docs:keep.size, at };
+    };
     // ---- shared: jobs loaded by the office, admin role, user directory ----
     // the sign-in pass the email script checks with Google (instead of a secret key on every phone)
     api.idToken = async () => { try { return auth.currentUser ? await auth.currentUser.getIdToken() : null; } catch (e) { return null; } };
