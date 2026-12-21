@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (F)', office:[
+    '⚡ Admin opens lighter: it fetches only the reports of the jobs on screen (about half the data).' ] },
   { v:'21 Dec (E)', office:[
     '⚡ Client inventories open much faster (about 11 s → 4 s on the office PC).' ] },
   { v:'21 Dec (D)', office:[

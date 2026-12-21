@@ -310,6 +310,7 @@ Everything for a person is under `users/{uid}/items/`:
 - BC.stdGroupOf remembers its answer per settings object and wording (BC._sgMemo), and BC.stdCfgFix per settings object. A settings object that is changed in place (the Descriptions editor) is passed as a fresh copy.
 - Admin asks every user's items of one kind at the same time (eachUser), and handles them in the users' order.
 - Measured 21 Dec 2026 on the backup (103 clients, 3,740 items): Client inventories list 11 s → 4 s on a normal PC.
+- Job progress (loadProgress) covers only the jobs on screen: from 8 days ago, or not finished, or all with "All jobs, also older". Their reports are fetched by job number (Cloud.listKindOfJobs: the card as written, C+number, C number, number; 30 at a time); if the cloud refuses, all reports of that kind as before.
 
 ## Keep your place (rule)
 - Every screen remembers where it was scrolled to and opens there when you go back to it: Admin (each tab, an open job, an open client – the client list keeps the client you opened on screen), the inventory page (each screen) and the time sheet (a screen you go back to). A new screen opens at the top.
