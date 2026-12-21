@@ -1326,12 +1326,12 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const wk = keyOf(new Date(Date.now() - 8 * 864e5)), onScreen = j => S.allJobs || !j.date || j.date >= wk || j.status !== 'done';
     const repJobs = u => { const out = []; S.jobs.filter(j => j.tech === u.email && j.card && onScreen(j)).forEach(j => { const c = BC.cardCore(j.card); out.push(j.card, 'C' + c, 'C ' + c, c); }); return out; };
     try { if (!S.users.length) await refreshUsers();
-      for (const j of S.jobs){ if (!(j.inv || []).length && !j.sheetDate) continue; if (!onScreen(j)) continue;
+      for (const j of S.jobs){ if (!(j.inv || []).length && !j.sheetDate) continue;   // older finished jobs: signatures and progress from the lists already fetched – only their reports are skipped (fix 21 Dec I: they showed as not signed)
         const u = S.users.find(x => x.email === j.tech); if (!u) continue;
         if (!cache[u.uid]){ try { cache[u.uid] = (await window.Cloud.listKindOf(u.uid, 'equipment')).map(d => Object.assign(d.data || {}, { _uid:u.uid }));   /* _uid: whose photos to fetch */ } catch(e){ cache[u.uid] = []; } }
         // the six report kinds of this job, one loop (fl forklift, cr crane, mc man cage, pt pallet truck, tp tipper, ms stacker)
         const core = BC.cardCore;
-        for (const [key, kind] of [['fl', 'forklift'], ['cr', 'crane'], ['mc', 'mancage'], ['pt', 'pallettruck'], ['tp', 'tipper'], ['ms', 'mstacker']]){ const ck = u.uid + ':' + kind;
+        if (onScreen(j)) for (const [key, kind] of [['fl', 'forklift'], ['cr', 'crane'], ['mc', 'mancage'], ['pt', 'pallettruck'], ['tp', 'tipper'], ['ms', 'mstacker']]){ const ck = u.uid + ':' + kind;
           if (!repc[ck]){ try { repc[ck] = (await (window.Cloud.listKindOfJobs ? window.Cloud.listKindOfJobs(u.uid, kind, repJobs(u)).catch(e => { console.warn('reports by job – all instead', e); return window.Cloud.listKindOf(u.uid, kind); }) : window.Cloud.listKindOf(u.uid, kind))).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ repc[ck] = []; } }
           const got = j.card ? repc[ck].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
           if (got.length){ const o = S.invProg[j.id] || {}; if ((o[key] || []).length !== got.length) changed = true; S.invProg[j.id] = Object.assign(o, { [key]:got, uid:u.uid }); } }
