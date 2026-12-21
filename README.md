@@ -631,3 +631,11 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Client email – check before sending (rule)
 - 👁 Preview the email and reports (on the sign-off, above Sign & finish): the same email and attachments as they would go now, before the client signs – nothing is saved or sent; Close goes back to the sign-off.
+
+
+### Jobs finished on paper (rule, 21 Dec 2026)
+- A job saved with "continue tomorrow" stays busy until it is finished. If it was finished and signed on a paper job card:
+  - phone: open the job → **✓ Finished – signed on paper** (no hours on today's sheet; the last day's job gets Signed on paper);
+  - Admin: Jobs → **✓ Close – done on paper** on a busy job (status done, cont false, paperSigned; nothing deleted). The phone drops "Continue" at its next load.
+- Needs attention: **⏳ busy for more than 3 days** – busy jobs whose last worked day is older than 3 days.
+- Home: the Today card is no longer on the home screen; the time sheet tile is called **Technicians** (its Jobs tab shows ▶ Next).

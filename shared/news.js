@@ -1,6 +1,11 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (K)', tech:[
+    '👷 The Daily Time Sheet tile is now called Technicians – your next job shows there after the vehicle check.',
+    '✓ A job that carries on but was finished on paper: open it and tap ✓ Finished – signed on paper. Nothing goes on today\'s time sheet.' ], office:[
+    '✓ Close – done on paper: a busy job that was finished on a paper job card can be closed from the Jobs list. Nothing is deleted.',
+    '⏳ Needs attention now lists jobs busy for more than 3 days.' ] },
   { v:'21 Dec (J)', office:[
     '✍ Fixed: older finished jobs the client signed no longer show under Needs attention as not signed.' ] },
   { v:'21 Dec (I)', office:[
