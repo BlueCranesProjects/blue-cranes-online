@@ -612,6 +612,8 @@ Everything for a person is under `users/{uid}/items/`:
 ## Breakdown job card (rule)
 - A job card with Breakdown in its task has no File box (file updated / new file needed) on the sign-off page or the PDF; the PDF shows BREAKDOWN in that space (17 Dec 2026). Test: tests/browser/bill-hours.test.js.
 
+- The office's "What to do" goes first in Work done: a breakdown's as "Problem: …", other jobs as "Job: …" (then the inventory lines, if any). Changing the type keeps it.
+
 ## Admin redraw (rule)
 - A redraw of Admin keeps the cursor (and selection) in the input or text box being typed in, so letters typed during a redraw aren't lost (17 Dec 2026). Test: tests/browser/paper-search.test.js.
 

@@ -1243,6 +1243,8 @@
   const DELIV = 'Delivery / supply';
   const quotedWhy = (l, order) => String(order || '').trim() ? 'order no ' + String(order).trim() : /q\s*$/i.test(String((l && l.job) || '')) ? 'job no ' + String(l.job).trim() + ' ends in Q' : '';
   const autoTime = (l, type, order) => type === DELIV || (l && l.callout) ? false : BC.taskParts(type).includes('Breakdown') ? true : !quotedWhy(l, order);
+  // the office's "What to do" first on the card (rule: README "Breakdown job card"): a breakdown's fault as Problem:, other jobs as Job:
+  function todoLineOf(l, type){ const td = String((schedOf(l) || {}).todo || '').trim(); return td ? (BC.taskParts(type).includes('Breakdown') ? 'Problem: ' : 'Job: ') + td : ''; }
   function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
     if (type === 'N/A') return '';
     // inspection, load test, service (rule: README "Job card – task and work done"): the task's heading first, then the equipment done
@@ -1271,7 +1273,8 @@
       timeOn:c0.timeOn, timeAuto:c0.timeOn == null,   // worked out from the type, the order no and the job no until the technician flips the switch
        time:c0.time ? JSON.parse(JSON.stringify(c0.time)) : cardTimes(l) };
     const co = calloutOf(l);
-    if (d.workAuto && !d.work) d.work = co ? ['Standby callout.', co.fault ? 'Problem: ' + co.fault : '', co.work ? 'Work done: ' + co.work : ''].filter(Boolean).join('\n') : cardWork(l, d.type);
+    // the office's "What to do" goes on the card first (rule: README "Job card – task and work done"): a breakdown's fault as Problem:, other jobs as Job:
+    if (d.workAuto && !d.work) d.work = co ? ['Standby callout.', co.fault ? 'Problem: ' + co.fault : '', co.work ? 'Work done: ' + co.work : ''].filter(Boolean).join('\n') : [todoLineOf(l, d.type), cardWork(l, d.type)].filter(Boolean).join('\n');
     if (co && !d.reportTo && co.contact) d.reportTo = co.contact;
     if (co && !d.order && co.order) d.order = co.order;
     if (d.timeAuto) d.timeOn = autoTime(l, d.type, d.order);
@@ -1325,7 +1328,7 @@
     $('soOrder').oninput = e => { d.order = e.target.value; keep(); };
     $('soOrder').onchange = () => { if (d.timeAuto && autoTime(l, d.type, d.order) !== !!d.timeOn) render(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; if ($('soEq')) $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
     $('soWork').oninput = e => { d.work = e.target.value; d.workAuto = false; keep(); };
-    $('soType').onchange = e => { const was = BC.taskAllIn(d.type, NO_MATS); d.type = e.target.value; if (d.workAuto){ d.work = cardWork(l, d.type); $('soWork').value = d.work; } keep(); render(); };   // the boxes shown depend on the type (materials, equipment, delivery note, time record)
+    $('soType').onchange = e => { const was = BC.taskAllIn(d.type, NO_MATS); d.type = e.target.value; if (d.workAuto){ d.work = [todoLineOf(l, d.type), cardWork(l, d.type)].filter(Boolean).join('\n'); $('soWork').value = d.work; } keep(); render(); };   // the boxes shown depend on the type (materials, equipment, delivery note, time record)
     app.querySelectorAll('[data-mat]').forEach(x => x.oninput = () => { d.mat[Number(x.dataset.mat)] = x.value; keep(); });
     app.querySelectorAll('[data-matx]').forEach(x => x.onclick = () => { d.mat.splice(Number(x.dataset.matx), 1); keep(); render(); });
     if ($('soMatAdd')) $('soMatAdd').onclick = () => { d.mat.push(''); keep(); render(); const ins = app.querySelectorAll('[data-mat]'); if (ins.length) ins[ins.length - 1].focus(); };
