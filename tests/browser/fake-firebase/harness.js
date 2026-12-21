@@ -17,7 +17,7 @@ module.exports = async function fakeFirebase(ctx, DB, rules = {}){
     const op = r.request().url().split('/').pop(), b = JSON.parse(r.request().postData() || '{}');
     if ((op === 'get' || op === 'list') && rules.officeDenied && /^office/.test(b.path)) return send(r, 403, { code: 'permission-denied' });
     if (op === 'get') return send(r, 200, DB[b.path] ? { exists: true, data: DB[b.path] } : { exists: false });
-    if (op === 'list') { const pre = b.path + '/'; return send(r, 200, Object.keys(DB).filter(k => k.startsWith(pre) && !k.slice(pre.length).includes('/')).filter(k => (b.w || []).every(w => DB[k][w.f] === w.v)).map(k => ({ id: k.slice(pre.length), data: DB[k] }))); }
+    if (op === 'list') { const pre = b.path + '/'; return send(r, 200, Object.keys(DB).filter(k => k.startsWith(pre) && !k.slice(pre.length).includes('/')).filter(k => (b.w || []).every(w => w.op === 'in' ? (w.v || []).includes(DB[k][w.f]) : DB[k][w.f] === w.v)).map(k => ({ id: k.slice(pre.length), data: DB[k] }))); }
     const ops = op === 'batch' ? b.ops : [Object.assign({ op }, b)];
     if (!ops.every(allowed)) return send(r, 403, { code: 'permission-denied' });   // all or nothing, like a batch
     ops.forEach(apply); return send(r, 200, true); });
