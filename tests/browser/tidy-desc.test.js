@@ -12,7 +12,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
       signoff:{ name:'Piet', sig:'x', at:D + 'T10:00:00.000Z' } },
     'office/eq-paper-P9': { kind:'paper', id:'paper-P9', paper:true, paperType:'INSPECTION', job:'P9', customer:'MESSY FOODS', location:'Paarl', date:D, tech:'Tiaan van Tonder', savedAt:5,
       gnames:{ 'Load beams & spreaders':'BEAMS' }, rows:[R('p1', 'CB1', 'load beam complete with crawl', '', '1000'), Object.assign(R('p2', 'S1', 'bow shackle crosby 2t'), { grp:'Load beams & spreaders' }), R('p3', 'Z1', 'ZZ thing')] } };
-  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:900 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.addInitScript(() => { try { localStorage.setItem('bco-desc-adv', '1'); } catch(e){} }); await ctx.route(/fonts\.g/, r => r.abort());
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => d.accept());
   await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await p.waitForTimeout(800);
   await p.goto(B + 'admin/'); await p.waitForTimeout(3000);

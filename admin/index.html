@@ -796,7 +796,7 @@
     const z = up(v('size')), sizes = z && !EB_SIZES.includes(z) ? EB_SIZES.concat(z) : EB_SIZES;
     return `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:6px;align-items:flex-end">
       <div class="field" style="flex:1;min-width:120px"><label for="reSerial">Item no</label><input id="reSerial" value="${v('serial')}" autocomplete="off" ${CAP}></div>
-      <div class="field" style="flex:2;min-width:200px"><label for="reDesc">Description</label><input id="reDesc" value="${v('desc')}" list="reDescs" autocomplete="off" placeholder="Start typing, e.g. CHAIN BLOCK" ${CAP}><datalist id="reDescs">${descs.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+      <div class="field" style="flex:2;min-width:200px"><label for="reDesc">Description</label><input id="reDesc" value="${v('desc')}" list="reDescs" autocomplete="off" placeholder="Start typing, e.g. CHAIN BLOCK" ${CAP}><datalist id="reDescs">${descs.map(x => `<option value="${esc(x)}">`).join('')}</datalist><span class="hint">Pick a name from the list – the app remembers it for the same wording next time.</span></div>
       ${K.eye ? `<div class="field" style="flex:1;min-width:110px"><label for="reSize">Size (thread)</label><select id="reSize">${z ? '' : '<option value="" selected>Choose…</option>'}${sizes.map(x => `<option value="${esc(x)}" ${x === z ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}
       <div class="field" style="flex:1;min-width:150px"><label for="reMake">Manufacturer</label><input id="reMake" value="${v('make')}" list="reMakes" autocomplete="off" placeholder="e.g. YALE" ${CAP}><datalist id="reMakes">${BC.makeList(S.descCfg || {}).map(m => m.name).sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
       <div class="field" style="flex:1;min-width:110px"><label for="reSwl">SWL (kg)</label><input id="reSwl" value="${v('swl')}" inputmode="decimal" autocomplete="off" placeholder="e.g. 2000"></div>
@@ -2256,7 +2256,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     app.querySelectorAll('[data-nextjob]').forEach(b => b.onclick = () => { const j = S.jobs.find(x => x.id === b.dataset.nextjob); if (j) nextJob(j); });
     app.querySelectorAll('[data-gojob]').forEach(b => b.onclick = () => { S.gq = ''; goJob(b.dataset.gojob); });
     app.querySelectorAll('[data-copdf]').forEach(b => b.onclick = () => calloutPdf(b.dataset.copdf, b));
-    wireDescs($);
+    if (S.owner && S.descAdv) wireDescs($); wireDescCheck($);
     if ($('newsBtn')) $('newsBtn').onclick = () => showNews(true);
     app.querySelectorAll('[data-cocard]').forEach(b => b.onclick = () => calloutCardPdf(b.dataset.cocard, b));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
@@ -3008,7 +3008,59 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       try { const d = await window.Cloud.getSettingServer('technicians'); S.techs = d && Array.isArray(d.list) ? d.list : []; } catch(e){ S.techs = before; } if (S.tab === 'techs') render();
       throw new Error('technician list not confirmed: ' + (a.code || a.state)); } }
   // ⚙ Settings → Descriptions (rule: README "Standard descriptions"): the office's own names and "also called" words; used by every import and 🧹 Tidy descriptions
-  function vDescs(){ if (!S.descEd){ if (!S.descCfg){ loadDescCfg().then(() => { S.descEd = null; render(); }); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
+  // Descriptions made simple (user, 21 Dec): 🔎 one search box and a ✍ To check list of the wordings the app doesn't know – pick a name, ✓, done.
+  // The full set-up (names, groups, certificates, manufacturers, standard names) sits behind ⚙ Advanced, for the owner only (rule: README "Descriptions – the simple page")
+  const descKeep = () => new Set(((S.descCfg || {}).keep || []).map(x => BC.descKey(x)));
+  function descNames(){ return [...new Set(BC.stdList(S.descCfg || {}).filter(x => !x.learned).map(x => x.name))].sort(); }
+  function toCheckList(){ const keep = descKeep(), L = descList(), out = new Map();
+    ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { const d = String(it.desc || '').trim(); if (!d) return; const k = BC.descKey(d); if (!k || keep.has(k)) return;
+      let td = null; try { td = BC.tidyDesc(d, it.make, L); } catch(e){} if (!td || td.known) return;
+      if (!out.has(k)) out.set(k, { k, from:up(d), items:[], clients:new Set() }); const g = out.get(k); g.items.push([c, it]); g.clients.add(c.name); }));
+    return [...out.values()].sort((a, b) => b.items.length - a.items.length || a.from.localeCompare(b.from)); }
+  const nameSel = (id, cur) => `<select id="${id}" style="min-width:200px;flex:1;height:44px;border-radius:10px;border:1.5px solid var(--field);padding:0 10px;font-size:15px;font-family:inherit;background:#fff;color:var(--ink)"><option value="">Call it…</option>${descNames().map(n => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="__keep">Keep it as it is</option></select>`;
+  function vDescs(){ if (S.descAdv == null){ try { S.descAdv = localStorage.getItem('bco-desc-adv') === '1'; } catch(e){ S.descAdv = false; } }
+    if (!S.descCfg){ loadDescCfg().then(() => render()); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
+    if (!S.reg && !S.regBusy){ try { Promise.resolve(buildReg(true)).then(() => { if (S.tab === 'descs') render(); }).catch(() => {}); } catch(e){} }
+    const q = S.dcFind || '', r = q ? BC.tidyDesc(q, '', descList()) : null, L = S.reg ? toCheckList() : null, show = L ? L.slice(0, S.dcMore ? 500 : 25) : [];
+    const simple = `<section class="card wide" id="dcFindCard"><h2>🔎 Find a description</h2>
+        <span class="hint" style="font-size:14px">Type a description the way it is written. The app shows the name it gets on the inventories.</span>
+        <input id="dcFind" type="search" value="${esc(q)}" placeholder="e.g. load beam complete with crawl" autocomplete="off">
+        ${r ? `<div id="dcRes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:16px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' <span class="hint">· make ' + esc(r.make) + '</span>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not known – it stays as it is.</span>'}
+          ${S.dcChange ? `<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap">${nameSel('dcFindSel', '')}<button class="btn primary small" id="dcFindGo" style="width:auto">✓ Save</button></span>` : `<button class="x" id="dcChange">Change</button>`}</div>` : ''}</section>
+      <section class="card wide" id="dcCheck"><h2>✍ To check${L && L.length ? ` <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${L.length}</span>` : ''}</h2>
+        ${!L ? '<span class="hint">Looking through the client inventories…</span>' : !L.length ? '<b style="color:var(--ok)">✓ Nothing to check – every description is known.</b>'
+          : `<span class="hint" style="font-size:14px">Descriptions on the client inventories the app doesn't know. Pick the right name and tap ✓ – those items change, and the app remembers it for next time. <b>Keep it as it is</b> takes it off this list.</span>
+          <div id="dcList" style="display:flex;flex-direction:column;gap:8px">${show.map((g, i) => `<div class="dck" data-dck="${i}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px">
+            <div style="flex:1 1 240px;min-width:0"><b style="overflow-wrap:anywhere">${esc(g.from)}</b><div class="hint">${g.items.length} item${g.items.length === 1 ? '' : 's'} · ${esc([...g.clients].slice(0, 3).join(', ') + (g.clients.size > 3 ? ' +' + (g.clients.size - 3) : ''))}</div></div>
+            <span class="row" style="gap:8px;flex:1 1 280px">${nameSel('dcSel' + i, '')}<button class="btn primary small" data-dcok="${i}" style="width:auto" aria-label="Save ${esc(g.from)}">✓</button></span></div>`).join('')}</div>
+          ${L.length > show.length ? `<button class="x" id="dcMore">Show all ${L.length}</button>` : ''}`}</section>
+      ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <span class="hint">Names, groups, certificates per group, manufacturers and the standard names list – owner only.</span></section>` : ''}`;
+    if (!(S.owner && S.descAdv)) return `<main><div class="steps" style="grid-template-columns:1fr">${simple}</div></main>`;
+    return vDescsAdv().replace('<div class="steps" style="grid-template-columns:1fr">', '<div class="steps" style="grid-template-columns:1fr">' + simple); }
+  // one wording → one name: the items on every client change, the wording is remembered (learned, checked first); "keep" takes it off To check
+  async function descFix(from, to, items, btn){ if (btn) btn.disabled = true;
+    try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}), k = BC.descKey(from);
+      if (to === '__keep') cfg.keep = [...new Set((cfg.keep || []).concat(k))]; else cfg.learned = Object.assign({}, cfg.learned || {}, { [k]:to });
+      await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; BC.setDescCached(cfg); S.descList = null; S.tidyN = null; S.tidyAllN = null; S.descEd = null;
+      if (to !== '__keep' && items && items.length){ const by = new Map(); items.forEach(([c, it]) => { if (!by.has(c.key)) by.set(c.key, { c, ks:[] }); by.get(c.key).ks.push(it.k); });
+        const at = Date.now(), em = window.Cloud.email(), name = meName();
+        for (const { c, ks } of by.values()){ const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
+          doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+          ks.forEach(ik => { const old = doc.items[ik] || {}; doc.items[ik] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, { desc:to }), at, by:em, name }); });
+          await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; }
+        S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); [...by.keys()].forEach(key => regShareLatest(key)); }
+      toast(to === '__keep' ? '✓ Kept as it is – ' + up(from) : '✓ ' + up(from) + ' → ' + to + (items && items.length ? ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : '')); render(); }
+    catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); if (btn) btn.disabled = false; } }
+  function wireDescCheck($){ if (S.tab !== 'descs') return;
+    const f = $('dcFind'); if (f) f.oninput = () => { S.dcFind = f.value; S.dcChange = false; const at = f.selectionStart; render(); const g = $('dcFind'); if (g){ g.focus(); try { g.setSelectionRange(at, at); } catch(e){} } };
+    const ch = $('dcChange'); if (ch) ch.onclick = () => { S.dcChange = true; render(); };
+    const fg = $('dcFindGo'); if (fg) fg.onclick = () => { const v = $('dcFindSel').value; if (!v) return toast('Pick a name first'); const k = BC.descKey(S.dcFind);
+      const items = []; ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (BC.descKey(it.desc) === k) items.push([c, it]); })); S.dcChange = false; descFix(S.dcFind, v, items, fg); };
+    const L = S.reg ? toCheckList() : [];
+    app.querySelectorAll('[data-dcok]').forEach(b => b.onclick = () => { const g = L[Number(b.dataset.dcok)], v = ($('dcSel' + b.dataset.dcok) || {}).value; if (!g) return; if (!v) return toast('Pick a name first'); descFix(g.from, v, g.items, b); });
+    const m = $('dcMore'); if (m) m.onclick = () => { S.dcMore = true; render(); };
+    const adv = $('dcAdv'); if (adv) adv.onclick = () => { S.descAdv = !S.descAdv; try { localStorage.setItem('bco-desc-adv', S.descAdv ? '1' : ''); } catch(e){} render(); }; }
+  function vDescsAdv(){ if (!S.descEd){ if (!S.descCfg){ loadDescCfg().then(() => { S.descEd = null; render(); }); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
       S.descEd = JSON.parse(JSON.stringify(Object.assign({ custom:[], extra:{} }, BC.stdCfgFix(S.descCfg)))); delete S.descEd._fixed; }   // a renamed standard name keeps its changes
     const stdText = (n, re) => { const o = (S.descEd.std || {})[n] || {}; return (o.words && o.words.length ? o.words : BC.stdWords(re).concat((S.descEd.extra || {})[n] || [])).join(', '); };
     const e = S.descEd, plain = re => re.replace(/\\s\*|\\s\+|\[\\s-\]\*/g, ' ').replace(/\\b|\\/g, '').replace(/\(\?:|[()?^$]/g, '').replace(/\s*-\?\s*/g, ' ').split('|').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
