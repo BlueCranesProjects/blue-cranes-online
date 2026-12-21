@@ -1,6 +1,13 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (G)', tech:[
+    '➕ Unplanned job: pick the Kind of work (Breakdown first), say what is wrong and add the client\'s email – the job card opens ready.',
+    '🔢 No job card number? Leave it empty – the client\'s name and a number is used (e.g. PACK 01).',
+    '🛠 A breakdown\'s fault from the office goes on the job card as "Problem: …".' ], office:[
+    '✍ Admin shows the clients\' signatures, progress and downloads straight away when it opens.',
+    '📄 Current certificates give the new SAFE certificates for repaired and replaced items.',
+    '🛠 The fault you type in "What to do" goes on the breakdown\'s job card as "Problem: …".' ] },
   { v:'21 Dec (F)', office:[
     '⚡ Admin opens lighter: it fetches only the reports of the jobs on screen (about half the data).' ] },
   { v:'21 Dec (E)', office:[
