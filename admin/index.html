@@ -688,9 +688,28 @@
     if (e && (e.add || Object.keys(e.set || {}).length)) rows.push({ date:BC.dayOf(e.at), html:`<b>${e.add ? '＋ Added to the list' : '✎ Corrected'}</b> by ${esc(e.name || 'the office')}${!e.add ? `<div class="hint">${Object.entries(e.set || {}).map(([f, v]) => esc(({ serial:'Item no', desc:'Description', make:'Manufacturer', swl:'SWL', loc:'Location', len:'Length', hol:'Height of lift', site:'Site', size:'Size' })[f] || f) + ': ' + esc(v || '–')).join(' · ')}</div>` : ''}` });
     rows.sort((a, b) => b.date.localeCompare(a.date));
     histBox('🕘 ' + esc(it.serial || '–') + ' · ' + esc(it.desc), rows.length ? `<div class="hint" style="margin-bottom:6px">Newest first – every job of ${esc(c.name)} that listed this item, and the office's changes.</div>` + rows.map(r => `<div style="display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)"><b style="flex:0 0 108px;color:var(--navyDeep)">${esc(niceDate(r.date))}</b><div style="flex:1;min-width:0">${r.html}</div></div>`).join('') : '<div class="hint">No jobs with this item yet.</div>'); }
+  // 🖨 the client's list as it is now (rule: README "Client inventories – updated inventory PDF")
+  async function regInvPdf(c, site, ip){ const old = ip.innerHTML; ip.disabled = true; ip.textContent = 'Making PDF…';
+      try { const rows = c.items.filter(it => (!site || it.site === site) && !it.nf).slice().sort(regSort).map((it, i) => { const rp = it.repair && it.repair.date && it.status !== 'UNSAFE' ? it.repair : null;
+          return { id:'reg' + i, serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', len:it.len || '', hol:it.hol || '', size:it.size || '', loc:it.loc || '', status:it.status || '', reason:it.reason || '',
+            report:rp ? { no:(BC.rpWords(it.desc).did + ' ' + dmyOf(rp.date) + (rp.job ? ' JOB ' + rp.job : '')).toUpperCase() } : it.report ? { no:it.report } : undefined, regOld:true }; });
+        if (!rows.length) return toast('No items on this list');
+        const l = { id:'reg-' + c.key, customer:c.name, location:site || (c.sites.length === 1 ? c.sites[0] : ''), date:today(), job:'', rows };
+        const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
+        try { const f = await t.api.listDoc(l);
+          const file = { name:`Inventory_${String(c.name + (site ? '_' + site : '')).replace(/[^\w.-]+/g, '_')}_${today()}.pdf`, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), type:'application/pdf' };
+          if (isPhone()) phoneFiles([file]); else { dlFile(file); toast(rows.length + ' items – ready to print'); } } finally { t.done(); } }
+      catch(e){ console.error(e); toast('Could not make the inventory PDF'); }
+      finally { ip.disabled = false; ip.innerHTML = old; } }
   async function clientHist(c, site, btn){ if (!(await histReady(btn))) return;
     const jobs = histJobs(c).filter(x => !site || String(x.list.location || x.list.site || '') === site);
-    const body = jobs.length ? `<div class="hint" style="margin-bottom:6px">Newest first – every job saved for ${esc(c.name)}${site ? ' at ' + esc(site) : ''}. The files are made again from the saved job.</div>` + jobs.map(x => { const l = x.list, rs = (l.rows || []).filter(r => r && (r.serial || r.desc));
+    // repairs and replacements done after a job (rule: README "Client inventories – current reports and history"): one line per repair date and job, among the jobs by date
+    const rps = new Map(); c.items.filter(it => it.repair && it.repair.date && (!site || it.site === site)).forEach(it => { const k = it.repair.date + '|' + (it.repair.job || ''); if (!rps.has(k)) rps.set(k, { date:it.repair.date, job:it.repair.job || '', by:it.repair.byName || '', items:[] }); rps.get(k).items.push(it); });
+    const rpHtml = g => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;gap:12px;flex-wrap:wrap"><b style="flex:0 0 108px;color:var(--navyDeep)">${esc(niceDate(g.date))}</b><div style="flex:1;min-width:200px"><b>🔧 Repairs</b>${g.job ? ' · job ' + esc(g.job) : ''}${g.by ? ' · ' + esc(g.by) : ''}
+        <div class="hint">${g.items.length} item${g.items.length === 1 ? '' : 's'}: ${g.items.map(it => esc((it.serial || it.desc || '') + ' ' + BC.rpWords(it.desc).did.toLowerCase() + (it.status === 'UNSAFE' ? ' – still unsafe' : ''))).join(' · ')}</div></div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;padding-left:120px"><button class="x" data-hupd="1" style="border-color:var(--navy);color:var(--navyDeep)">🖨 Updated inventory</button>${g.items.filter(it => it.status === 'SAFE').map(it => `<button class="x" data-hrpc="${esc(it.k)}" style="border-color:var(--navy);color:var(--navyDeep)">📄 ${BC.isNoRepair(it.desc) ? 'Replacement' : 'Repair'} cert ${esc(it.serial || '')}</button>`).join('')}</div></div>`;
+    const all = jobs.map(x => ({ d:x.list.date || '', x })).concat([...rps.values()].map(g => ({ d:g.date, g, rp:1 }))).sort((a, b) => String(b.d).localeCompare(String(a.d)) || (b.rp || 0) - (a.rp || 0));
+    const body = all.length ? `<div class="hint" style="margin-bottom:6px">Newest first – every job saved for ${esc(c.name)}${site ? ' at ' + esc(site) : ''}, and the repairs done since. The files are made again from the saved job.</div>` + all.map(({ x, g }) => { if (g) return rpHtml(g); const l = x.list, rs = (l.rows || []).filter(r => r && (r.serial || r.desc));
         const n = s => rs.filter(r => r.status === s).length, nf = histDone(x) ? rs.filter(r => !r.status).length : 0, nc = x.certs ? rs.filter(r => x.certs.get(r.id)).length : 0, nr = rs.filter(r => r.report && r.report.no && repKind(r.report.no)).length;
         return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;gap:12px;flex-wrap:wrap"><b style="flex:0 0 108px;color:var(--navyDeep)">${esc(niceDate(l.date))}</b><div style="flex:1;min-width:200px"><b>${esc(histTask(x))}</b>${l.job ? ' · job ' + esc(l.job) : ''}${x.tech ? ' · ' + esc(x.tech) : ''}${l.location ? ' · ' + esc(l.location) : ''}
           <div class="hint">${rs.length} items: ${n('SAFE')} Safe · ${n('UNSAFE')} Unsafe${nf ? ' · ' + nf + ' Not found' : ''}${!histDone(x) ? ' · <b>not signed off yet</b>' : ''}</div></div></div>
@@ -702,6 +721,8 @@
       try { const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE); try { const f = await t.api.listDoc(stampJob(JSON.parse(JSON.stringify(x.list))));
           const file = { name:f.name, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:f.type || 'application/pdf' }), type:f.type || 'application/pdf' }; if (isPhone()) phoneFiles([file]); else dlFile(file); } finally { t.done(); } }
       catch(e){ console.error(e); toast('Could not make the inventory'); } finally { b.disabled = false; b.textContent = old; } });
+    m.querySelectorAll('[data-hupd]').forEach(b => b.onclick = () => regInvPdf(c, site, b));
+    m.querySelectorAll('[data-hrpc]').forEach(b => b.onclick = () => { const it = c.items.find(i => i.k === b.dataset.hrpc); if (it) repairCert(c, it, b); });
     m.querySelectorAll('[data-hcert]').forEach(b => b.onclick = () => { const x = xOf(b.dataset.hcert); if (!x) return; currentCerts((x.list.rows || []).map(r => ({ cert:x.certs && x.certs.get(r.id) })).filter(it => it.cert), nameOf_(x), b); });
     m.querySelectorAll('[data-hrep]').forEach(b => b.onclick = () => { const x = xOf(b.dataset.hrep); if (!x) return; currentReports((x.list.rows || []).map(r => ({ report:(r.report && r.report.no) || '' })), nameOf_(x), b); }); }
   function regCert(it){ const c = it.cert, i = it.insp; let h = '';
@@ -983,18 +1004,7 @@
         tg.disabled = true; tg.textContent = 'Saving…'; try { await saveRegEdits(c, patches); S.tidyN = null; S.regTidy = null; S.tidySel = null; render(); toast('✓ ' + patches.length + ' descriptions tidied'); } catch(e){ console.error(e); toast('Could not save – check the internet'); tg.disabled = false; } }; }
     // 🖨 Inventory PDF (rule: README "Client inventories – updated inventory PDF"): the client's list as it is now – repairs, replacements and corrections in –
     // in the same layout as a job's inventory list, dated today, to print
-    const ip = $('regPdf'); if (ip) ip.onclick = async () => { const old = ip.innerHTML; ip.disabled = true; ip.textContent = 'Making PDF…';
-      try { const rows = c.items.filter(it => (!site || it.site === site) && !it.nf).slice().sort(regSort).map((it, i) => { const rp = it.repair && it.repair.date && it.status !== 'UNSAFE' ? it.repair : null;
-          return { id:'reg' + i, serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', len:it.len || '', hol:it.hol || '', size:it.size || '', loc:it.loc || '', status:it.status || '', reason:it.reason || '',
-            report:rp ? { no:(BC.rpWords(it.desc).did + ' ' + dmyOf(rp.date) + (rp.job ? ' JOB ' + rp.job : '')).toUpperCase() } : it.report ? { no:it.report } : undefined, regOld:true }; });
-        if (!rows.length) return toast('No items on this list');
-        const l = { id:'reg-' + c.key, customer:c.name, location:site || (c.sites.length === 1 ? c.sites[0] : ''), date:today(), job:'', rows };
-        const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
-        try { const f = await t.api.listDoc(l);
-          const file = { name:`Inventory_${String(c.name + (site ? '_' + site : '')).replace(/[^\w.-]+/g, '_')}_${today()}.pdf`, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), type:'application/pdf' };
-          if (isPhone()) phoneFiles([file]); else { dlFile(file); toast(rows.length + ' items – ready to print'); } } finally { t.done(); } }
-      catch(e){ console.error(e); toast('Could not make the inventory PDF'); }
-      finally { ip.disabled = false; ip.innerHTML = old; } };
+    const ip = $('regPdf'); if (ip) ip.onclick = () => regInvPdf(c, site, ip);
     const xl = $('regXls'); if (xl) xl.onclick = async () => { const old = xl.innerHTML; xl.disabled = true; xl.textContent = 'Making…';
       try { const items = c.items.filter(it => !site || it.site === site).slice().sort((a, b) => (a.nf ? 1 : 0) - (b.nf ? 1 : 0) || regSort(a, b)).map(it => ({ serial:it.serial, desc:it.desc + (it.size && !up(it.desc).includes(up(it.size)) ? ' ' + it.size : ''), make:it.make && !/^unknown$/i.test(it.make) ? it.make : '', swl:tonText(it.swl), loc:it.loc,
           unsafe:it.status === 'UNSAFE' && !it.nf, report:it.nf ? 'NOT FOUND ' + dmyOf(it.nf) : it.report || (it.status === 'UNSAFE' ? String(it.reason || 'UNSAFE').toUpperCase() : it.status === 'REFURB' ? 'REFURBISH' : '') }));
