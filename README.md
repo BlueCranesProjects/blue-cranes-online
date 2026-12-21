@@ -306,6 +306,11 @@ Everything for a person is under `users/{uid}/items/`:
 - A correction (✎ Edit, Edit list, Tidy) shares only that client with the technicians (Cloud.putRegisterClient: its parts written, its old extra parts removed). The other clients are not read or written again. A full ↻ Refresh / build still shares the whole list.
 - New wordings learned from a save go in one write, in a queue, so two saves at once can't lose a learned wording.
 
+## Speed (rule)
+- BC.stdGroupOf remembers its answer per settings object and wording (BC._sgMemo), and BC.stdCfgFix per settings object. A settings object that is changed in place (the Descriptions editor) is passed as a fresh copy.
+- Admin asks every user's items of one kind at the same time (eachUser), and handles them in the users' order.
+- Measured 21 Dec 2026 on the backup (103 clients, 3,740 items): Client inventories list 11 s → 4 s on a normal PC.
+
 ## Keep your place (rule)
 - Every screen remembers where it was scrolled to and opens there when you go back to it: Admin (each tab, an open job, an open client – the client list keeps the client you opened on screen), the inventory page (each screen) and the time sheet (a screen you go back to). A new screen opens at the top.
 
