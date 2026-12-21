@@ -257,6 +257,8 @@
       // a job continued on another phone / tablet: the days worked and the pause come from the office copy
       if (Array.isArray(j.parts) && j.parts.length){ x.parts = [...new Set([...(old.parts || []), ...j.parts])].sort(); }
       if (j.cont && j.status !== 'done' && !(x.addedTo && x.addedTo > (x.parts || []).slice(-1)[0])){ x.cont = true; delete x.addedTo; }
+      // closed by the office (✓ Close – done on paper): no more "Continue" on this phone
+      if (j.status === 'done' && x.cont){ state.schedule[id] = x; paperClose(x, true); }
       // already started or finished (on this or another phone / tablet): it is on a time sheet, so no second "Start"
       if (!x.addedTo && !x.cont && (j.status === 'busy' || j.status === 'done')){ x.addedTo = j.sheetDate || j.date; x._sent = j.status; if (j.status === 'done') x.done = true; }
       state.schedule[id] = x; });
@@ -1096,6 +1098,11 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       <button class="btn" ${attr} data-type="EQUIPMENT" style="height:48px;font-size:14px;background:#fff;color:var(--navyDeep);border:2px solid var(--navy)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg> Client's inventory</button>`;
   }
   function sheetReady(k){ const sh = state.sheets[k]; return !!(sh && sh.status !== 'submitted' && checkDone(sh) && sh.firstOdo !== '' && sh.firstOdo != null && sh.tech); }
+  // a job carried on, finished and signed on paper: the last day's job loses "continues", gets Signed on paper; the office gets status done
+  function paperClose(x, fromOffice){ const last = (x.parts || []).slice().sort().pop(); const sh = last && state.sheets[last]; const i = sh ? (sh.jobs || []).findIndex(j => j.sched === x.id) : -1;
+    if (i >= 0){ const j = sh.jobs[i]; delete j.cont; j.done = true; if (!j.paperSigned) j.paperSigned = { at:new Date().toISOString() }; saveSheet(last); }
+    delete x.cont; x.done = true; x.addedTo = i >= 0 ? last : (x.addedTo || last || x.date);
+    if (fromOffice) x._sent = 'done' + ((x.parts || []).length ? '|' + x.parts.length : ''); saveSched(x.id); }
   function sheetJobFor(id){ const x = state.schedule[id]; if (!x || !x.addedTo) return null; const sh = state.sheets[x.addedTo]; if (!sh) return null;
     const i = (sh.jobs || []).findIndex(j => j.sched === id); return i < 0 ? null : { k:x.addedTo, i, j:sh.jobs[i] }; }
   // client's inventory of a job (kept on the phone by the inventory tool): how many items still need a Safe / Unsafe mark
@@ -1238,8 +1245,10 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       <button class="btn secondary" type="button" data-finishk="${sj.k}" data-finishi="${sj.i}">✓ Finish job</button>`);
     if (!onDay(x, tk) && !x.cont) return box(`${invButton(x)}<span class="hint">You can open the inventory now. The job itself can be started on ${esc(niceDate(x.date))}.</span>`);
     const dn = dayNo(x);
+    // ✓ Finished – signed on paper (user, 21 Dec): a job carried on that was really finished on paper – closes it, no hours today
+    const paperDone = x.cont ? `<button class="btn secondary" type="button" data-paperdone="${esc(x.id)}">✓ Finished – signed on paper</button><span class="hint">Finished earlier and the client signed a paper job card? This closes the job – nothing goes on today's time sheet.</span>` : '';
     return box(`${dn > 1 ? `<div style="display:flex;align-items:center;gap:8px"><span class="pill warn">${esc(daysText(x))}</span><span class="hint">Worked ${esc((x.parts || []).map(d => niceDate(d).replace(/,? \d{4}$/, '')).join(', '))}</span></div>` : ''}<button class="btn primary" type="button" data-schedstart="${esc(x.id)}">${ICON.plus + ' Start job'}</button>${invButton(x)}
-      <span class="hint">${sheetReady(tk) ? 'Reports (crane / hoist, forklift, man cage) open once the job is started.' : 'Do the vehicle inspection and start today\'s sheet first.'}</span>`);
+      <span class="hint">${sheetReady(tk) ? 'Reports (crane / hoist, forklift, man cage) open once the job is started.' : 'Do the vehicle inspection and start today\'s sheet first.'}</span>${paperDone}`);
   }
   // an office job reads as a summary card, not a locked form: customer first, then the job details, What to do and notes
   function jobSummary(x){
@@ -2072,6 +2081,8 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     // signed on a paper job card: marked on the time sheet's job, so it leaves To sign and Admin shows "Signed on paper" (rule: README "Signed on paper")
     app.querySelectorAll('[data-wpaper]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.wpaper.split('|'), j = ((state.sheets[k] || {}).jobs || [])[Number(i)]; if (!j) return;
       j.paperSigned = { at:new Date().toISOString() }; saveSheet(k); render(); toast('Marked as signed on paper – ' + (j.card || j.customer || 'job')); });
+    app.querySelectorAll('[data-paperdone]').forEach(b => b.onclick = () => { const x = state.schedule[b.dataset.paperdone]; if (!x) return;
+      confirmBox('Close ' + ([x.card, x.customer].filter(Boolean).join(' · ') || 'this job') + '? It is marked finished and signed on paper. Nothing goes on today\'s time sheet.', 'Close job', () => { paperClose(x); go('today'); toast('Job closed – signed on paper'); }); });
     app.querySelectorAll('[data-pym]').forEach(b => b.onclick = () => { state.payYm = b.dataset.pym; render(); });
     { const hb = app.querySelector('#hrsPdf'); if (hb) hb.onclick = () => hoursDialog(); }
     app.querySelectorAll('[data-hm]').forEach(b => b.onclick = () => { state.histMonth = b.dataset.hm; render(); window.scrollTo(0, 0); });
