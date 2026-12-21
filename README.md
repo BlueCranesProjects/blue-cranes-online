@@ -626,3 +626,6 @@ Everything for a person is under `users/{uid}/items/`:
 ## Unplanned jobs on the phone (rule)
 - + Unplanned job → Client job asks for the Kind of work (Breakdown first, then the other tasks and combinations), What is wrong? (What to do for other work) and the client's email (optional). They are saved on the time-sheet job (task, todo, email) and carried to the sign-off (bco-active-job): the card opens as that type, Work done starts with "Problem: …" (breakdown) / "Job: …", and the email is filled in.
 - No job card number on a client job: the client's first word and a number, like a callout (PACK 01, PACK 02 …), so the card, the hours and Admin find the job. Its certificates are numbered PACK01/1 (no C in front).
+
+## Client email – check before sending (rule)
+- 👁 Preview the email and reports (on the sign-off, above Sign & finish): the same email and attachments as they would go now, before the client signs – nothing is saved or sent; Close goes back to the sign-off.
