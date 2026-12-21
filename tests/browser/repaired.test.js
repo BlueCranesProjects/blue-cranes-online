@@ -45,6 +45,10 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await p.click('[data-rpst="SAFE"]'); await p.waitForTimeout(300); await p.click('#reSave'); await p.waitForTimeout(2500);
   const r2 = await row('SH4');
   check('inventory: SH4 (condemned rule) Safe after replacement, not condemned – 🔁 Replaced, 📄 Replacement cert', /Safe/i.test(r2) && !/CONDEMNED|Pin bent/i.test(r2) && /🔁 Replaced (Wed, )?16 Dec 2026/.test(r2) && /Replacement cert/.test(r2), r2);
+  // 🖨 Inventory PDF: the list as it is now, after the repairs (rule: README "Client inventories – updated inventory PDF")
+  { const [dl2] = await Promise.all([p.waitForEvent('download', { timeout:30000 }).catch(() => null), p.click('#regPdf')]); let t2 = '';
+    if (dl2){ const o = os.tmpdir() + '/inv.pdf'; await dl2.saveAs(o); t2 = cp.execSync('pdftotext -layout ' + o + ' -').toString().replace(/\s+/g, ' '); if (SH){ fs.copyFileSync(o, SH + '/inv.pdf'); cp.execSync('pdftoppm -png -r 70 -f 1 -l 1 ' + o + ' ' + SH + '/inv'); } }
+    check('🖨 Inventory PDF: census layout dated this month, CB7 and SH4 with REPAIRED / REPLACED 16/12/2026', /CENSUS OF LIFTING EQUIPMENT/.test(t2) && /DECEMBER 2026/.test(t2) && /CB7/.test(t2) && /REPAIRED 16\/12\/2026/.test(t2) && /REPLACED 16\/12\/2026/.test(t2) && /^Inventory_.*\.pdf$/.test(dl2 && dl2.suggestedFilename()), (dl2 && dl2.suggestedFilename()) + ' | ' + t2.replace(/\s+/g, ' ').slice(0, 500)); }
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
