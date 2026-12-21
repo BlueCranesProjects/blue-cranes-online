@@ -293,6 +293,9 @@ Everything for a person is under `users/{uid}/items/`:
 - Admin – one Files button per job: a job's downloads (inventory, Excel, certificates, 👷, reports, report & time card, time sheet, quote, Job PDF, All files) fold behind "⬇ Files (n)" (filesMenu); one download alone stays a plain button. The browser tests open the menus (window.__filesOpenAll in the fake-firebase harness).
 - Bigger buttons for gloves: report marks ✓ / W / X / N/A are 48 px, 8 px apart (on a phone they go on their own line under the item's name; per-part marks 44 px); inventory Safe / Unsafe 56 px high, 12 px apart; time sheet A / W / X 52 px, 10 px apart. Test: tests/browser/easy-two.test.js.
 
+## Tidy all clients (rule)
+- 🧹 Tidy all clients (n items) on the Client inventories list: one preview of every item Tidy would change, grouped by wording (description now → becomes, make, items, clients). Untick a wording to leave it. Change saves the corrections per client (the same as 🧹 Tidy descriptions on one client – ✎ Edit can change an item back) and shares each changed client.
+
 ## Tidy – the office's decisions (rule)
 - BC.DESC_DECIDED (shared/app.js): the office's name for each exact wording from the equipment descriptions sheet (21 Dec 2026). It comes first in BC.stdList – before the office's learned fixes and the standard names. Add new decisions there.
 
