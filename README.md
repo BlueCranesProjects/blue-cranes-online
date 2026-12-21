@@ -639,3 +639,8 @@ Everything for a person is under `users/{uid}/items/`:
   - Admin: Jobs → **✓ Close – done on paper** on a busy job (status done, cont false, paperSigned; nothing deleted). The phone drops "Continue" at its next load.
 - Needs attention: **⏳ busy for more than 3 days** – busy jobs whose last worked day is older than 3 days.
 - Home: the Today card is no longer on the home screen; the time sheet tile is called **Technicians** (its Jobs tab shows ▶ Next).
+
+
+### Descriptions – the simple page (rule, 21 Dec 2026)
+- Settings → Descriptions shows everyone two parts: **🔎 Find a description** (what a wording becomes; Change → pick a name → saved as a learned wording, the matching items on every client change) and **✍ To check** (wordings on the client inventories that no name knows; pick a name + ✓ = the items change and the wording is learned; **Keep it as it is** adds it to descNames.keep and takes it off the list).
+- **⚙ Advanced settings** (own names, groups, certificates per group, manufacturers, learned fixes, standard names) shows only for the owner (remembered on that computer: bco-desc-adv).

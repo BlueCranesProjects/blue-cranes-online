@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'21 Dec (L)', office:[
+    '✍ Settings → Descriptions is simpler: 🔎 Find a description, and a To check list of descriptions the app does not know – pick a name and tap ✓. The app remembers it for next time.',
+    '⚙ The full set-up (groups, certificates per group, manufacturers, standard names) is under Advanced settings, for the owner only.' ] },
   { v:'21 Dec (K)', tech:[
     '👷 The Daily Time Sheet tile is now called Technicians – your next job shows there after the vehicle check.',
     '✓ A job that carries on but was finished on paper: open it and tap ✓ Finished – signed on paper. Nothing goes on today\'s time sheet.' ], office:[
