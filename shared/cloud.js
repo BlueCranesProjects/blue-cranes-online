@@ -278,6 +278,11 @@ window.Cloud = api;
     api.listUsers = async () => (await F.getDocs(F.collection(fs, 'users'))).docs.map(d => Object.assign({ uid: d.id }, d.data()));
     // one item of another user (Admin reading a technician's photo)
     api.getItemOf = async (uid, id) => { const s = await F.getDoc(F.doc(fs, 'users', uid, 'items', id)); return s.exists() ? s.data() : null; };
+    // only the reports of these jobs (speed – rule: README "Speed"): the job numbers as written on the reports, 30 at a time
+    api.listKindOfJobs = async (uid, kind, jobs) => { const vals = [...new Set((jobs || []).filter(Boolean))], out = [];
+      for (let i = 0; i < vals.length; i += 30){ const q = F.query(F.collection(fs, 'users', uid, 'items'), F.where('kind', '==', kind), F.where('job', 'in', vals.slice(i, i + 30)));
+        (await F.getDocs(q)).docs.forEach(d => out.push({ id: d.id, data: d.data() })); }
+      return out; };
     api.listKindOf = async (uid, kind) => (await F.getDocs(F.query(F.collection(fs, 'users', uid, 'items'), F.where('kind', '==', kind)))).docs.map(d => ({ id: d.id, data: d.data() }));
     api.signIn = (email, pw) => A.signInWithEmailAndPassword(auth, email, pw);
     // a new account gets a "confirm your email" link: only confirmed emails can open jobs or Admin
