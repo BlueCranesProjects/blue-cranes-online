@@ -1,6 +1,12 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'22 Dec (E)', tech:[
+    '⚡ Pages open straight away from your phone, also on a weak signal, and no longer redraw by themselves.',
+    '✨ After an update a yellow bar says “New version ready – tap to load it”. Tap it when it suits you.' ], office:[
+    '✍ Needs attention no longer shows signed jobs as not signed while the page is still loading.',
+    '✓ Clear these… – finished jobs without a signature: choose Signed on paper or No signature needed. Nothing is deleted.',
+    '⚡ Admin and its tabs open faster. After an update a yellow bar says “New version ready – tap to load it”.' ] },
   { v:'22 Dec (D)', office:[
     '📅 Jobs list: the count next to each day shows only real jobs. Internal work and time sheets without jobs are counted apart.' ] },
   { v:'22 Dec (C)', office:[
