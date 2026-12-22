@@ -21,7 +21,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   const rowsOf = pg => pg.$$eval('.dck', a => a.map(x => x.querySelector('b').textContent + ' | ' + x.querySelector('.hint').textContent));
   let t = (await o.locator('main').innerText()).replace(/\s+/g, ' '), rs = await rowsOf(o);
   check('office: To check lists the 3 unknown wordings (GADGET THING 2T with 2 items), not CHAIN BLOCK', rs.length === 3 && rs.some(x => /^GADGET THING 2T \| 2 items/.test(x)) && rs.some(x => /ZZ WIDGET/.test(x)) && !rs.some(x => /CHAIN BLOCK/.test(x)), rs.join(' ; '));
-  check('office: no Advanced settings, none of the hard parts', !(await o.locator('#dcAdv').count()) && !/Certificates per group|Standard names|Manufacturers/i.test(t));
+  check('office: no Advanced settings, none of the hard parts', !(await o.locator('#dcAdv').count()) && !/Groups & certificates|Manufacturers/i.test(t));
   if (SH) await o.screenshot({ path:SH + '/office.png', fullPage:true });
   await o.fill('#dcFind', 'load beam complete with crawl'); await o.waitForTimeout(400);
   check('find: shows the name it gets', /→\s*LOAD BEAM, CRAWL/.test(await o.locator('#dcRes').innerText()), await o.locator('#dcRes').innerText());
@@ -39,9 +39,9 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   rs = await rowsOf(o); check('Keep it as it is: ZZ WIDGET leaves the list, stays as it is', rs.length === 1 && !rs.some(x => /ZZ/.test(x)) && (DB['settings/descNames'].keep || []).includes('ZZ WIDGET'), rs.join(' ; ') + ' ' + JSON.stringify(DB['settings/descNames'].keep));
   // ---- the owner ----
   const a = await open('a@bc.co.za');
-  check('owner: ⚙ Advanced settings button, hard parts hidden until tapped', await a.locator('#dcAdv').count() === 1 && !(await a.locator('section.dsf').count()));
+  check('owner: ⚙ Advanced settings button, hard parts hidden until tapped', await a.locator('#dcAdv').count() === 1 && !(await a.locator('#daCard').count()));
   await a.click('#dcAdv'); await a.waitForTimeout(800);
-  t = await a.locator('main').innerText(); check('owner: Advanced shows the full set-up', /Certificates per group/i.test(t) && /Manufacturers/i.test(t) && /To check/i.test(t), t.slice(0, 200));
+  t = await a.locator('main').innerText(); check('owner: Advanced shows the full set-up', /Groups & certificates/i.test(t) && /Manufacturers/i.test(t) && /To check/i.test(t), t.slice(0, 200));
   if (SH) await a.screenshot({ path:SH + '/owner.png' });
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);

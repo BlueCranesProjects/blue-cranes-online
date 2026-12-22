@@ -54,20 +54,20 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   check('tidy: one correction document with 4 items', doc && Object.keys(doc.items || {}).length === 4 && !doc.items[await Promise.resolve(null)], doc && Object.keys(doc.items).length);
   // 3. ⚙ Settings → Descriptions: an own name
   await p.evaluate(() => { const b = [...document.querySelectorAll('[data-tab]')].find(x => /settings|⚙/i.test(x.textContent)); if (b) b.click(); }); await p.waitForTimeout(800); await p.click('[data-tab="descs"]'); await p.waitForTimeout(1500);
-  await p.fill('#dsTry', 'spreader frame thing'); await p.locator('#dsTry').dispatchEvent('change'); await p.waitForTimeout(400);
-  check('descriptions: "spreader frame thing" → SPREADER BEAM before adding an own name', /→ SPREADER BEAM/.test(await p.innerText('main')));
-  await p.click('#dcAdd'); await p.waitForTimeout(300); await p.fill('[data-dcn="0"]', 'spreader frame'); await p.fill('[data-dca="0"]', 'frame thing, lifting cradle'); await p.click('#dsSave'); await p.waitForTimeout(1200);
+  await p.fill('#dcFind', 'spreader frame thing'); await p.waitForTimeout(400);
+  check('descriptions: "spreader frame thing" → SPREADER BEAM before adding an own name', /→\s*SPREADER BEAM/.test(await p.innerText('#dcRes')));
+  await p.click('#daAdd'); await p.waitForTimeout(300); await p.fill('#dbName', 'spreader frame'); await p.fill('#dbWords', 'frame thing, lifting cradle'); await p.selectOption('#dbGroup', 'Load beams & spreaders'); await p.click('#dbOk'); await p.waitForTimeout(1200);
   const cfg = await p.evaluate(() => window.Cloud.getSetting('descNames'));
   check('descriptions: saved as SPREADER FRAME with its words', cfg && cfg.custom && cfg.custom[0].name === 'SPREADER FRAME' && cfg.custom[0].also.join('|') === 'frame thing|lifting cradle', JSON.stringify(cfg && cfg.custom));
-  await p.fill('#dsTry', 'SPREADER FRAME THING'); await p.locator('#dsTry').dispatchEvent('change'); await p.waitForTimeout(400);
-  check('descriptions: own names come first → SPREADER FRAME', /→ SPREADER FRAME\b/.test(await p.innerText('main')));
-  check('descriptions: the standard list shows its words', await p.inputValue('[data-dsn="LOAD BEAM, CRAWL"]') === 'LOAD BEAM, CRAWL' && await p.inputValue('[data-dsw="LOAD BEAM, CRAWL"]') === 'crawl, craw beam', '');
+  await p.fill('#dcFind', 'SPREADER FRAME THING'); await p.waitForTimeout(400);
+  check('descriptions: own names come first → SPREADER FRAME', /→\s*SPREADER FRAME\b/.test(await p.innerText('#dcRes')));
+  check('descriptions: the standard list shows its words', await (async () => { await p.click('[data-dan="s:LOAD BEAM, CRAWL"]'); const v = await p.inputValue('#dbName') + '|' + await p.inputValue('#dbWords'); await p.click('#dbNo'); return v; })() === 'LOAD BEAM, CRAWL|crawl, craw beam', '');
   if (SH) await p.screenshot({ path:SH + '/td-settings.png' });
   // 18 Dec: Manufacturers – own make added and saved; a make in the description goes to Manufacturer when it is empty or Unknown, with the length (2 METERS) and thread size
-  await p.fill('#dmNew', 'gaint lifting'); await p.click('#dmAdd'); await p.waitForTimeout(300);
-  if (SH){ await p.setViewportSize({ width:420, height:900 }); await p.evaluate(() => document.querySelector('[data-dsf="Manufacturers"]').scrollIntoView()); await p.screenshot({ path:SH + '/td-makes.png' }); await p.setViewportSize({ width:1200, height:900 }); }
-  check('manufacturers: the box lists makes and the new own one', /Manufacturers/.test(await p.innerText('main')) && !!(await p.$('[data-dmx="GAINT LIFTING"]')), '');
-  await p.click('[data-dmx="TOYOTA"]'); await p.waitForTimeout(200); await p.click('#dsSave'); await p.waitForTimeout(1200);
+  await p.click('[data-datab="makes"]'); await p.waitForTimeout(300); await p.click('#daAdd'); await p.fill('#dbName', 'gaint lifting'); await p.click('#dbOk'); await p.waitForTimeout(600);
+  if (SH){ await p.setViewportSize({ width:420, height:900 }); await p.evaluate(() => document.querySelector('#daCard').scrollIntoView()); await p.screenshot({ path:SH + '/td-makes.png' }); await p.setViewportSize({ width:1200, height:900 }); }
+  check('manufacturers: the box lists makes and the new own one', /Manufacturers/.test(await p.innerText('main')) && !!(await p.$('[data-damx="GAINT LIFTING"]')), '');
+  await p.click('[data-damx="TOYOTA"]'); await p.waitForTimeout(1200);
   { const c = await p.evaluate(() => window.Cloud.getSetting('descNames')); check('manufacturers: own make and removed make saved', (c.makes || []).includes('GAINT LIFTING') && (c.makesOff || []).includes('TOYOTA'), JSON.stringify([c.makes, c.makesOff])); }
   { const t = await p.evaluate(() => { const L = BC.stdList({}, ['TOCO']); const r = (d, mk, x) => JSON.stringify(BC.tidyRow(Object.assign({ desc:d, make:mk, swl:'1000' }, x || {}), L));
       return [r('WEB SLING - VITALIFT - 2 METERS', 'Unknown'), r('WEB SLING - 1m (TOCO)', ''), r('EYE BOLT M16 - GAINT', '-'), r('WEB SLING - 3m', 'Unknown'), r('CHAIN BLOCK - KITO', 'YALE')]; });
