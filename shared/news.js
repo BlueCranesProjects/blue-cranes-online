@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'22 Dec (B)', office:[
+    '📁 Descriptions → Advanced settings (owner only): groups are sorted under Load test and Inspection certificate, and names under their group. Tap a heading to fold it; change a group and it moves by itself.' ] },
   { v:'22 Dec (A)', office:[
     '⚙ Descriptions → Advanced settings (owner only) is now three lists: Names, Groups & certificates, Manufacturers. Tap one to change it – it saves at once.',
     '✍ Fixed: “Keep it as it is” choices in To check are no longer lost when Advanced settings are saved.' ] },
