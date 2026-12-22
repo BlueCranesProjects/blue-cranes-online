@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'22 Dec (D)', office:[
+    '📅 Jobs list: the count next to each day shows only real jobs. Internal work and time sheets without jobs are counted apart.' ] },
   { v:'22 Dec (C)', office:[
     '🏷 Descriptions → Advanced settings (owner only): the Names list shows only the groups and their names. Certificates are under Groups & certificates.' ] },
   { v:'22 Dec (B)', office:[
