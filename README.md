@@ -387,6 +387,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Time sheet days on the schedule (rule)
 - A day with a filled-in time sheet always shows on the schedule (14 Dec 2026). Admin → Jobs: internal jobs (Workshop, Office …) are read-only rows marked **Internal · time sheet** with ⬇ Time sheet (day), and a sheet without jobs shows **Time sheet – no jobs** (no sign-off line, no time card, not in the customer list or inventory jobs). Phone → Schedule: the sheet's jobs that are not on the schedule (internal ones too) show under that day; tapping opens the day's time sheet. Test: tests/browser/dayfix.test.js.
+- They are not jobs: the day's heading in Admin → Jobs counts only real jobs and names the rest apart ("3 jobs · 1 internal · 1 time sheet without jobs"; 22 Dec 2026). Test: tests/browser/day-count.test.js.
 
 ## Public holidays (rule)
 - South African public holidays (`BC.holidays` / `BC.holidayName` in shared/app.js; a holiday on a Sunday moves to the Monday) show with 🎉 and their name on Admin's schedule day rows and on the phone's Schedule week (14 Dec 2026).
