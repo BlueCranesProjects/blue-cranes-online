@@ -39,7 +39,7 @@ const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[
   await p.fill('#soEq', 'Overhead crane 5 ton – Demag, bay 2'); await p.fill('#soWork', 'Hoist not lifting: contactor K2 burnt. Replaced K2 and 2 fuses, tested with load – working.');
   await p.fill('[data-mat="0"]', '1 × contactor K2'); await p.click('#soMatAdd'); await p.waitForTimeout(300); await p.fill('[data-mat="1"]', '2 × 10 A fuses');
   await p.fill('[data-tm="0"][data-k="work"]', '1:00'); await p.locator('[data-tm="0"][data-k="work"]').blur(); await p.waitForTimeout(500);
-  const tot = await p.evaluate(() => { const tr = [...document.querySelectorAll('tr')].find(r => /21 Dec/.test(r.innerText)); return tr ? tr.innerText.replace(/\s+/g, ' ') : ''; });
+  const tot = await p.evaluate(day => { const tr = [...document.querySelectorAll('tr')].find(r => new RegExp('\\b' + day + ' ').test(r.innerText) && /:00/.test(r.innerText)); return tr ? tr.innerText.replace(/\s+/g, ' ') : ''; }, d.getDate());
   ok('sign-off: 1 h workshop work added → total 6 h', /6:00/.test(tot), tot);
   // 👁 Preview before the client signs: the email and the attachments, nothing saved or sent
   await p.click('#soPrev'); await p.waitForSelector('#ckBack', { timeout:30000 }).catch(() => {}); const pv = (await p.locator('.modal').last().innerText().catch(() => '')).replace(/\s+/g, ' ');
