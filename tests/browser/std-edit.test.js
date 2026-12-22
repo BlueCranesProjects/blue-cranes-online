@@ -34,7 +34,9 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const box = async sel => { await a.evaluate(x => { const el = document.querySelector(x), d = el && el.closest('details'); if (d) d.open = true; }, sel); await a.click(sel); await a.waitForSelector('#daBox'); };
   const ok = async () => { await a.click('#dbOk'); await a.waitForTimeout(500); };
   check('three lists, Names first; none of the old boxes and no big Save button', (await a.$$eval('[data-datab]', x => x.map(y => y.dataset.datab).join())) === 'names,groups,makes' && !(await a.locator('#dsSave').count()) && !(await a.locator('#daCard table').count()));
-  check('own and standard names in one A–Z list', await a.locator('[data-dan="o:GEARBOX LIFTER"]').count() === 1 && await a.locator('[data-dan="s:WINCH"]').count() === 1 && await a.locator('[data-dan]').count() > 40 && await a.$$eval('[data-dan] b', x => { const n = x.map(y => y.textContent); return n.join() === n.slice().sort((p, r) => p.localeCompare(r)).join(); }));
+  const secOf = sel => a.evaluate(x => { const el = document.querySelector(x), d = el && el.closest('.das'); return d && d.dataset.das; }, sel);
+  const sorted = x => x.join() === x.slice().sort((p, r) => p.localeCompare(r)).join();
+  check('own and standard names under their group heading, headings and names A–Z', await secOf('[data-dan="o:GEARBOX LIFTER"]') === 'n:Gearbox lifter' && await secOf('[data-dan="s:WINCH"]') === 'n:Winches & Tirfors' && await a.locator('[data-dan]').count() > 40 && sorted(await a.$$eval('.das > summary > b', x => x.map(y => y.textContent))) && sorted(await a.$$eval('[data-das="n:Cranes & gantries"] [data-dan] b', x => x.map(y => y.textContent))));
   if (SH) await a.screenshot({ path:SH + '/names.png', fullPage:true });
   await a.fill('#daQ', 'capstan'); await a.waitForTimeout(200);
   check('find looks in the other wordings too (capstan → WINCH)', (await a.$$eval('[data-dan]', x => x.filter(y => y.offsetParent).map(y => y.dataset.dan).join())) === 's:WINCH');
@@ -52,12 +54,20 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('Undo my changes puts a name back to the standard', !CFG().std.TIRFOR && /^TIRFOR/.test(await a.innerText('[data-dan="s:TIRFOR"]')));
   await box('#daAdd'); await a.fill('#dbName', 'winch'); await a.selectOption('#dbGroup', 'Shackles'); await a.click('#dbOk'); await a.waitForTimeout(300);
   check('a name that is already there is refused', await a.locator('#daBox').count() === 1 && CFG().custom.length === 1); await a.click('#dbNo');
+  check('a name whose group changed sits under the new heading', await secOf('[data-dan="s:ENGINE CRANE"]') === 'n:Gearbox jacks' && await secOf('[data-dan="s:LOAD BEAM, CRAWL"]') === 'n:Load beams & spreaders');
+  // folding is remembered; a search opens what it finds
+  { const isOpen = () => a.evaluate(() => document.querySelector('[data-das="n:Shackles"]').open);
+    await a.click('[data-das="n:Shackles"] > summary'); await a.waitForTimeout(150); const f1 = !(await isOpen()); await tab('groups'); await tab('names'); const f2 = !(await isOpen());
+    await a.fill('#daQ', 'shackle'); await a.waitForTimeout(200); const f3 = await isOpen(); await a.fill('#daQ', ''); await a.waitForTimeout(200); const f4 = !(await isOpen());
+    await a.click('[data-dafa="0"]'); const f5 = await a.evaluate(() => ![...document.querySelectorAll('.das')].some(d => d.open)); await a.click('[data-dafa="1"]'); const f6 = await isOpen();
+    check('a heading folds and stays folded; find opens it; Fold all / Open all', f1 && f2 && f3 && f4 && f5 && f6, [f1, f2, f3, f4, f5, f6].join()); }
   // groups + certificate in one row
   await tab('groups'); if (SH) await a.screenshot({ path:SH + '/groups.png', fullPage:true });
   check('a group and its certificate in one row; the own name\'s group and the new group too, forklifts & stackers included', await a.locator('[data-dag="Gearbox lifter"]').count() === 1 && await a.locator('[data-dag="Gearbox jacks"]').count() === 1 && await a.locator('[data-dag="Forklifts & stackers"]').count() === 1 && await a.locator('[data-dag]').count() > 25);
   const cert = async (g, k, nm) => { await box('[data-dag="' + g + '"]'); await a.selectOption('#dbCert', k); if (nm) await a.fill('#dbName', nm); if (SH && nm) await a.locator('#daBox > div').screenshot({ path:SH + '/group-box.png' }); await ok(); };
   await cert('Shackles', 'lt', 'Shackles & pins'); await cert('Load beams & spreaders', 'lt'); await cert('Cranes & gantries', 'insp'); await cert('Forklifts & stackers', 'insp'); await cert('Gearbox lifter', 'lt');
-  check('the row shows the new heading and certificate', /Shackles & pins/.test(await a.innerText('[data-dag="Shackles"]')) && /Load test/.test(await a.innerText('[data-dag="Shackles"]')));
+  check('groups under Load test / Inspection, and a changed certificate moves the group', await secOf('[data-dag="Shackles"]') === 'c:lt' && await secOf('[data-dag="Cranes & gantries"]') === 'c:insp' && await secOf('[data-dag="Goods cages"]') === 'c:' && (await a.$$eval('.das', x => x.map(y => y.dataset.das).join())) === 'c:lt,c:insp,c:');
+  check('the row shows the new heading', /Shackles & pins/.test(await a.innerText('[data-dag="Shackles"]')));
   await box('[data-dag="Bin tippers"]'); await a.click('#dbRm'); await a.waitForTimeout(500);
   await box('[data-dag="Eye nuts"]'); await a.click('#dbRm'); await a.waitForTimeout(500); await a.locator('details.dad summary', { hasText:'Removed' }).click(); await a.click('[data-dagb="Eye nuts"]'); await a.waitForTimeout(500);
   await box('#daAdd'); await a.fill('#dbName', 'Temp group'); await ok(); const temp = CFG().groups.includes('Temp group'); await box('[data-dag="Temp group"]'); await a.click('#dbRm'); await a.waitForTimeout(500);
@@ -68,6 +78,8 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.locator('details.dad summary', { hasText:'Remembered' }).click(); await a.click('[data-dalf="OLD THING"]'); await a.waitForTimeout(500);
   check('Remembered wordings: ✕ forgets one, the kept one stays', !CFG().learned['OLD THING'] && CFG().keep.join() === 'ZZ WIDGET');
   await a.locator('details.dad summary', { hasText:'Remembered' }).click(); await a.click('[data-dakf="ZZ WIDGET"]'); await a.waitForTimeout(500); check('… and a kept wording can go back to To check', !CFG().keep.length);
+  // a name whose group was removed: saving it must not put it in some other group
+  { check('its group removed (Bin tippers): the name shows under "No group"', await secOf('[data-dan="s:BIN TIPPER"]') === 'n:'); await box('[data-dan="s:BIN TIPPER"]'); const v = await a.inputValue('#dbGroup'); await ok(); check('… and saving it unchanged gives it no other group', v === '' && !(CFG().std['BIN TIPPER'] || {}).group, v); }
   const cfg = CFG();
   check('saved: only what changed', cfg.std['JIB CRANE'].words.join('|') === 'jib|swing crane' && cfg.std.DAVIT.removed === true && !cfg.std.SHACKLE && cfg.std['ENGINE CRANE'].group === 'Gearbox jacks' && !cfg.std.WINCH && cfg.certKind.Shackles === 'lt' && cfg.certKind['Cranes & gantries'] === 'insp' && cfg.groupNames.Shackles === 'Shackles & pins', JSON.stringify(cfg.std));
   const t = await a.evaluate(c => { const L = BC.stdList(c), d = x => BC.tidyDesc(x, '', L).desc; return [d('crawl beam'), d('swing crane 2t'), d('davit arm'), BC.stdGroupOf('RUNWAY BEAM', c), d('electric chain hoist')]; }, cfg);
