@@ -655,7 +655,7 @@
     // a new version came in while this page was open: never reload by itself – a small bar, tapped when it suits
     if (had && !embed) navigator.serviceWorker.addEventListener('controllerchange', () => BC.newVersionBar()); }
   BC.newVersionBar = () => { if (document.getElementById('bcNewVer') || !document.body) return; const b = document.createElement('button'); b.id = 'bcNewVer'; b.type = 'button'; b.textContent = '✨ New version ready – tap to load it';
-    b.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:9001;background:#F5D547;color:#0B3575;border:0;border-radius:999px;padding:13px 20px;font:800 15px Inter,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.28);cursor:pointer;white-space:nowrap';
+    b.style.cssText = 'position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9001;background:#F5D547;color:#0B3575;border:0;border-radius:999px;padding:11px 18px;font:800 14px Inter,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.28);cursor:pointer;white-space:nowrap';
     b.onclick = () => { b.textContent = 'Loading…'; location.reload(); }; document.body.appendChild(b); };
 })();
 
