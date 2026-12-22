@@ -653,3 +653,12 @@ Everything for a person is under `users/{uid}/items/`:
 - A name whose group was removed shows under **No group**; saving it without picking one gives it no group (never the first in the list).
 - Folded at the bottom: Removed (↺ brings back; a name that was switched off counts as removed), Remembered wordings (learned + keep), Groups no name uses.
 - An own name without a chosen group is its own group: renaming it moves that group's certificate and heading along.
+
+### Calm pages (rule, 22 Dec 2026)
+- A page never reloads by itself and is not redrawn when nothing on it changed. Data that comes in by itself uses `soft()` (Admin, equipment), `softRender()` (time sheet) or `soft()` (home): same HTML = leave the screen alone, otherwise redraw and keep the scroll position. Use plain `render()` only for something the person did.
+- Admin: tabs open at once with what is known; jobs are read again only when the last look is over a minute old (↻ always reads). The start-up reads and the per-technician reads run together. The last jobs list and Needs attention are kept on the computer (`bco-admin-cache`, emptied at sign-out) so Admin opens with them.
+- Needs attention judges a job only after its signature was really looked up (`S.chk`). Before that: "Checking…" or last time's list. A failed read says "could not be read", never "not signed".
+- Needs attention → **✓ Clear these…**: a finished job without a signature → Signed on paper, or No signature needed (`job.paperSigned { at, by, none }`); nothing deleted; the phone drops it from To sign.
+- Phone: home and the pages open with the profile kept on the phone; the account is checked behind it.
+- `sw.js`: app files come from the phone's copy first; each VERSION is fetched fresh as one set (never a mix of old and new files). A new version shows **✨ New version ready – tap to load it**. The office PC's automatic runs (?printrun / ?backup) always use the internet copy. Every app file must be in SHELL and VERSION must change with every release, or phones keep the old file.
+- Tests: tests/browser/calm.test.js, tests/browser/new-version.test.js.

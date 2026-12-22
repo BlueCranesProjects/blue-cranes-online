@@ -225,10 +225,12 @@
   }
 
   // ---------- render & wire ----------
-  function render(){
+  let lastView = null, lastHtml = null;
+  const noVer = h => String(h).replace(/(id="appVer">)[^<]*/, '$1'), soft = () => { if (S.view === 'home' && lastView === 'home' && noVer(vHome()) === noVer(lastHtml)) return; render(); };   // redraw only when something is different
+  function render(){ if (S.view === 'home') lastHtml = vHome();
     app.innerHTML = S.view === 'verify' ? vVerify() : S.view === 'auth' ? vAuth() : S.view === 'setup' ? vProfile(true) : S.view === 'profile' ? vProfile(false) : S.view === 'home' ? vHome() : big('Online') + '<main><div class="status">Loading…</div></main>';
     if (S.view === 'home' && window.BC && BC.snow) BC.snow(); else { const sn = document.getElementById('bc-snow'); if (sn) sn.remove(); }
-    window.scrollTo(0, 0); wire();
+    if (S.view !== lastView) window.scrollTo(0, 0); lastView = S.view; wire();
   }
   function wire(){
     { const rt = document.getElementById('repTog'); if (rt) rt.onclick = () => { const y = window.scrollY; S.repOpen = !S.repOpen; try { sessionStorage.setItem('bco-rep-open', S.repOpen ? '1' : ''); } catch(e){} render(); window.scrollTo(0, y); }; }
@@ -282,6 +284,11 @@
   // ---------- start ----------
   (async function start(){
     if (!window.Cloud && document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once:true }));
+    // this phone knows who is signed in: open straight away, and check the account behind it (rule: README "Calm pages")
+    const ADM = 'bco-adm', known = BC.cachedProfile(), adm0 = (() => { try { return JSON.parse(localStorage.getItem(ADM) || 'null'); } catch(e){ return null; } })(), own0 = (() => { try { return localStorage.getItem('bco-owner'); } catch(e){ return null; } })();
+    const saveAdm = v => { if (!Cloud.adminKnown) return; try { localStorage.setItem(ADM, JSON.stringify({ uid:S.user && S.user.uid, email:(S.user && S.user.email) || '', v:!!v })); } catch(e){} };
+    const fast = !!(known && known.signature && adm0 && known.uid === adm0.uid && own0 === known.uid && !/[?&](next|profile)=/.test(location.search));
+    if (fast){ if (!adm0.v && !/[?&]home=1/.test(location.search)){ location.replace(NEXT); return; } S.cloud = true; S.profile = known; S.user = { uid:known.uid, email:adm0.email || '' }; S.admin = adm0.v; S.view = 'home'; render(); }
     S.cloud = window.Cloud ? await Cloud.ready : false;
     if (!S.cloud){ S.profile = BC.cachedProfile(); if (S.profile && !/[?&]home=1/.test(location.search)){ location.replace(NEXT); return; } S.view = S.profile ? 'home' : 'setup'; if (!S.profile) S.sig = null; render(); return; }
     const wantHome = /[?&]home=1/.test(location.search);
@@ -299,16 +306,17 @@
       if (!p || !p.name || !p.signature){ S.sig = p && p.signature || null; S.view = 'setup'; render(); return; }
       try { Cloud.saveUser({ email:String(u.email || '').toLowerCase(), name:p.name || '', seen:new Date().toISOString() }); } catch(e){}
       // admins (they are often technicians too) land on this home screen: the Admin tile on top, the technician tools below
-      if (!wantHome){ let to = NEXT, adm = false; if (!/[?&]next=/.test(location.search)){ try { adm = await Promise.race([Cloud.isAdmin(), new Promise(r => setTimeout(() => r(false), 4000))]); } catch(e){} }
+      if (!wantHome){ let to = NEXT, adm = false; if (!/[?&]next=/.test(location.search)){ if (fast) adm = adm0.v; else try { adm = await Promise.race([Cloud.isAdmin(), new Promise(r => setTimeout(() => r(false), 4000))]); saveAdm(adm); } catch(e){} }
         if (!adm){ location.replace(to); return; } S.admin = true; }
-      S.view = 'home'; render();
-      try { S.admin = await Cloud.isAdmin(); if (S.admin) render(); } catch(e){}
+      if (fast) S.admin = adm0.v; S.view = 'home'; soft();
+      try { const a = await Cloud.isAdmin(); saveAdm(a); if (Cloud.adminKnown || !fast) S.admin = a; soft(); } catch(e){}
     });
   })();
 })();
 
   // the version line shows the app's real version, read from the offline worker (sw.js VERSION, e.g. bco-2026-11-21i → "21 Nov (I)")
-  (function showVer(){ fetch('sw.js', { cache:'no-store' }).then(r => r.text()).then(t => { const m = /bco-(\d{4})-(\d{2})-(\d{2})([a-z]?)/.exec(t); if (!m) return;
+  (function showVer(){ const kept = window.caches ? caches.keys().then(k => k.filter(x => /^bco-\d{4}/.test(x)).sort().pop() || '') : Promise.resolve('');   // the version kept on this phone = the one running
+    kept.catch(() => '').then(k => k || fetch('sw.js', { cache:'no-store' }).then(r => r.text())).then(t => { const m = /bco-(\d{4})-(\d{2})-(\d{2})([a-z]?)/.exec(t); if (!m) return;
     const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m[2]) - 1]; window.__ver = 'Blue Cranes Online · App version ' + Number(m[3]) + ' ' + mon + (m[4] ? ' (' + m[4].toUpperCase() + ')' : ''); const el = document.getElementById('appVer'); if (el) el.textContent = window.__ver; }).catch(() => {}); })();
 </script>
 </body>
