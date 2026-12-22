@@ -643,4 +643,10 @@ Everything for a person is under `users/{uid}/items/`:
 
 ### Descriptions – the simple page (rule, 21 Dec 2026)
 - Settings → Descriptions shows everyone two parts: **🔎 Find a description** (what a wording becomes; Change → pick a name → saved as a learned wording, the matching items on every client change) and **✍ To check** (wordings on the client inventories that no name knows; pick a name + ✓ = the items change and the wording is learned; **Keep it as it is** adds it to descNames.keep and takes it off the list).
-- **⚙ Advanced settings** (own names, groups, certificates per group, manufacturers, learned fixes, standard names) shows only for the owner (remembered on that computer: bco-desc-adv).
+- **⚙ Advanced settings** shows only for the owner (remembered on that computer: bco-desc-adv).
+
+### Descriptions – Advanced (rule, 22 Dec 2026)
+- Three lists, one at a time: **🏷 Names** (own + standard names together, A–Z; name, group, also written as), **📁 Groups & certificates** (heading + which certificate, one row), **🏭 Manufacturers**. Tap a row → a small box. This replaces the older boxes (Your own names, Groups, Certificates per group, Learned, Standard names table) described earlier.
+- Every change saves at once (advSave): it reads the latest settings/descNames, changes only that part and writes the whole document back – never rebuild the document from a fixed list of fields (that lost `keep` in 21 Dec (L)).
+- Folded at the bottom: Removed (↺ brings back; a name that was switched off counts as removed), Remembered wordings (learned + keep), Groups no name uses.
+- An own name without a chosen group is its own group: renaming it moves that group's certificate and heading along.

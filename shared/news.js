@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'22 Dec (A)', office:[
+    '⚙ Descriptions → Advanced settings (owner only) is now three lists: Names, Groups & certificates, Manufacturers. Tap one to change it – it saves at once.',
+    '✍ Fixed: “Keep it as it is” choices in To check are no longer lost when Advanced settings are saved.' ] },
   { v:'21 Dec (L)', office:[
     '✍ Settings → Descriptions is simpler: 🔎 Find a description, and a To check list of descriptions the app does not know – pick a name and tap ✓. The app remembers it for next time.',
     '⚙ The full set-up (groups, certificates per group, manufacturers, standard names) is under Advanced settings, for the owner only.' ] },
