@@ -17,8 +17,9 @@ const SHELL = [
   './icons/logo.png', './icons/logo-wide.jpg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'
 ];
 
+// all files of one version are fetched fresh and kept together, so a page never mixes an old and a new file
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -36,9 +37,15 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== self.location.origin) return; // Firestore/Auth traffic goes straight to Google
-  // App files: use the network when there is signal (so updates arrive), fall back to the saved copy
-  e.respondWith(fetch(req).then(res => {
-    if (res.ok){ const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+  // App files: from the phone straight away (rule: README "Calm pages"), so pages open at once, also on a weak signal.
+  // A new version comes in through this file (VERSION) and replaces them all together; the page then shows "New version ready".
+  // Always from the internet: requests that ask for it (no-store: the version check, the print program) and the office PC's automatic runs.
+  const live = req.cache === 'no-store' || req.cache === 'reload' || /[?&](printrun|backup)=/.test(url.search) || /\/sw\.js$/.test(url.pathname);
+  const fromNet = () => fetch(req).then(res => {
+    if (res.ok && !live){ const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
     return res;
-  }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
+  });
+  const kept = () => caches.open(VERSION).then(c => c.match(req, { ignoreSearch: true }));
+  e.respondWith(live ? fromNet().catch(() => kept().then(r => r || Response.error()))
+    : kept().then(r => r || fromNet().catch(() => req.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
 });

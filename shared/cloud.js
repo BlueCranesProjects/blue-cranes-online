@@ -242,7 +242,7 @@ window.Cloud = api;
     api.getSettingServer = async id => { const s = await F.getDocFromServer(F.doc(fs, 'settings', id)); return s.exists() ? s.data() : null; };
     api.getSetting = async id => { try { const s = await F.getDoc(F.doc(fs, 'settings', id)); api.settingStatus[id] = { ok:true, at:Date.now() }; return s.exists() ? s.data() : null; } catch (e) { api.settingStatus[id] = { ok:false, code:(e && e.code) || 'error', at:Date.now() }; try { const c = await F.getDocFromCache(F.doc(fs, 'settings', id)); return c.exists() ? c.data() : null; } catch (_) { return null; } } };
     api.setSetting = (id, data) => F.setDoc(F.doc(fs, 'settings', id), data);
-    api.isAdmin = async () => { try { const s = await F.getDoc(F.doc(fs, 'admins', api.email())); return s.exists(); } catch (e) { return false; } };
+    api.isAdmin = async () => { try { const s = await F.getDoc(F.doc(fs, 'admins', api.email())); api.adminKnown = true; return s.exists(); } catch (e) { api.adminKnown = false; return false; } };   // adminKnown: a real answer, not a lost signal
     // admin accounts: the owner (admins/{email} with owner:true, set once in Firebase) adds and removes the others in Admin
     api.adminInfo = async () => { try { const s = await F.getDoc(F.doc(fs, 'admins', api.email())); return s.exists() ? Object.assign({ email: api.email() }, s.data()) : null; } catch (e) { return null; } };
     // full backup (rule: README "Full backup"): every document of a collection, with Firebase dates kept as { __ts: milliseconds }

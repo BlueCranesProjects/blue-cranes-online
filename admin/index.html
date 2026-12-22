@@ -578,7 +578,7 @@
           else for (const k of keys){ const c = S.reg.clients.find(x => x.key === k); const o = Object.assign({ key:k, name:(c && c.name) || k, items:[] }, c || {}); delete o.removed; await window.Cloud.putRegisterClient(o, window.Cloud.email()); }
           if (!S.regShareDirty) S.reg.share = 'ok'; }
         catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); if (all) S.regShareAll = true; keys.forEach(k => S.regShareKeys.add(k)); } }
-      S.regSharing = null; render(); })();
+      S.regSharing = null; if (S.tab === 'clients' || S.tab === 'inv' || S.tab === 'descs' || S.invAdd) soft(); })();
     return S.regSharing; }
   const regFind = name => { const k = BC.custKey(name); return k && S.reg ? S.reg.clients.find(c => c.key === k) : null; };
   const regSort = (a, b) => String(a.site || '').localeCompare(String(b.site || '')) || String(a.loc || '').localeCompare(String(b.loc || '')) || String(a.desc || '').localeCompare(String(b.desc || '')) || String(a.serial || '').localeCompare(String(b.serial || ''), undefined, { numeric:true });
@@ -1216,7 +1216,7 @@
   const tsDateFor = (j, d) => d === finishDay(j) && j.sheetDate && !jobDays(j).includes(j.sheetDate) ? j.sheetDate : d;
   const jobStarted = j => !!(j.sheetDate || (j.parts || []).length || j.status === 'done' || j.status === 'busy');
   // the client's sign-off line sits with the downloads, on the finish day's row
-  const signLine = j => !S.signs[j.id] && ((S.paper && S.paper[j.id]) || j.paperSigned) ? '<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed on paper</div>' : S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
+  const signLine = j => !S.signs[j.id] && ((S.paper && S.paper[j.id]) || j.paperSigned) ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ ${j.paperSigned && j.paperSigned.none ? 'No signature needed' : 'Signed on paper'}</div>` : S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
   // 📅 Next (rule: README "Admin – schedule the next one"): after a finished load test, inspection or service, book the next one –
   // load test 12 months, inspection 3 (or the job's 3 / 6 monthly), service 6 – on the next working day from that date; opens the job form filled in
   const nextOf = j => { const p = BC.taskParts(j.task); if (p.includes('Load test')) return { task:'Load test', m:12 }; if (p.includes('Inspection')) return { task:'Inspection', m:Number(j.freq) === 6 ? 6 : 3 }; if (p.includes('Service')) return { task:'Service', m:6 }; return null; };
@@ -1256,9 +1256,9 @@
   const repCount = g => !g ? 0 : (g.fl || []).length + ['cr', 'mc', 'pt', 'tp', 'ms'].reduce((t, k) => t + (g[k] || []).length, 0);
   const ltMissing = j => !j.unplanned && j.task && !BC.taskHasInv(j.task) && repCount(S.invProg[j.id]) > 0;
   // "Needs attention" (rule: README "Admin – needs attention"): everything the office must act on, the last 30 days, each with a button to it
-  function attention(){ const from = keyOf(new Date(Date.now() - 30 * 864e5)), real = (S.jobs || []).filter(j => !j.unplanned && !j.internal && (j.sheetDate || j.date || '') >= from);
+  function attention(){ const from = keyOf(new Date(Date.now() - 30 * 864e5)), real = (S.jobs || []).filter(j => !j.unplanned && !j.internal && (j.sheetDate || j.date || '') >= from), seen = j => (S.chk || {})[j.id] === j.status;   // seen: its signature and reports were looked up
     const office = j => INT_NAME.test(String(j.customer || ''));
-    const unsigned = real.filter(j => j.status === 'done' && !S.signs[j.id] && !(S.paper && S.paper[j.id]) && !j.paperSigned && !office(j));
+    const unsigned = real.filter(j => j.status === 'done' && seen(j) && !S.signs[j.id] && !(S.paper && S.paper[j.id]) && !j.paperSigned && !office(j));
     // ⏳ busy for more than 3 days (user, 21 Dec): a job carried on and never finished – finish it on the phone, or ✓ Close – done on paper
     const lastDay = j => [j.date, j.sheetDate].concat(j.parts || []).filter(Boolean).sort().pop() || '', old3 = keyOf(new Date(Date.now() - 3 * 864e5));
     const stuck = (S.jobs || []).filter(j => !j.unplanned && !j.internal && j.status === 'busy' && lastDay(j) && lastDay(j) < old3);
@@ -1266,16 +1266,18 @@
     return { unsigned, stuck, mail, lt, print, backup:backupDue(), n:unsigned.length + stuck.length + mail.length + lt.length + (print.length ? 1 : 0) + (backupDue() ? 1 : 0) }; }
   // phone: Needs attention buttons grow with their text instead of overlapping (rule: README "Admin – needs attention")
   if (!document.getElementById('attCss')){ const st = document.createElement('style'); st.id = 'attCss'; st.textContent = '#attCard .attb .x{height:auto;min-height:40px;white-space:normal;line-height:1.25;padding:7px 12px;text-align:left;max-width:100%}#attCard .attb .hint{flex-basis:100%}'; document.head.appendChild(st); }
-  function attentionCard(){ const a = attention(), jl = (list, act) => list.slice(0, 6).map(j => `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gojob="${esc(j.id)}" title="${esc(act)}">${esc(j.customer || 'Job')} · ${esc(j.card || '–')} · ${esc(shortDay(j.sheetDate || j.date))}</button>`).join(' ') + (list.length > 6 ? ` <span class="hint">+ ${list.length - 6} more</span>` : '');
+  function attentionCard(){ if (!S.progIn) return S.attWas || `<section class="card" id="attCard" style="padding:12px 16px"><span class="hint" style="font-size:14px">⏳ Checking which jobs need attention…</span></section>`;
+    const a = attention(), jl = (list, act) => list.slice(0, 6).map(j => `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gojob="${esc(j.id)}" title="${esc(act)}">${esc(j.customer || 'Job')} · ${esc(j.card || '–')} · ${esc(shortDay(j.sheetDate || j.date))}</button>`).join(' ') + (list.length > 6 ? ` <span class="hint">+ ${list.length - 6} more</span>` : '');
     const line = (icon, text, body) => `<div class="att" style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1 1 240px"><b>${icon} ${text}</b></span><span class="attb" style="display:flex;gap:6px;flex-wrap:wrap;flex:1 1 300px;min-width:0">${body}</span></div>`;   // a narrow phone: the buttons go under the text, full width
-    if (!a.n) return `<section class="card" id="attCard" style="padding:12px 16px"><b style="color:var(--ok)">✓ Nothing needs attention</b> <span class="hint">– every finished job is signed, emailed and printed.</span></section>`;
+    const badL = S.chkBad ? '<span class="hint" style="font-size:14px">⚠ Some signatures could not be read just now (weak signal) – tap ↻ to check again.</span>' : '';
+    if (!a.n) return badL ? `<section class="card" id="attCard" style="padding:12px 16px">${badL}</section>` : `<section class="card" id="attCard" style="padding:12px 16px"><b style="color:var(--ok)">✓ Nothing needs attention</b> <span class="hint">– every finished job is signed, emailed and printed.</span></section>`;
     return `<section class="card" id="attCard" style="border:2px solid #F5B826"><h2 style="margin:0">Needs attention <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${a.n}</span></h2>
       ${a.lt.length ? line('⚠', a.lt.length + (a.lt.length === 1 ? ' job has' : ' jobs have') + ' reports but no Load test', jl(a.lt, 'Open the job – ＋ Add Load test is on it')) : ''}
       ${a.stuck.length ? line('⏳', a.stuck.length + (a.stuck.length === 1 ? ' job' : ' jobs') + ' busy for more than 3 days', jl(a.stuck, 'Open the job – ✓ Close – done on paper is on it') + ' <span class="hint" style="align-self:center">– finish it on the phone, or ✓ Close – done on paper if the client signed a paper job card</span>') : ''}
-      ${a.unsigned.length ? line('✍', a.unsigned.length + ' not signed by the client', jl(a.unsigned, 'Open the job') + ' <span class="hint" style="align-self:center">– the technician gets the signature from History → To sign</span>') : ''}
+      ${a.unsigned.length ? line('✍', a.unsigned.length + ' not signed by the client', jl(a.unsigned, 'Open the job') + ' <button class="x" id="sgClear" style="border-color:var(--ok);color:var(--ok)">✓ Clear these…</button> <span class="hint" style="align-self:center">– the technician gets the signature from History → To sign. Signed on paper, or no signature needed? Tap Clear these.</span>') : ''}
       ${a.mail.length ? line('✉', a.mail.length + (a.mail.length === 1 ? ' email' : ' emails') + ' not sent yet', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="mail">Open Settings → Email</button>') : ''}
       ${a.print.length ? line('🖨', a.print.length + (a.print.length === 1 ? ' finished job' : ' finished jobs') + ' not printed yet', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="print">Open the Print run</button>') : ''}
-      ${a.backup ? line('💾', 'A backup is due', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="export">Open Export – back up now</button>') : ''}</section>`; }
+      ${a.backup ? line('💾', 'A backup is due', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="export">Open Export – back up now</button>') : ''}${badL}</section>`; }
   function progLine(j, d){ d = d || j.date; const g = S.invProg[j.id], td = tsDateFor(j, d);
     // one time sheet per technician per day (rule: README "Admin – one time sheet per day"): the button sits on that technician's first job of the day
     const tsKey = String(j.tech || '').toLowerCase() + '|' + td, tsSeen = S._tsSeen && S._tsSeen.has(tsKey);
@@ -1334,20 +1336,30 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   const noteSign = l => { if (l && l.signoff && l.signoff.sig && soCore(l.job)) window.BC_SIGNOFFS[soCore(l.job)] = l.signoff; };
   (function hookSigns(){ if (!window.Cloud || !window.Cloud.listKindOf) return setTimeout(hookSigns, 200); if (window.Cloud._soHooked) return; window.Cloud._soHooked = true;
     const lk = window.Cloud.listKindOf.bind(window.Cloud); window.Cloud.listKindOf = async (...a) => { const r = await lk(...a); if (a[1] === 'equipment') (r || []).forEach(d => noteSign(d && d.data)); return r; }; })();
+  // this computer's copy of the jobs list and what needed attention, so Admin opens with it straight away (emptied at sign-out)
+  const cacheK = 'bco-admin-cache';
+  function keepJobs(){ const u = window.Cloud && window.Cloud.user && window.Cloud.user(); if (!u || !S.jobsIn) return;
+    try { localStorage.setItem(cacheK, JSON.stringify({ uid:u.uid, owner:!!S.owner, att:S.progIn ? attentionCard() : S.attWas || '', jobs:S.jobs, users:S.users.map(x => ({ uid:x.uid, email:x.email, name:x.name || '' })) })); } catch(e){ try { localStorage.removeItem(cacheK); } catch(_){} } }
   let progBusy = false, progAt = 0;
   async function loadProgress(){
     if (progBusy || Date.now() - progAt < 20000) return; if (!S.jobsIn) return;   // the jobs are not in yet – refreshJobs starts it
     progBusy = true; progAt = Date.now(); const cache = {}, repc = {}; let changed = false;
     // only the jobs on screen (rule: README "Speed"): the Jobs list's range (from a week ago, or All jobs), and jobs not finished yet; their reports only
     const wk = keyOf(new Date(Date.now() - 8 * 864e5)), onScreen = j => S.allJobs || !j.date || j.date >= wk || j.status !== 'done';
-    const repJobs = u => { const out = []; S.jobs.filter(j => j.tech === u.email && j.card && onScreen(j)).forEach(j => { const c = BC.cardCore(j.card); out.push(j.card, 'C' + c, 'C ' + c, c); }); return out; };
+    const bad = new Set(), repJobs = u => { const out = []; S.jobs.filter(j => j.tech === u.email && j.card && onScreen(j)).forEach(j => { const c = BC.cardCore(j.card); out.push(j.card, 'C' + c, 'C ' + c, c); }); return out; };
+    const KINDS = [['fl', 'forklift'], ['cr', 'crane'], ['mc', 'mancage'], ['pt', 'pallettruck'], ['tp', 'tipper'], ['ms', 'mstacker']], jobs = S.jobs, wanted = j => (j.inv || []).length || j.sheetDate || j.status === 'done';
     try { if (!S.users.length) await refreshUsers();
-      for (const j of S.jobs){ if (!(j.inv || []).length && !j.sheetDate) continue;   // older finished jobs: signatures and progress from the lists already fetched – only their reports are skipped (fix 21 Dec I: they showed as not signed)
+      // fetched together (not one after the other): each technician's inventories, and the reports of the jobs on screen
+      await Promise.all(S.users.filter(u => jobs.some(j => j.tech === u.email && wanted(j))).map(async u => {
+        const eq = window.Cloud.listKindOf(u.uid, 'equipment').then(r => { cache[u.uid] = r.map(d => Object.assign(d.data || {}, { _uid:u.uid })); /* _uid: whose photos to fetch */ }, e => { console.warn('inventories not read', e); cache[u.uid] = []; bad.add(u.uid); });
+        const nos = jobs.some(j => j.tech === u.email && wanted(j) && onScreen(j)) ? repJobs(u) : null;
+        await Promise.all([eq].concat(!nos ? [] : KINDS.map(async ([, kind]) => { const ck = u.uid + ':' + kind;
+          try { repc[ck] = (await (window.Cloud.listKindOfJobs ? window.Cloud.listKindOfJobs(u.uid, kind, nos).catch(e => { console.warn('reports by job – all instead', e); return window.Cloud.listKindOf(u.uid, kind); }) : window.Cloud.listKindOf(u.uid, kind))).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ repc[ck] = []; } }))); }));
+      for (const j of jobs){ if (!wanted(j)) continue;   // older finished jobs: signatures and progress from the lists already fetched – only their reports are skipped (fix 21 Dec I: they showed as not signed)
         const u = S.users.find(x => x.email === j.tech); if (!u) continue;
-        if (!cache[u.uid]){ try { cache[u.uid] = (await window.Cloud.listKindOf(u.uid, 'equipment')).map(d => Object.assign(d.data || {}, { _uid:u.uid }));   /* _uid: whose photos to fetch */ } catch(e){ cache[u.uid] = []; } }
         // the six report kinds of this job, one loop (fl forklift, cr crane, mc man cage, pt pallet truck, tp tipper, ms stacker)
         const core = BC.cardCore;
-        if (onScreen(j)) for (const [key, kind] of [['fl', 'forklift'], ['cr', 'crane'], ['mc', 'mancage'], ['pt', 'pallettruck'], ['tp', 'tipper'], ['ms', 'mstacker']]){ const ck = u.uid + ':' + kind;
+        if (onScreen(j)) for (const [key, kind] of KINDS){ const ck = u.uid + ':' + kind;
           if (!repc[ck]){ try { repc[ck] = (await (window.Cloud.listKindOfJobs ? window.Cloud.listKindOfJobs(u.uid, kind, repJobs(u)).catch(e => { console.warn('reports by job – all instead', e); return window.Cloud.listKindOf(u.uid, kind); }) : window.Cloud.listKindOf(u.uid, kind))).map(d => d.data || {}).filter(r => r && r.state && r.state.f); } catch(e){ repc[ck] = []; } }
           const got = j.card ? repc[ck].filter(r => core(r.job || r.state.f.jobno) === core(j.card)) : [];
           if (got.length){ const o = S.invProg[j.id] || {}; if ((o[key] || []).length !== got.length) changed = true; S.invProg[j.id] = Object.assign(o, { [key]:got, uid:u.uid }); } }
@@ -1357,8 +1369,10 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (!rows.length){ const o = S.invProg[j.id] || {}; if (o.list !== l && (!o.list || o.list.savedAt !== l.savedAt)) changed = true; S.invProg[j.id] = Object.assign(o, { list:l, uid:u.uid, total:0, done:0, unsafe:0, open:0 }); continue; }
         const g = { fl:(S.invProg[j.id] || {}).fl || [], cr:(S.invProg[j.id] || {}).cr || [], mc:(S.invProg[j.id] || {}).mc || [], pt:(S.invProg[j.id] || {}).pt || [], tp:(S.invProg[j.id] || {}).tp || [], ms:(S.invProg[j.id] || {}).ms || [], total:rows.length, done:rows.filter(r => r.status).length, unsafe:rows.filter(r => r.status === 'UNSAFE').length, list:l, uid:u.uid }; g.open = g.total - g.done;
         const o = S.invProg[j.id]; if (!o || o.done !== g.done || o.total !== g.total || o.unsafe !== g.unsafe) changed = true; S.invProg[j.id] = g; }
+      // which jobs were really looked up, and as what: Needs attention only judges those (rule: README "Admin – needs attention")
+      S.chk = {}; jobs.forEach(j => { const id = techUid(j); if (!id || !bad.has(id)) S.chk[j.id] = j.status; }); S.chkBad = bad.size;
     } finally { progBusy = false; }
-    if (changed && (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail')) render();
+    const first = !S.progIn; S.progIn = true; keepJobs(); if ((changed || first || S.tab === 'jobs') && (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail')) soft();
   }
   // the job's certificates, made by the inventory tool (hidden) from the technician's synced inventory
   function certTool(){
@@ -2122,10 +2136,14 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     if (k === 'clients|list') return;   // the client list has its own (keeps the client you opened on screen)
     let y = 0; try { y = Number(sessionStorage.getItem('bco-ad-pos:' + k)) || 0; } catch(e){}
     if (y) window.scrollTo(0, y); }
+  // soft(): new data came in by itself (rule: README "Calm pages") – redraws only when something on the screen is really different, and stays where you are
+  let softR = false, lastHtml = null; function soft(){ softR = true; try { render(); } finally { softR = false; } }
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); setTimeout(() => { if (!S.noAdmin) showNews(); }, 900); }
     // a redraw (e.g. new data from the cloud) keeps the cursor in the box being typed in, so no letters get lost
     const ae = document.activeElement, fid = ae && ae.id && app.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? ae.id : '', fsel = fid ? [ae.selectionStart, ae.selectionEnd] : null;
-    app.innerHTML = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad()); wire(); if (NAVON) NAV.note();
+    const html = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad());
+    if (softR && html === lastHtml){ if (NAVON) NAV.note(); return; }   // nothing changed: leave the screen alone
+    const y0 = softR ? window.scrollY : null; lastHtml = html; app.innerHTML = html; wire(); if (NAVON) NAV.note(); if (y0 != null && window.scrollY !== y0) window.scrollTo(0, y0);
     keepSpot();
     if (fid){ const n = document.getElementById(fid); if (n && n !== document.activeElement){ try { n.focus({ preventScroll:true }); if (fsel && fsel[0] != null) n.setSelectionRange(fsel[0], fsel[1]); } catch(e){} } } }
   function wire(){
@@ -2146,7 +2164,11 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       render(); });
     app.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'mail') setTimeout(prepMail, 0); }));
     app.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'paper' || b.dataset.tab === 'supply') loadPapers(); if (b.dataset.tab === 'supply') supplyPrep(); if (b.dataset.tab === 'admins') loadAdmins(); }));
-    app.querySelectorAll('[data-tab]').forEach(b => b.onclick = async () => { S.tab = b.dataset.tab; try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){} if (S.tab === 'jobs' || S.tab === 'inv' || S.tab === 'print') await refreshJobs(); if ((S.tab === 'inv' || S.tab === 'export' || S.tab === 'print') && !S.users.length) await refreshUsers(); render(); if (S.tab === 'print') prepPrint(); if (S.tab === 'clients'){ S.regCust = null; if (!S.reg || Date.now() - S.reg.at > 10 * 60e3) buildReg(); } });
+    app.querySelectorAll('[data-tab]').forEach(b => b.onclick = async () => { const tab = S.tab = b.dataset.tab; try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){} if (tab === 'clients') S.regCust = null;
+      render();   // the screen opens at once with what is known; newer jobs come in behind it (only when the last look is over a minute old)
+      if (tab === 'jobs' || tab === 'inv' || tab === 'print'){ if (!S.jobsIn || Date.now() - (S.jobsAt || 0) > 60e3) await refreshJobs(); }
+      if ((tab === 'inv' || tab === 'export' || tab === 'print') && !S.users.length) await refreshUsers();
+      if (S.tab !== tab) return; soft(); if (tab === 'print') prepPrint(); if (tab === 'clients' && (!S.reg || Date.now() - S.reg.at > 10 * 60e3)) buildReg(); });
     const tpl = $('tpl'); if (tpl) tpl.onclick = async () => { try { await xlsxReady();
       const wb = XLSX.utils.book_new(); const nx = new Date(Date.now() + 864e5); const ex = pad(nx.getDate()) + '/' + pad(nx.getMonth() + 1) + '/' + nx.getFullYear();
       const me = S.users[0] ? S.users[0].email : 'tech@example.com';
@@ -2279,6 +2301,20 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       try { await window.Cloud.putJobs([{ id:j.id, task:t, taskWas:normTask(j.task), updatedAt:new Date().toISOString(), changedBy:window.Cloud.email() }]); toast('Task changed to ' + t); await refreshJobs(); render(); }
       catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); } });
     // ✓ Close – done on paper (user, 21 Dec): a busy job that was finished and signed on a paper job card → done, Signed on paper; nothing deleted
+    // ✓ Clear these… (user, 22 Dec): finished jobs without a signature in the app – signed on paper, or no signature needed (a delivery to ourselves); nothing deleted
+    { const sc = $('sgClear'); if (sc) sc.onclick = () => { const L = attention().unsigned; if (!L.length) return toast(S.progIn ? 'Nothing to clear' : 'Still checking the jobs – one moment');
+      const ov = document.createElement('div'); ov.id = 'sgBox'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(11,53,117,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+      ov.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)"><div style="font-weight:800;font-size:18px;color:var(--navyDeep)">Finished, but not signed in the app</div>
+        <span class="hint" style="font-size:14px">Choose for the jobs you want to clear. The others stay on the list. Nothing is deleted.</span>
+        ${L.map((j, i) => `<div class="field" style="border-top:1px solid var(--line);padding-top:8px"><label for="sg${i}"><b>${esc(j.customer || 'Job')}</b> · ${esc(j.card || '–')} · ${esc(shortDay(j.sheetDate || j.date))}${j.task ? ' · ' + esc(j.task) : ''}</label><select id="sg${i}"><option value="">Still waiting for the client's signature</option><option value="paper">✓ Signed on paper</option><option value="none">No signature needed</option></select></div>`).join('')}
+        <button class="btn primary" type="button" id="sgGo">✓ Save</button><button class="btn secondary" type="button" id="sgNo">Cancel</button></div>`;
+      document.body.appendChild(ov); const q = s => ov.querySelector(s); q('#sgNo').onclick = () => ov.remove(); ov.onkeydown = e => { if (e.key === 'Escape') ov.remove(); };
+      q('#sgGo').onclick = async () => { const now = new Date().toISOString(), by = window.Cloud.email(), up = L.map((j, i) => ({ j, v:q('#sg' + i).value })).filter(x => x.v); if (!up.length) return toast('Choose something for at least one job');
+        q('#sgGo').disabled = true;
+        try { const list = up.map(({ j, v }) => ({ id:j.id, paperSigned:v === 'none' ? { at:now, by, none:true } : { at:now, by }, updatedAt:now, changedBy:by })); await window.Cloud.putJobs(list);
+          list.forEach(u => { const j = S.jobs.find(x => x.id === u.id); if (j) Object.assign(j, u); }); ov.remove(); toast(list.length + (list.length === 1 ? ' job' : ' jobs') + ' cleared'); render(); keepJobs(); }
+        catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); q('#sgGo').disabled = false; } }; }; }
     app.querySelectorAll('[data-paperclose]').forEach(b => b.onclick = () => { const j = S.jobs.find(x => x.id === b.dataset.paperclose); if (!j) return;
       const ov = document.createElement('div'); ov.id = 'pcJob'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
       ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(11,53,117,.45);display:flex;align-items:center;justify-content:center;padding:16px';
@@ -2365,7 +2401,9 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const ic = $('icen'); if (ic) ic.onclick = () => censusFromUpload(ic);
   }
   // the jobs just came in: the progress, signatures and downloads are looked up straight away (not only on the next click after 20 s – found by the full run-through test, 21 Dec)
-  async function refreshJobs(){ try { S.jobs = await window.Cloud.allJobs(); } catch(e){ toast('Could not read jobs – check the Firebase rules'); return; } await addUnplanned(); S.jobsIn = true; if (!progBusy){ progAt = 0; if (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail') setTimeout(loadProgress, 0); } }
+  async function refreshJobs(){ let js; try { js = await window.Cloud.allJobs(); } catch(e){ toast('Could not read jobs – check the Firebase rules'); return; }
+    const was = (S.jobs || []).filter(j => j.unplanned); S.jobs = js.concat(was);   // the phone-started ones stay on the list until they are read again
+    await addUnplanned(); S.jobsIn = true; S.jobsAt = Date.now(); if (!progBusy){ progAt = 0; if (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail') setTimeout(loadProgress, 0); } }
   // unplanned jobs (rule: README "Admin – unplanned jobs"): jobs a technician started on the phone (+ Unplanned job) are on their time sheets,
   // not in the office's jobs. They are added to the Jobs list read-only (id U_…), marked Unplanned: the job PDF, files and Send now work,
   // but the office can't edit, remove or import into them, and they are not in the print run. Internal jobs (office, workshop …) are left out.
@@ -3238,25 +3276,21 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   const keepView = () => { try { sessionStorage.setItem(VIEWK, JSON.stringify({ techFilter:S.techFilter || '', allJobs:!!S.allJobs, tab:S.tab, y:window.scrollY })); } catch(e){} };
   let kvT; window.addEventListener('scroll', () => { clearTimeout(kvT); kvT = setTimeout(keepView, 300); }, { passive:true });
   window.addEventListener('pagehide', keepView); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepView(); });
-  const cacheK = 'bco-admin-cache';
   (async function start(){
     const w = await BC.requireUser();
     if (!w.user){ S.noAdmin = 'Cloud saving must be set up to use the admin page.'; render(); return; }
-    if (!(await window.Cloud.isAdmin())){ S.noAdmin = `This page is for the office. Your account (${esc(window.Cloud.email())}) is not an admin.<br><br>To make an account an admin: in Firebase → Firestore → start a collection called <b>admins</b> and add a document whose ID is the email address (lower case).`; render(); return; }
-    // show the last jobs straight away (this tab's copy), then fetch the latest
-    let shown = false; try { const c = JSON.parse(sessionStorage.getItem(cacheK) || 'null'); if (c && c.jobs){ S.jobs = c.jobs; S.users = c.users || []; render(); shown = true; if (savedView.y && savedView.tab === S.tab) window.scrollTo(0, savedView.y); } } catch(e){}
-    try { S.backup = await window.Cloud.getItem('backup'); } catch(e){ S.backup = null; }
-    try { S.daily = await window.Cloud.getItem('backup-daily'); } catch(e){ S.daily = null; }
-    try { S.full = await window.Cloud.getItem('backup-full'); } catch(e){ S.full = null; }
-    try { S.bkSet = await window.Cloud.getItem('backup-settings'); } catch(e){ S.bkSet = null; }
-    try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; }
-    await loadTechs(); await loadLayouts();
-    try { S.jobGtech = await window.Cloud.getItem('job-gtech'); } catch(e){ S.jobGtech = null; }
+    // show the last jobs straight away (this computer's copy of the same person), then fetch the latest
+    let shown = false; try { const c = JSON.parse(localStorage.getItem(cacheK) || 'null'); if (c && c.jobs && c.uid === w.user.uid){ S.jobs = c.jobs; S.users = c.users || []; S.owner = !!c.owner; S.attWas = c.att || ''; render(); shown = true; if (savedView.y && savedView.tab === S.tab) window.scrollTo(0, savedView.y); } } catch(e){}
+    if (!(await window.Cloud.isAdmin())){ try { localStorage.removeItem(cacheK); } catch(e){} S.noAdmin = `This page is for the office. Your account (${esc(window.Cloud.email())}) is not an admin.<br><br>To make an account an admin: in Firebase → Firestore → start a collection called <b>admins</b> and add a document whose ID is the email address (lower case).`; render(); return; }
+    // everything the first screen needs, fetched together instead of one after the other (rule: README "Calm pages")
+    const it = async (id, k) => { try { S[k] = await window.Cloud.getItem(id); } catch(e){ S[k] = null; } };
+    await Promise.all([it('backup', 'backup'), it('backup-daily', 'daily'), it('backup-full', 'full'), it('backup-settings', 'bkSet'), it('job-gtech', 'jobGtech'), loadTechs(), loadLayouts(),
+      (async () => { try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; } })(),
+      (async () => { await refreshUsers(); await refreshJobs(); })()]);
     loadDescCfg().catch(() => {});   // Certificates per group and the standard names, for the certificates made here
     if (S.tab === 'admins' && !S.owner) S.tab = 'techs';
-    await refreshUsers(); await refreshJobs(); const y0 = window.scrollY; render();
-    try { sessionStorage.setItem(cacheK, JSON.stringify({ jobs:S.jobs, users:S.users.map(u => ({ uid:u.uid, email:u.email, name:u.name || '' })) })); } catch(e){}
-    window.scrollTo(0, shown ? y0 : (savedView.tab === S.tab && savedView.y) || 0);
+    const y0 = window.scrollY; if (shown) soft(); else render(); keepJobs();
+    if (!shown || window.scrollY !== y0) window.scrollTo(0, shown ? y0 : (savedView.tab === S.tab && savedView.y) || 0);
     { const kf = await keptFiles(); if (kf) phoneFiles(kf.map(f => ({ blob:f.blob, name:f.name, type:f.type })), true); }
     if (S.tab === 'paper' || S.tab === 'supply') loadPapers(); if (S.tab === 'supply') supplyPrep(); if (S.tab === 'admins' && S.owner) loadAdmins();
     // the client inventories register: built when Client inventories opens, and refreshed in the background (at most every 6 hours) so the technicians' copy stays current
