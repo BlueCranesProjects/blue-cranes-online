@@ -55,6 +55,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await box('#daAdd'); await a.fill('#dbName', 'winch'); await a.selectOption('#dbGroup', 'Shackles'); await a.click('#dbOk'); await a.waitForTimeout(300);
   check('a name that is already there is refused', await a.locator('#daBox').count() === 1 && CFG().custom.length === 1); await a.click('#dbNo');
   check('a name whose group changed sits under the new heading', await secOf('[data-dan="s:ENGINE CRANE"]') === 'n:Gearbox jacks' && await secOf('[data-dan="s:LOAD BEAM, CRAWL"]') === 'n:Load beams & spreaders');
+  check('Names shows only names and groups, no certificates (user, 22 Dec)', !/Load test|Inspection|App decides/.test(await a.innerText('.dasg')));
   // folding is remembered; a search opens what it finds
   { const isOpen = () => a.evaluate(() => document.querySelector('[data-das="n:Shackles"]').open);
     await a.click('[data-das="n:Shackles"] > summary'); await a.waitForTimeout(150); const f1 = !(await isOpen()); await tab('groups'); await tab('names'); const f2 = !(await isOpen());
