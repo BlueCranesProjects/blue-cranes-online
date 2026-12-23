@@ -20,7 +20,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(4000);
   const open = async () => { await a.evaluate(() => document.querySelectorAll('tr.dayh[aria-expanded="false"]').forEach(r => r.click())); await a.waitForTimeout(400); };
-  await open();
+  await a.selectOption('#per', 'all'); await a.waitForTimeout(600); await open();
   check('⇄ Move on planned and started jobs, not on a done job', await a.locator('[data-move="J-P"]').count() >= 1 && await a.locator('[data-move="J-B"]').count() >= 1 && await a.locator('[data-move="J-D"]').count() === 0);
   // 1. planned, one day: next working day + another technician
   await a.locator('[data-move="J-P"]').first().click(); await a.waitForTimeout(300);

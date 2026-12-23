@@ -21,7 +21,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(5000);
   const open = async () => { await a.evaluate(() => { document.querySelectorAll('tr.dayh[aria-expanded="false"]').forEach(r => r.click()); }); await a.waitForTimeout(500); };
-  await open();
+  await a.selectOption('#per', 'all'); await a.waitForTimeout(600); await open();
   check('helpers: combined task has inventory, repairs alone not', await a.evaluate(() => BC.taskHasInv('Installation / repairs + Load test') && !BC.taskHasInv('Installation / repairs') && BC.taskAllIn('Installation / repairs', ['Installation / repairs']) && !BC.taskAllIn('Installation / repairs + Load test', ['Installation / repairs'])));
   check('repairs job: inventory shows, but no Certificates button', await a.locator('[data-invpdf="J-DH"]').count() === 1 && await a.locator('[data-certs="J-DH"]').count() === 0);
   check('finished job has ✎ Task', await a.locator('[data-chtask="J-DH"]').count() === 1);

@@ -120,6 +120,9 @@
   .comboOpt span{font-size:12.5px;color:var(--muted)} .comboOpt:hover,.comboOpt.act{background:#EEF3FB} .comboNone{padding:12px;color:var(--muted);font-size:14px}
   /* Jobs toolbar: New job first; on a phone the two filters share a row */
   details.howto{margin:2px 0} details.howto summary{cursor:pointer;color:var(--navyDeep);font-weight:700;list-style:none} details.howto summary::-webkit-details-marker{display:none} details.howto[open] summary{margin-bottom:4px}
+  .wkbar{display:flex;align-items:stretch;gap:8px} .wkbar .btn{width:auto;min-width:56px;height:52px;font-size:20px;flex:none} .wkbar #wkThis{font-size:14px;padding:0 14px}
+  .wkt{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--navyDeep);color:#fff;border-radius:12px;padding:4px 8px;text-align:center} .wkt b{font-size:17px} .wkt span{font-size:12.5px;opacity:.85}
+  table.jobs tr.dayh.none td{cursor:default;color:var(--muted);font-weight:600}
   @media (max-width:599px){ .jobbar{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end} .jobbar #newJob{grid-column:1/-1;width:100%!important;order:-1} .jobbar .jbsp{display:none} .jobbar .field{min-width:0} .jobbar select{min-width:0;width:100%} }
   /* Settings → Descriptions: boxes fold up from their heading */
   .databs{display:flex;gap:8px;flex-wrap:wrap}
@@ -1216,7 +1219,7 @@
   const tsDateFor = (j, d) => d === finishDay(j) && j.sheetDate && !jobDays(j).includes(j.sheetDate) ? j.sheetDate : d;
   const jobStarted = j => !!(j.sheetDate || (j.parts || []).length || j.status === 'done' || j.status === 'busy');
   // the client's sign-off line sits with the downloads, on the finish day's row
-  const signLine = j => !S.signs[j.id] && ((S.paper && S.paper[j.id]) || j.paperSigned) ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ ${j.paperSigned && j.paperSigned.none ? 'No signature needed' : 'Signed on paper'}</div>` : S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
+  const signLine = j => !S.signs[j.id] && ((S.paper && S.paper[j.id]) || j.paperSigned) ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ ${((S.paper && S.paper[j.id]) || j.paperSigned).none ? 'No signature needed' : 'Signed on paper'}</div>` : S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
   // 📅 Next (rule: README "Admin – schedule the next one"): after a finished load test, inspection or service, book the next one –
   // load test 12 months, inspection 3 (or the job's 3 / 6 monthly), service 6 – on the next working day from that date; opens the job form filled in
   const nextOf = j => { const p = BC.taskParts(j.task); if (p.includes('Load test')) return { task:'Load test', m:12 }; if (p.includes('Inspection')) return { task:'Inspection', m:Number(j.freq) === 6 ? 6 : 3 }; if (p.includes('Service')) return { task:'Service', m:6 }; return null; };
@@ -1250,7 +1253,7 @@
   // jump to a job on the Jobs list: open its day (and older jobs when needed), scroll to it and flash it
   function goJob(id){ if (String(id).startsWith('co|')){ const cc = document.getElementById('coCard'); if (cc) cc.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
     const j = (S.jobs || []).find(x => x.id === id); if (!j) return; S.tab = 'jobs'; S.techFilter = '';
-    if (j.date < keyOf(new Date(Date.now() - 7 * 864e5))) S.allJobs = true; dayState[j.date] = true; keepDays(); render();
+    if (!S.allJobs) goWeek(weekOf(j.date)); dayState[j.date] = true; keepDays(); render();
     setTimeout(() => { const tr = document.querySelector('[data-jobrow="' + id + '"]'); if (!tr) return; tr.scrollIntoView({ block:'center', behavior:'smooth' });
       tr.style.transition = 'background .4s'; tr.style.background = '#FFF4C2'; setTimeout(() => { tr.style.background = ''; }, 2200); }, 60); }
   const repCount = g => !g ? 0 : (g.fl || []).length + ['cr', 'mc', 'pt', 'tp', 'ms'].reduce((t, k) => t + (g[k] || []).length, 0);
@@ -1345,7 +1348,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     if (progBusy || Date.now() - progAt < 20000) return; if (!S.jobsIn) return;   // the jobs are not in yet – refreshJobs starts it
     progBusy = true; progAt = Date.now(); const cache = {}, repc = {}; let changed = false;
     // only the jobs on screen (rule: README "Speed"): the Jobs list's range (from a week ago, or All jobs), and jobs not finished yet; their reports only
-    const wk = keyOf(new Date(Date.now() - 8 * 864e5)), onScreen = j => S.allJobs || !j.date || j.date >= wk || j.status !== 'done';
+    const wk = keyOf(new Date(Date.now() - 8 * 864e5)), ws0 = wkShown(), ws1 = plusDays(ws0, 6), onScreen = j => S.allJobs || !j.date || j.date >= wk || j.status !== 'done' || (j.date <= ws1 && (j.date >= ws0 || (j.sheetDate || '') >= ws0 || jobDays(j).some(d => d >= ws0)));
     const bad = new Set(), repJobs = u => { const out = []; S.jobs.filter(j => j.tech === u.email && j.card && onScreen(j)).forEach(j => { const c = BC.cardCore(j.card); out.push(j.card, 'C' + c, 'C ' + c, c); }); return out; };
     const KINDS = [['fl', 'forklift'], ['cr', 'crane'], ['mc', 'mancage'], ['pt', 'pallettruck'], ['tp', 'tipper'], ['ms', 'mstacker']], jobs = S.jobs, wanted = j => (j.inv || []).length || j.sheetDate || j.status === 'done';
     try { if (!S.users.length) await refreshUsers();
@@ -1931,14 +1934,21 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const m = $('prMake'); if (m) m.onclick = () => runPrint(null, false);
     const z = $('prZip'); if (z) z.onclick = () => printZip(z);
   }
+  // the Jobs list shows one week at a time, Monday to Sunday, like the phone's Schedule (user, 23 Dec; rule: README "Admin – Jobs, week by week"); S.wk = its Monday, '' = this week
+  const weekOf = k => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return keyOf(d); }, plusDays = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return keyOf(d); };
+  const wkNow = () => weekOf(keyOf(new Date())), wkShown = () => S.wk || wkNow();
+  const goWeek = w => { S.wk = !w || w === wkNow() ? '' : w; S.allJobs = false; S.sel.clear(); };
   function vJobs(){
-    const from = S.allJobs ? '' : keyOf(new Date(Date.now() - 7 * 864e5));
+    const wk0 = wkShown(), wk1 = plusDays(wk0, 6), from = S.allJobs ? '' : wk0, to = S.allJobs ? '9999' : wk1;
     const techs = [...new Set(S.jobs.map(j => j.tech))].sort();
-    const list = S.jobs.filter(j => j.date >= from && (!S.techFilter || j.tech === S.techFilter)).sort((a, b) => (a.date + (a.time || '99') + a.tech).localeCompare(b.date + (b.time || '99') + b.tech));
+    const mine = j => !S.techFilter || j.tech === S.techFilter;
+    const list = S.jobs.filter(j => j.date >= from && j.date <= to && mine(j)).sort((a, b) => (a.date + (a.time || '99') + a.tech).localeCompare(b.date + (b.time || '99') + b.tech));
     const st = stPill;
     // a job planned for several days shows on each of its days (the full row on its first day, a short "Day n of N" row on the others)
-    const rows = []; list.forEach(j => { rows.push({ j, d:j.date, n:1 }); if ((Number(j.days) || 1) > 1) jobDays(j).slice(1).forEach((d, i) => { if (d >= from) rows.push({ j, d, n:i + 2, extra:true }); }); });
-    S.jobs.filter(j => (Number(j.days) || 1) > 1 && j.date < from && (!S.techFilter || j.tech === S.techFilter)).forEach(j => jobDays(j).slice(1).forEach((d, i) => { if (d >= from) rows.push({ j, d, n:i + 2, extra:true }); }));
+    const rows = []; list.forEach(j => { rows.push({ j, d:j.date, n:1 }); if ((Number(j.days) || 1) > 1) jobDays(j).slice(1).forEach((d, i) => { if (d >= from && d <= to) rows.push({ j, d, n:i + 2, extra:true }); }); });
+    S.jobs.filter(j => (Number(j.days) || 1) > 1 && j.date < from && mine(j)).forEach(j => jobDays(j).slice(1).forEach((d, i) => { if (d >= from && d <= to) rows.push({ j, d, n:i + 2, extra:true }); }));
+    const nRows = rows.length; if (!S.allJobs) for (let i = 0; i < 7; i++){ const d = plusDays(wk0, i); if (!rows.some(r => r.d === d)) rows.push({ j:{ tech:'' }, d, empty:true }); }   // every day of the week shows, also without jobs
+    const lastWk = plusDays(wk0, -7), left = !S.allJobs && wk0 === wkNow() ? S.jobs.filter(j => mine(j) && !j.unplanned && !j.internal && j.status !== 'done' && j.date >= lastWk && !jobDays(j).some(d => d >= wk0)).length : 0;
     rows.sort((a, b) => (a.d + (a.j.time || '99') + a.j.tech).localeCompare(b.d + (b.j.time || '99') + b.j.tech));
     const dayPill = r => { const j = r.j, N = Math.max(1, Number(j.days) || 1), parts = j.parts || [];
       if (parts.includes(r.d)) return `<span class="pill ok">✓ Day ${r.n} worked</span>`;
@@ -1949,13 +1959,16 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     return `<main>${editCard()}${invAddCard()}${S.editJob || S.invAdd ? '' : attentionCard() + calloutsCard()}<section class="card">
       <div class="row jobbar"><button class="btn primary" id="newJob" style="width:auto;align-self:flex-end;padding-left:22px;padding-right:22px">＋ New job</button><span class="jbsp" style="flex:1"></span>
         <div class="field"><label for="tf">Technician</label><select id="tf"><option value="">Everyone</option>${techs.map(t => `<option value="${esc(t)}" ${S.techFilter === t ? 'selected' : ''}>${esc(nameOf(t) || t)}</option>`).join('')}</select></div>
-        <div class="field"><label for="per">Show</label><select id="per"><option value="">From a week ago</option><option value="all" ${S.allJobs ? 'selected' : ''}>All jobs, also older</option></select></div>
+        <div class="field"><label for="per">Show</label><select id="per"><option value="">One week at a time</option><option value="all" ${S.allJobs ? 'selected' : ''}>All jobs, also older</option></select></div>
         <button class="btn secondary" id="refresh" title="Refresh" aria-label="Refresh" style="width:auto;align-self:flex-end">↻</button></div>
-      ${list.length ? `<div class="row" style="gap:8px"><button class="x" id="daysOpen" style="border-color:var(--navy);color:var(--navyDeep)">▾ Open all days</button><button class="x" id="daysClose" style="border-color:var(--navy);color:var(--navyDeep)">▸ Close all days</button></div>` : ''}
+      ${S.allJobs ? '' : `<div class="wkbar"><button type="button" class="btn secondary" id="wkPrev" aria-label="Previous week">‹</button><div class="wkt" aria-live="polite"><b>${wk0 === wkNow() ? 'This week' : wk0 === plusDays(wkNow(), 7) ? 'Next week' : wk0 === plusDays(wkNow(), -7) ? 'Last week' : 'Week of ' + esc(shortDay(wk0))}</b><span>${esc(shortDay(wk0))} – ${esc(shortDay(wk1))} ${wk1.slice(0, 4)}</span></div><button type="button" class="btn secondary" id="wkNext" aria-label="Next week">›</button>${wk0 === wkNow() ? '' : '<button type="button" class="btn secondary" id="wkThis">This week</button>'}</div>
+      ${left ? `<button type="button" class="x" id="wkLeft" style="align-self:flex-start;border-color:#F5B826;background:#FFF9E3;color:#7A5A00">⏳ ${left} ${left === 1 ? 'job' : 'jobs'} from last week not finished – show</button>` : ''}`}
+      ${nRows ? `<div class="row" style="gap:8px"><button class="x" id="daysOpen" style="border-color:var(--navy);color:var(--navyDeep)">▾ Open all days</button><button class="x" id="daysClose" style="border-color:var(--navy);color:var(--navyDeep)">▸ Close all days</button></div>` : ''}
       ${S.sel.size ? `<div class="row" style="background:#FDF3F2;border-radius:10px;padding:8px 10px"><b style="flex:1">${S.sel.size} selected</b><button class="x" id="selNone" style="border-color:var(--navy);color:var(--navyDeep)">Clear</button><button class="x" id="selDel" style="background:var(--bad);color:#fff">🗑 Remove ${S.sel.size} ${S.sel.size === 1 ? 'job' : 'jobs'}</button></div>` : ''}
-      <details class="hint howto"><summary>ⓘ How this list works</summary>${S.allJobs ? 'All jobs.' : 'Jobs from a week ago onwards.'} Tap a day to open or close it. Status updates when the technician starts and finishes the job. For jobs with an inventory you see how many items they checked, and <b>⬇ Census</b> gives you their results in the census layout. <b>Unplanned</b> jobs were started by a technician on the phone.</details>
-      ${list.length ? `<div class="scroll"><table class="jobs"><thead><tr><th style="width:28px"><input type="checkbox" id="selAll" aria-label="Select all shown jobs" ${list.length && list.every(j => S.sel.has(j.id)) ? 'checked' : ''}></th>${noTime ? '' : '<th>Time</th>'}<th>Job</th><th>Technician</th><th>Status</th><th></th></tr></thead><tbody>
+      <details class="hint howto"><summary>ⓘ How this list works</summary>${S.allJobs ? 'All jobs.' : 'One week, Monday to Sunday. ‹ and › go to the week before and after.'} Tap a day to open or close it. Status updates when the technician starts and finishes the job. For jobs with an inventory you see how many items they checked, and <b>⬇ Census</b> gives you their results in the census layout. <b>Unplanned</b> jobs were started by a technician on the phone.</details>
+      ${rows.length ? `<div class="scroll"><table class="jobs"><thead><tr><th style="width:28px"><input type="checkbox" id="selAll" aria-label="Select all shown jobs" ${list.length && list.every(j => S.sel.has(j.id)) ? 'checked' : ''}></th>${noTime ? '' : '<th>Time</th>'}<th>Job</th><th>Technician</th><th>Status</th><th></th></tr></thead><tbody>
         ${rows.map(r => { const j = r.j, d = r.d, open = dayOpen(d); let h = '';
+          if (r.empty){ lastDate = d; return `<tr class="dayh none" data-dayempty="${esc(d)}"><td colspan="${noTime ? 5 : 6}"><span style="display:inline-block;width:1em"></span> ${esc(niceDate(d))}${d === keyOf(new Date()) ? ' <span class="pill busy" style="margin-left:6px">Today</span>' : ''}${BC.holidayName(d) ? ` <span class="pill hol" style="margin-left:6px;background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">🎉 ${esc(BC.holidayName(d))}</span>` : ''}<span class="dsum">Nothing planned</span></td></tr>`; }
           if (d !== lastDate){ const own = rows.filter(x => x.d === d && x.j.internal), nts = own.filter(x => x.j.sheetOnly).length, nin = own.length - nts;   // time sheets without jobs and internal work are not jobs (user, 22 Dec)
             const dl = rows.filter(x => x.d === d && !x.j.internal).map(x => x.extra ? { status:(x.j.parts || []).includes(d) || x.j.status === 'done' ? 'done' : x.j.status === 'busy' && !x.j.cont && x.j.sheetDate === d ? 'busy' : 'planned' } : x.j), nd = dl.filter(x => x.status === 'done').length, nb = dl.filter(x => x.status === 'busy').length;
             const sum = [dl.length || !own.length ? dl.length + (dl.length === 1 ? ' job' : ' jobs') : 'No jobs', nb ? nb + ' busy' : '', nd ? nd + ' done' : '', dl.length - nd - nb ? (dl.length - nd - nb) + ' planned' : '', nin ? nin + ' internal' : '', nts ? nts + (nts === 1 ? ' time sheet' : ' time sheets') + ' without jobs' : ''].filter(Boolean).join(' · ');
@@ -2275,7 +2288,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), todo:String(e.todo || '').trim(), days:Math.max(1, Number(e.days) || 1), task:e.task, freq:['Inspection', 'Load test'].includes(e.task) && Number(e.freq) === 3 ? 3 : 6, sign:e.task === 'Inspection' && !!e.sign, skipHol:e.skipHol === true || e.skipHol === false ? e.skipHol : null, updatedAt:now, changedBy:window.Cloud.email() };
         if (j.status !== 'busy') upd.tech = tech;
         if (isNew && !S.jobs.some(x => x.id === j.id)) Object.assign(upd, { status:'planned', createdAt:now, loadedBy:window.Cloud.email() });
-        await window.Cloud.putJobs([upd]); toast(isNew ? 'Job scheduled' : 'Job changed'); await refreshJobs(); S.busy = false;
+        await window.Cloud.putJobs([upd]); toast(isNew ? 'Job scheduled' : 'Job changed'); if (!S.allJobs && (isNew || upd.date !== j.date)) goWeek(weekOf(upd.date)); await refreshJobs(); S.busy = false;
         { const h = history.state; if (NAV.canBack() && h && h.bcv && h.bcv.editJob){ history.back(); return; } } S.editJob = null;   // saved: a step back to the list
       } catch(err){ console.error(err); toast('Saving failed' + (err && err.code ? ' (' + err.code + ')' : '') + ' – check the Firebase rules'); }
       S.busy = false; render(); };
@@ -2375,7 +2388,9 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const sa = $('selAll'); if (sa) sa.onchange = () => { app.querySelectorAll('[data-sel]').forEach(c => sa.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel)); render(); };
     const sn = $('selNone'); if (sn) sn.onclick = () => { S.sel.clear(); render(); };
     const sd = $('selDel'); if (sd) sd.onclick = () => removeJobs([...S.sel]);
-    const per = $('per'); if (per) per.onchange = () => { S.allJobs = per.value === 'all'; keepView(); render(); if (S.allJobs){ progAt = 0; loadProgress(); } };
+    const per = $('per'); if (per) per.onchange = () => { S.allJobs = per.value === 'all'; S.sel.clear(); keepView(); render(); if (S.allJobs){ progAt = 0; loadProgress(); } };
+    [['wkPrev', -7], ['wkNext', 7], ['wkLeft', -7], ['wkThis', 0]].forEach(([id, n]) => { const b = $(id); if (b) b.onclick = () => { goWeek(n ? plusDays(wkShown(), n) : ''); if (id === 'wkLeft') S.jobs.forEach(j => { if (j.status !== 'done' && j.date >= wkShown() && j.date < wkNow() && !j.internal) dayState[j.date] = true; });
+      keepDays(); render(); const f = $(id === 'wkThis' || id === 'wkLeft' ? 'wkPrev' : id); if (f) f.focus({ preventScroll:true }); progAt = 0; loadProgress(); }; });
     const ef = $('ef'), et = $('et'); if (ef){ ef.onchange = () => S.ef = ef.value; et.onchange = () => S.et = et.value; }
     const ei = $('expInv'); if (ei) ei.onclick = () => exportInv(ei);
     const ec = $('expCen'); if (ec) ec.onclick = () => exportCensus(ec);
@@ -3272,8 +3287,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   async function refreshUsers(){ try { S.users = (await window.Cloud.listUsers()).filter(u => u.email).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email))); } catch(e){ S.users = []; } }
 
   // after a restart (a tablet does this when a PDF is opened or shared) the page comes back as it was: tab, filters, scroll position, files
-  if (savedView.techFilter) S.techFilter = savedView.techFilter; if (savedView.allJobs) S.allJobs = true;
-  const keepView = () => { try { sessionStorage.setItem(VIEWK, JSON.stringify({ techFilter:S.techFilter || '', allJobs:!!S.allJobs, tab:S.tab, y:window.scrollY })); } catch(e){} };
+  if (savedView.techFilter) S.techFilter = savedView.techFilter; if (savedView.wk && Date.now() - (savedView.at || 0) < 18e5) S.wk = savedView.wk;   // back from another page within half an hour: the same week; later it opens on this week
+  const keepView = () => { try { sessionStorage.setItem(VIEWK, JSON.stringify({ techFilter:S.techFilter || '', wk:S.allJobs ? '' : S.wk || '', at:Date.now(), tab:S.tab, y:window.scrollY })); } catch(e){} };
   let kvT; window.addEventListener('scroll', () => { clearTimeout(kvT); kvT = setTimeout(keepView, 300); }, { passive:true });
   window.addEventListener('pagehide', keepView); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepView(); });
   (async function start(){

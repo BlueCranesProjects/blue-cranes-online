@@ -18,6 +18,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     const a = await ctx.newPage(); a.on('pageerror', e => errs.push(String(e))); await a.clock.install({ time:new Date('2026-12-10T07:20:00+02:00') });
     await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
     await a.goto(B + 'admin/'); await a.waitForTimeout(3500);
+    await a.selectOption('#per', 'all'); await a.waitForTimeout(600);   // the list shows one week at a time (23 Dec)
     await a.evaluate(() => { document.querySelectorAll('[data-day]').forEach(r => { if (r.getAttribute('aria-expanded') === 'false') r.click(); }); }); await a.waitForTimeout(400);
     if (SHOT) await a.screenshot({ path:SHOT + '/tidy-jobs-' + tag + '.png', fullPage:true });
     if (tag === 'phone'){

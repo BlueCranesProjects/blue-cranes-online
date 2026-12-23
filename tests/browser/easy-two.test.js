@@ -26,7 +26,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     if (SH) await a.screenshot({ path:SH + '/e2-home.png', fullPage:true }); }
   await a.setViewportSize({ width:1200, height:900 });
   // 28 + 29 + 30. Admin
-  await a.goto(B + 'admin/'); await a.waitForTimeout(5000);
+  await a.goto(B + 'admin/'); await a.waitForTimeout(5000); await a.selectOption('#per', 'all'); await a.waitForTimeout(600);
   await a.evaluate(() => { document.querySelectorAll('tr.dayh[aria-expanded="false"]').forEach(r => r.click()); }); await a.waitForTimeout(500);
   { const ph = await a.getAttribute('#gq', 'placeholder'); check('search box: no 🔍 in the text (the box has its own icon)', !/🔍/.test(ph), ph); }
   { const th = await a.$$eval('table.jobs thead th', x => x.map(e => e.innerText.trim().toUpperCase())); check('Jobs: no Time column when no job has a time', !th.includes('TIME') && th.includes('JOB'), th.join('|')); }
@@ -38,7 +38,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     if (SH) await a.locator('table.jobs').screenshot({ path:SH + '/e2-admin.png' }); }
   { const [dl] = await Promise.all([a.waitForEvent('download', { timeout:60000 }).catch(() => null), a.click('[data-certs="J-E2"]')]); check('a download from the menu still works (Certificates)', !!dl, dl ? dl.suggestedFilename() : 'none'); }
   // a job with a time brings the Time column back
-  await a.evaluate(async () => { await window.Cloud.updateJob('J-E2', { time:'08:00' }); }); await a.goto(B + 'admin/'); await a.waitForTimeout(4000);
+  await a.evaluate(async () => { await window.Cloud.updateJob('J-E2', { time:'08:00' }); }); await a.goto(B + 'admin/'); await a.waitForTimeout(4000); await a.selectOption('#per', 'all'); await a.waitForTimeout(600);
   { const th = await a.$$eval('table.jobs thead th', x => x.map(e => e.innerText.trim().toUpperCase())); check('a job with a time: the Time column is back', th.includes('TIME'), th.join('|')); }
   // 32. bigger buttons for gloves
   await a.setViewportSize({ width:390, height:900 });
