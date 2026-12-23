@@ -49,7 +49,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.fill('#gq', 'zzzz'); await a.dispatchEvent('#gq', 'input'); await a.waitForTimeout(300);
   check('nothing found: says so', /Nothing found/.test(await a.innerText('#gres')));
   // 📅 Next
-  await a.fill('#gq', ''); await a.dispatchEvent('#gq', 'input'); await a.click('[data-tab="jobs"]'); await a.waitForTimeout(600);
+  await a.fill('#gq', ''); await a.dispatchEvent('#gq', 'input'); await a.click('[data-tab="jobs"]'); await a.waitForTimeout(600); await a.selectOption('#per', 'all'); await a.waitForTimeout(600);
   await a.evaluate(() => document.querySelectorAll('tr.dayh[aria-expanded="false"]').forEach(r => r.click())); await a.waitForTimeout(300);
   check('📅 Next on finished load test / service jobs, not on a repairs job', await a.locator('[data-nextjob="J-LT"]').count() === 1 && await a.locator('[data-nextjob="J-OLD"]').count() === 1 && await a.locator('[data-nextjob="J-DH"]').count() === 0);
   await a.click('[data-nextjob="J-LT"]'); await a.waitForTimeout(300);

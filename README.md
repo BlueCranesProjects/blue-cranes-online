@@ -308,11 +308,18 @@ Everything for a person is under `users/{uid}/items/`:
 - A correction (✎ Edit, Edit list, Tidy) shares only that client with the technicians (Cloud.putRegisterClient: its parts written, its old extra parts removed). The other clients are not read or written again. A full ↻ Refresh / build still shares the whole list.
 - New wordings learned from a save go in one write, in a queue, so two saves at once can't lose a learned wording.
 
+## Admin – Jobs, week by week (rule, 23 Dec 2026)
+- Admin → Jobs shows one week at a time, Monday to Sunday, with ‹ › and "This week" (like the phone's Schedule). It opens on this week; back from another page (an inventory, a report) within half an hour it is still on the week you were in. The choice "All jobs, also older" is not remembered.
+- All seven days show, also days without jobs ("Nothing planned"). A job of several days shows in every week it runs in.
+- Unfinished planned jobs of last week are mentioned above the days ("⏳ n jobs from last week not finished – show").
+- Finding a job (search, Needs attention) or scheduling / moving its date in ✎ Edit goes to that job's week. Changing week clears the ticked jobs, so nothing is removed that can't be seen.
+- Reports are read for the week on screen (loadProgress).
+
 ## Speed (rule)
 - BC.stdGroupOf remembers its answer per settings object and wording (BC._sgMemo), and BC.stdCfgFix per settings object. A settings object that is changed in place (the Descriptions editor) is passed as a fresh copy.
 - Admin asks every user's items of one kind at the same time (eachUser), and handles them in the users' order.
 - Measured 21 Dec 2026 on the backup (103 clients, 3,740 items): Client inventories list 11 s → 4 s on a normal PC.
-- Job progress (loadProgress): signatures and inventory progress for every job from the lists already fetched; the reports only for the jobs on screen: from 8 days ago, or not finished, or all with "All jobs, also older". Their reports are fetched by job number (Cloud.listKindOfJobs: the card as written, C+number, C number, number; 30 at a time); if the cloud refuses, all reports of that kind as before.
+- Job progress (loadProgress): signatures and inventory progress for every job from the lists already fetched; the reports only for the jobs on screen: from 8 days ago, or not finished, in the week shown, or all with "All jobs, also older". Their reports are fetched by job number (Cloud.listKindOfJobs: the card as written, C+number, C number, number; 30 at a time); if the cloud refuses, all reports of that kind as before.
 
 ## Keep your place (rule)
 - Every screen remembers where it was scrolled to and opens there when you go back to it: Admin (each tab, an open job, an open client – the client list keeps the client you opened on screen), the inventory page (each screen) and the time sheet (a screen you go back to). A new screen opens at the top.

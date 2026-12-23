@@ -22,7 +22,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(4500);
   const openAll = async () => { await a.evaluate(() => { document.querySelectorAll('tr.dayh[aria-expanded="false"]').forEach(r => r.click()); }); await a.waitForTimeout(500); };
-  await openAll();
+  await a.selectOption('#per', 'all'); await a.waitForTimeout(600); await openAll();
   const rowsOf = d => a.evaluate(d => [...document.querySelectorAll(`tr[data-dayrow="${d}"]`)].map(tr => tr.innerText.replace(/\s+/g, ' ')), d);
   check('3-day job: ✕ Remove day on each of its days', await a.locator('[data-rmday="J-3"]').count() === 3);
   check('no Remove day on a day already worked (WORKED CO, 9 Dec)', await a.locator('[data-rmday="J-W"][data-d="2026-12-09"]').count() === 0 && await a.locator('[data-rmday="J-W"]').count() === 2);

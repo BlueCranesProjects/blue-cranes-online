@@ -21,7 +21,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.click('#edSave'); await a.waitForTimeout(1200);
   const saved = Object.values(DB).find(d => d && d.customer === 'NEW CO') || {};
   check('saved as C125300Q', saved.card === 'C125300Q', saved.card);
-  await a.click('[data-tab="jobs"]').catch(() => {}); await a.waitForTimeout(500);
+  await a.click('[data-tab="jobs"]').catch(() => {}); await a.waitForTimeout(500); await a.selectOption('#per', 'all'); await a.waitForTimeout(600);
   await a.evaluate(() => { document.querySelectorAll('[data-day]').forEach(r => { if (r.getAttribute('aria-expanded') === 'false') r.click(); }); }); await a.waitForTimeout(400);
   await a.click('[data-edit="J-OLD"]'); await a.waitForTimeout(500);
   check('an existing job opens split: 125269 + Q', await a.inputValue('#edCard') === '125269' && await a.getAttribute('[data-jcq="Q"]', 'aria-pressed') === 'true');
