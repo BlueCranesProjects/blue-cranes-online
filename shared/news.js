@@ -1,6 +1,11 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'23 Dec (A)', tech:[
+    '✏️ Correct the client on an unplanned job and its inventory and reports change with it (until the client signed).',
+    '🗑 Delete job now takes the job\'s inventory and reports away too – a signed job\'s stay. Left over from a job you deleted before? The Jobs screen asks: Remove or Keep.' ], office:[
+    '🗑 A job a technician deletes on the phone no longer leaves its inventory and certificate behind.',
+    '📄 Forklift certificates of a job without a card number have no C in front any more (DUVON01/1).' ] },
   { v:'22 Dec (E)', tech:[
     '⚡ Pages open straight away from your phone, also on a weak signal, and no longer redraw by themselves.',
     '✨ After an update a yellow bar says “New version ready – tap to load it”. Tap it when it suits you.' ], office:[
