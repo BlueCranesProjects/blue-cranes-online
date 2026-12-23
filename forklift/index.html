@@ -807,7 +807,8 @@ RDB.del=async id=>{await _rdbDel(id);if(cloudOK())window.Cloud.deleteItem(cid(id
 window.addEventListener("bc-sync",async()=>{if(!EMBED&&cloudOK()){try{await syncReports();await syncDrafts();}catch(e){}}if(window.BC)BC.syncDone();});if(window.BC)BC._syncHandled=true;
 async function syncReports(){if(!cloudOK())return;try{const remote=await window.Cloud.listKind("forklift"),local=await RDB.all(),lm={},seen={};local.forEach(r=>lm[r.id]=r);
   for(const d of remote){const r=d.data;if(!r||!r.id)continue;delete r.kind;seen[r.id]=1;const l=lm[r.id];if(!l||(r.savedAt||0)>(l.savedAt||0))await _rdbPut(r);}
-  for(const l of local){if(!seen[l.id])cloudPut(l);}
+  const gone=window.BC&&BC.goneIds?await BC.goneIds():new Map();
+  for(const l of local){if(seen[l.id])continue;if(gone.has(cid(l.id))&&(l.savedAt||0)<=gone.get(cid(l.id))){await _rdbDel(l.id);continue;}cloudPut(l);}
   updRepCount();if($("repPanel").classList.contains("show"))showReports();}catch(e){console.error("Report sync failed",e);}}
 // ---- Blue Cranes Online: a saved forklift report goes onto that job's equipment list ----
 function toEquipment(st){
@@ -817,7 +818,7 @@ function toEquipment(st){
   let all={};try{all=JSON.parse(load("bco-equipment")||"{}")||{};}catch(e){}
   if(!all[id]){const al=Object.values(all).find(v=>v&&(v.also||[]).includes(id));if(al)id=al.id;}   // inventory carried on from an earlier visit
   if(!all[id]){try{const a=JSON.parse(load("bco-active-job")||"null");const ts=JSON.parse(load("dts-v1")||"null");const sj=a&&ts&&ts.sheets&&ts.sheets[a.date]&&ts.sheets[a.date].jobs&&ts.sheets[a.date].jobs[a.idx];const sid=(a&&a.sched)||(sj&&sj.sched);
-    const linked=sid&&Object.values(all).find(v=>v&&v.sched===sid&&(v.job||"")===job);if(linked)id=linked.id;}catch(e){}}
+    const linked=(sid&&Object.values(all).find(v=>v&&v.sched===sid&&(v.job||"")===job))||(!sid&&sj&&sj.jid&&Object.values(all).find(v=>v&&v.jid===sj.jid));if(linked)id=linked.id;}catch(e){}}
   const l=all[id]||{id,date,job,customer:cust,location:f.site||"",rows:[],tech:(PROFILE&&PROFILE.name)||f.engName||""};
   l.rows=(l.rows||[]).filter(r=>r.serial||r.desc||r.make||r.swl||r.fl);
   const N=s=>String(s||"").trim().toUpperCase().replace(/\s+/g," ");
@@ -926,7 +927,7 @@ const UTKEY="bc-forklift-understudy";
 function utSaved(){try{return JSON.parse(load(UTKEY)||"{}")}catch(e){return{}}}
 let utCloudT;function utStore(p){store(UTKEY,JSON.stringify(Object.assign(utSaved(),p)));clearTimeout(utCloudT);utCloudT=setTimeout(()=>{try{if(cloudOK()){const u=utSaved();window.Cloud.putItem("understudy",{kind:"understudy",name:u.name||"",lmi:u.lmi||"",sig:u.sig||"",updated:new Date().toISOString()});}}catch(e){}},1000);}
 // the certificate number is the item's own number on the client's inventory (f.cno); older reports: the report number
-function certNo(f){if(f&&f.certNoText)return f.certNoText;const d=parseDoc(f.docno);if(d&&f.cno)return `C${d.job}/${f.cno}`;return d?`C${d.job}/${d.n}`:(f.docno?"C"+String(f.docno).replace(".","/"):"");}
+function certNo(f){if(f&&f.certNoText)return f.certNoText;const d=parseDoc(f.docno);const C=j=>/^\d/.test(j)?"C"+j:j;/* a job without a card number (DUVON 01) keeps its own letters: DUVON01/1 */if(d&&f.cno)return `${C(d.job)}/${f.cno}`;return d?`${C(d.job)}/${d.n}`:(f.docno?"C"+String(f.docno).replace(".","/"):"");}
 function monthYear(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||""))return(s||"").toUpperCase();const [y,m]=s.split("-");return ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"][+m-1]+" "+y;}
 // certificates are printed on the company letterhead: the text starts 65 mm from the top, spacing tightened to fit
 const CERT_TOP=70,CERT_K=0.82;
@@ -1069,6 +1070,8 @@ function fresh(){keepDraftNow();state=blank();{const u=utSaved();state.f.utName=
 const saved=load(KEY);
 if(saved){try{state=Object.assign(blank(),JSON.parse(saved));state.fork=Object.assign(blank().fork,state.fork||{});state.chain=Object.assign(blank().chain,state.chain||{});state.wr=Object.assign(blank().wr,state.wr||{});state.batt=Object.assign(blank().batt,state.batt||{});if(state.f.prevLoad)state.f.prevLoad=String(state.f.prevLoad).slice(0,4);if(state.val[BATT-1]&&!state.batt.min&&!state.batt.max&&!/Min|Max/.test(state.val[BATT-1]))state.batt.min=String(state.val[BATT-1]).replace(/[^\d.,]/g,"");if(!state.type)state.type="INSPECTION";state.res[CRACK-1]=null;VALUE_ONLY.forEach(n=>state.res[n-1]=null);if(state.crack!=="inspected"&&state.crack!=="tested")state.crack="";{const e=ENGINE_OPTS.find(o=>o.toLowerCase()===String(state.val[31]||"").trim().toLowerCase());state.val[31]=e||"";}{const l=LOAD_OPTS.find(o=>o.toLowerCase()===String(state.val[33]||"").trim().toLowerCase());state.val[33]=l||"";}if(state.res.length===44){["res","val","note"].forEach(k=>state[k].splice(39,1));}if(state.res.length===43){if(!state.f.lc&&state.val[34])state.f.lc=String(state.val[34]).replace(/[^\d.,]/g,"");["res","val","note"].forEach(k=>state[k].splice(34,1));}if(state.res.length===42){if(!state.f.mh&&state.val[35])state.f.mh=String(state.val[35]).replace(/[^\d.,]/g,"");["res","val","note"].forEach(k=>state[k].splice(35,1));}if(state.res.length===41){if(!state.f.alc&&state.val[37])state.f.alc=String(state.val[37]).replace(/[^\d.,]/g,"");["res","val","note"].forEach(k=>state[k].splice(37,1));}if(state.f.equipment&&!state.f.make){state.f.make=state.f.equipment;}delete state.f.equipment;if(state.f.swl)state.f.swl=String(state.f.swl).replace(/\s*kg\s*$/i,"");state.res[ATTACH-1]=null;if(state.val[ATTACH-1]&&!ATTACH_OPTS.includes(state.val[ATTACH-1]))state.val[ATTACH-1]="";}catch(e){fresh();}}else fresh();
 if(state._rid&&!state._saved)state._saved=stSig(state);   // a report saved before unfinished reports were kept
+// the client was corrected on the job: the open report follows
+if(ACTIVE&&ACTIVE.card&&ACTIVE.customer&&state.f.customer&&state.f.customer!==ACTIVE.customer&&String(state.f.jobno||"").trim()===String(ACTIVE.card).trim()&&(!state.f.date||state.f.date===ACTIVE.date)){const was=state._saved&&state._saved===stSig(state);state.f.customer=ACTIVE.customer;if(was)state._saved=stSig(state);}
 applyState();syncDoc();checkSession();save();updRepCount();
 function showGate(){modal(`<h3>No job started</h3><p>New forklift inspections and load tests open from the job you are busy with.</p><p>On the time sheet, tap <b>Start job</b> on the job, then <b>Forklift inspection / load test</b>.</p><button class="secondary" id="gRep" style="width:100%;padding:13px;border-radius:10px;border:0;font-weight:800;font-size:15px;margin-bottom:8px">View saved reports</button><div class="btns"><a class="primary" href="../timesheet/" style="flex:1;padding:12px;border-radius:10px;font-weight:700;text-align:center;text-decoration:none;color:#13224f;background:#f5c400">Go to time sheet</a></div>`);$("gRep").onclick=()=>{closeModal();$("repPanel").classList.add("show");showReports();};}
 const WANT_REPORTS=/[?&]reports=1/.test(location.search);

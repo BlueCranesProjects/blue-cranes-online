@@ -1,0 +1,50 @@
+// 23 Dec: an unplanned job's client corrected → its inventory and reports follow; Delete this job takes its inventory and reports away (kept in the
+// account as "deleted", not sent back by another phone); left-overs of jobs deleted before are asked about; forklift certificate of a job without a
+// card number: DUVON01/1. Run: python3 -m http.server 8786 (in another window), then: node tests/browser/job-clean.test.js
+const { chromium } = require('playwright'); const B = process.env.BASE || 'http://localhost:8786/'; const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = process.env.SHOT_DIR;
+const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+(async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
+  const kd = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; const K = kd(0), Y = kd(1), U = 'users/u-tiaanbccoza/items/';
+  const COND = { Tyres:'A', Windows:'A', Water:'A', Oil:'A', Body:'A' }, sheet = (date, jobs, x) => Object.assign({ kind:'sheet', id:date, date, reg:'CA 1', tech:'Tiaan van Tonder', firstOdo:'1000', clockIn:'07:30', startedAt:date + 'T05:30:00Z', condition:COND, jobs, savedAt:1000 }, x || {});
+  const rep = (id, cust, job, date) => ({ kind:'forklift', id, savedAt:1000, date, job, state:{ _rid:id, type:'LOAD TEST', status:'SAFE', f:{ customer:cust, jobno:job, date, docno:id, serial:'14-00308' } } });
+  const DB = { 'users/u-tiaanbccoza':{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + 'profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
+    [U + 'sheet-' + K]:sheet(K, []), [U + 'sheet-' + Y]:sheet(Y, [{ jid:'j_d', card:'DUVON 01', customer:'Duvon Wedding Venue', done:true, startedAt:Y + 'T10:00:00Z' }], { status:'submitted', lastOdo:'1100', clockOut:'16:00', del:{ j_r:5000 } }),
+    [U + 'eq-' + Y + '_DUVON_01']:{ kind:'equipment', id:Y + '_DUVON_01', date:Y, job:'DUVON 01', customer:'Duvon Wedding Venue', savedAt:1000, rows:[{ id:'d', serial:'14-00308', desc:'Forklift', status:'SAFE' }], signoff:{ name:'Petrus', sig:SIG } },
+    [U + 'eq-' + Y + '_C1N']:{ kind:'equipment', id:Y + '_C1N', date:Y, job:'C1N', customer:'Rooiberg Winery', savedAt:1000, rows:[{ id:'r', serial:'14-00308', desc:'Forklift', status:'SAFE', fl:'F1N.1', report:{ no:'F1N.1' } }] },
+    [U + 'eq-' + Y + '_job']:{ kind:'equipment', id:Y + '_job', date:Y, job:'', customer:'Rooiberg Winery', savedAt:1000, rows:[{ id:'q', serial:'14-00308', desc:'Forklift' }] },
+    [U + 'fl-F1N.1']:rep('F1N.1', 'Rooiberg Winery', 'C1N', Y), [U + 'fl-FDUVON01.1']:rep('FDUVON01.1', 'Duvon Wedding Venue', 'DUVON 01', Y) };
+  const errs = []; const phone = async () => { const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:844 }, deviceScaleFactor:2 }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+    const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); await p.goto(B); await p.waitForFunction(() => window.Cloud && window.Cloud.ready); await p.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('tiaan@bc.co.za', 'x'); }); await p.waitForTimeout(900); await p.goto(B + 'timesheet/'); await p.waitForTimeout(4000); await p.goto(B + 'timesheet/'); await p.waitForTimeout(2000); return p; };
+  const idb = (p, id) => p.evaluate(id => new Promise(r => { const q = indexedDB.open('bc-forklift', 1); q.onupgradeneeded = () => q.result.createObjectStore('reports', { keyPath:'id' }); q.onsuccess = () => { const g = q.result.transaction('reports').objectStore('reports').get(id); g.onsuccess = () => { q.result.close(); r(g.result || null); }; }; }), id);
+  const lists = p => p.evaluate(() => JSON.parse(localStorage.getItem('bco-equipment') || '{}'));
+  const p = await phone(), other = await phone();   // the same technician on a phone and a tablet
+  // ---- left over from before ----
+  let t = await p.innerText('#leftCard').catch(() => ''); check('asks about the two Rooiberg lists of the deleted job, not about signed Duvon', (t.match(/Rooiberg Winery/g) || []).length === 2 && !/Duvon/.test(t), t.replace(/\s+/g, ' ').slice(0, 200)); if (SH) await p.screenshot({ path:SH + '/left.png' });
+  await p.click('[data-leftrm="' + Y + '_C1N"]'); await p.waitForTimeout(300); await p.click('#mYes'); await p.waitForTimeout(2000);
+  check('Remove: gone from the phone and the office, its report too; Duvon untouched', !(await lists(p))[Y + '_C1N'] && !(await idb(p, 'F1N.1')) && !!(await idb(p, 'FDUVON01.1')) && DB[U + 'eq-' + Y + '_C1N'].kind === 'deleted' && DB[U + 'fl-F1N.1'].kind === 'deleted' && DB[U + 'fl-FDUVON01.1'].kind === 'forklift' && DB[U + 'eq-' + Y + '_DUVON_01'].kind === 'equipment');
+  check('… the account keeps a copy that can be put back', DB[U + 'eq-' + Y + '_C1N'].was === 'equipment' && DB[U + 'eq-' + Y + '_C1N'].rows.length === 1 && DB[U + 'fl-F1N.1'].state.f.serial === '14-00308');
+  await p.click('[data-leftkeep]'); await p.waitForTimeout(400); check('Keep: not asked again', !(await p.locator('#leftCard').count()) && DB[U + 'eq-' + Y + '_job'].kind === 'equipment'); await p.goto(B + 'timesheet/'); await p.waitForTimeout(1500); check('… also after opening again', !(await p.locator('#leftCard').count()));
+  // ---- wrong client, corrected ----
+  await p.click('[data-addjob]'); await p.waitForTimeout(600); await p.fill('#customer', 'Rooiberg Winery'); await p.selectOption('#taskIn', 'Load test'); await p.click('[data-submit]'); await p.waitForTimeout(600); await p.fill('#arrOdo', '1050'); await p.click('#mYes'); await p.waitForTimeout(900);
+  await p.click('[data-type="EQUIPMENT"]'); await p.waitForTimeout(2500); await p.click('#add').catch(() => {}); await p.waitForTimeout(500); const di = await p.evaluate(() => [...document.querySelectorAll('[id^="d"]')].filter(x => /^d\d+$/.test(x.id)).map(x => x.id.slice(1)).pop());
+  await p.fill('#s' + di, 'CB1'); await p.fill('#d' + di, 'CHAIN BLOCK'); await p.locator('#d' + di).blur(); await p.waitForTimeout(1800);
+  const id0 = Object.values(await lists(p)).find(l => l.date === K).id; DB[U + 'fl-FROOIBERG01.1'] = rep('FROOIBERG01.1', 'Rooiberg Winery', 'ROOIBERG 01', K); await p.goto(B + 'forklift/'); await p.waitForTimeout(3000);
+  await p.goto(B + 'timesheet/'); await p.waitForTimeout(1500); await p.click('[data-editjob="0"]'); await p.waitForTimeout(500); if (!(await p.locator('#customer').count())){ await p.locator('[data-jobedit], button:has-text("Edit"), a:has-text("Edit")').first().click(); await p.waitForTimeout(500); }
+  await p.fill('#customer', 'Duvon Wedding Venue'); await p.fill('#odo', '1050'); await p.click('[data-submit]'); await p.waitForTimeout(1200);
+  if (await p.locator('[data-editjob="0"]').count()) await p.click('[data-editjob="0"]'); await p.waitForTimeout(500); await p.click('[data-type="EQUIPMENT"]'); await p.waitForTimeout(3500);
+  let L = Object.values(await lists(p)).filter(l => l.date === K); check('client corrected: the same inventory, now Duvon, with its item', L.length === 1 && L[0].id === id0 && L[0].customer === 'Duvon Wedding Venue' && L[0].rows.some(r => r.serial === 'CB1'), JSON.stringify(L.map(l => [l.id, l.customer])));
+  check('the number made from the wrong name follows (DUVON 02: 01 is taken)', L[0].job === 'DUVON 02' && DB[U + 'sheet-' + K].jobs[0].card === 'DUVON 02', L[0].job);
+  check('… and its report', (await idb(p, 'FROOIBERG01.1')).state.f.customer === 'Duvon Wedding Venue' && DB[U + 'fl-FROOIBERG01.1'].state.f.customer === 'Duvon Wedding Venue' && DB[U + 'eq-' + id0].customer === 'Duvon Wedding Venue');
+  // ---- delete the job ----
+  await p.goto(B + 'timesheet/'); await p.waitForTimeout(1500); await p.click('[data-editjob="0"]'); await p.waitForTimeout(500); if (!(await p.locator('#delJob').count())){ await p.locator('[data-jobedit], button:has-text("Edit"), a:has-text("Edit")').first().click(); await p.waitForTimeout(500); }
+  await p.click('#delJob'); await p.waitForTimeout(300); const msg = await p.innerText('body'); check('Delete this job says its inventory goes too', /inventory \(1 item\) and reports are deleted too/.test(msg)); if (SH) await p.screenshot({ path:SH + '/del.png' });
+  await p.click('#mYes'); await p.waitForTimeout(2500); check('deleted: inventory and report gone here and in the office', !(await lists(p))[id0] && !(await idb(p, 'FROOIBERG01.1')) && DB[U + 'eq-' + id0].kind === 'deleted' && DB[U + 'fl-FROOIBERG01.1'].kind === 'deleted', DB[U + 'eq-' + id0].kind + ' ' + DB[U + 'fl-FROOIBERG01.1'].kind);
+  // ---- the tablet still has the old copies ----
+  check('the tablet still holds the old copy', !!(await lists(other))[Y + '_C1N']); await other.goto(B + 'equipment/'); await other.waitForTimeout(3000); await other.goto(B + 'forklift/'); await other.waitForTimeout(3000);
+  check('the tablet does not send it back, and drops it', DB[U + 'eq-' + Y + '_C1N'].kind === 'deleted' && DB[U + 'fl-F1N.1'].kind === 'deleted' && !(await lists(other))[Y + '_C1N'] && !(await idb(other, 'F1N.1')));
+  // ---- certificate number ----
+  const no = await p.evaluate(async B => { const f = document.createElement('iframe'); f.src = B + 'forklift/?embed=1'; document.body.appendChild(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1500)); const w = f.contentWindow; return [w.eval('certNo({docno:"FDUVON01.1",cno:1})'), w.eval('certNo({docno:"FDUVON01.1"})'), w.eval('certNo({docno:"F125260N.2",cno:3})')]; }, B);
+  check('forklift certificate: DUVON01/1 without a C; a card number keeps its C', no.join() === 'DUVON01/1,DUVON01/1,C125260N/3', no.join());
+  check('no page errors', !errs.length, errs.join(' | '));
+  console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

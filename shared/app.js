@@ -170,6 +170,33 @@
     });
   });
 
+  // ---------- a job's inventory and reports (rule: README "Deleting a job, changing its client") ----------
+  // the inventory of a job on the phone: by its number, its job on the time sheet (jid), or its scheduled job
+  const REP_ID = { forklift:'fl-', crane:'cr-', mancage:'cr-', pallettruck:'pt-', tipper:'tp-', mstacker:'ms-' }, sid = x => String(x).replace(/\//g, '_');
+  BC.eqLists = () => { try { return JSON.parse(localStorage.getItem('bco-equipment') || '{}') || {}; } catch(e){ return {}; } };
+  BC.listOfJob = (date, j, all) => { all = all || BC.eqLists(); const id = (date + '_' + (j.card || j.customer || j.desc || 'job')).replace(/[^\w\-]+/g, '_');
+    return all[id] || Object.values(all).find(v => v && (v.also || []).includes(id)) || (j.sched ? Object.values(all).find(v => v && v.sched === j.sched) : j.jid && Object.values(all).find(v => v && v.jid === j.jid)) || null; };
+  const repDb = kind => new Promise((res, rej) => { const q = indexedDB.open('bc-' + kind, 1); q.onupgradeneeded = () => q.result.createObjectStore('reports', { keyPath:'id' }); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const repTx = async (kind, mode, fn) => { const db = await repDb(kind); return new Promise((res, rej) => { const t = db.transaction('reports', mode), out = fn(t.objectStore('reports')); t.oncomplete = () => { db.close(); res(out && out.result); }; t.onerror = t.onabort = () => { db.close(); rej(t.error); }; }); };
+  // the saved reports that belong to one inventory: linked on an item, or the same day, client and job number
+  BC.reportsOfList = async l => { const nos = new Set((l.rows || []).map(r => r.report && r.report.no).filter(Boolean)), ids = new Set(); (l.rows || []).forEach(r => ['fl', 'cr', 'mc', 'pt', 'tp', 'ms'].forEach(k => { if (r[k]) ids.add(String(r[k])); }));
+    const out = []; for (const kind of Object.keys(REP_ID)){ let all = []; try { all = await repTx(kind, 'readonly', st => st.getAll()) || []; } catch(e){}
+      all.forEach(r => { const f = (r.state && r.state.f) || {}; const sameJob = (f.date || r.date) === l.date && [l.job].concat(l.jobsWas || []).some(x => BC.cardCore(x) === BC.cardCore(f.jobno)) && BC.custKey(f.customer) === BC.custKey(l.customer);
+        if (sameJob || ((ids.has(String(r.id)) || nos.has(f.docno)) && BC.custKey(f.customer) === BC.custKey(l.customer))) out.push({ kind, r }); }); }
+    return out; };
+  // take an inventory and its reports away: off the phone, and in the account the same document stays, marked "deleted" (nothing reads that kind; it can be put back)
+  const markGone = async (docId, was, local) => { const C = window.Cloud; if (!C || !C.putItem || !(C.user && C.user())) return; let d = null; try { d = await C.getItem(docId); } catch(e){}
+    d = Object.assign({}, d || local || {}); if (d.kind === 'deleted') return; delete d.kind; await C.putItem(docId, Object.assign(d, { kind:'deleted', was, goneAt:Date.now() })); };
+  BC.dropList = async l => { const reps = await BC.reportsOfList(l);
+    for (const { kind, r } of reps){ try { await repTx(kind, 'readwrite', st => { st.delete(r.id); }); } catch(e){} await markGone(REP_ID[kind] + sid(r.id), kind, r); }
+    const all = BC.eqLists(); delete all[l.id]; BC.lsSet('bco-equipment', JSON.stringify(all)); await markGone('eq-' + sid(l.id), 'equipment', l); return reps.length; };
+  // what was deleted in the account (on this or another phone / tablet), so an older copy here is not sent back: document id → when
+  BC.goneIds = async () => { const m = new Map(); try { (await window.Cloud.listKind('deleted')).forEach(d => m.set(d.id, (d.data && d.data.goneAt) || 0)); } catch(e){} return m; };
+  // the client's name was corrected on the job: its reports that say the old name follow
+  BC.renameReports = async (l, from, to) => { let n = 0; for (const { kind, r } of await BC.reportsOfList(Object.assign({}, l, { customer:from }))){ r.state.f.customer = to; r.savedAt = Date.now();
+      try { await repTx(kind, 'readwrite', st => { st.put(r); }); n++; } catch(e){ continue; }
+      const id = REP_ID[kind] + sid(r.id); try { const d = await window.Cloud.getItem(id); if (d && d.state && d.state.f){ d.state.f.customer = to; d.savedAt = r.savedAt; await window.Cloud.putItem(id, d); } } catch(e){} }
+    return n; };
   // After the phone / tablet was emptied (sign-out, or another person signed in): put the person's inventories,
   // saved reports and unfinished reports back on it from the account, so the job pages show them straight away.
   // Only fills in what is missing or older; returns how many things came back.

@@ -612,7 +612,8 @@ RDB.del=async id=>{await _rdbDel(id);if(cloudOK())window.Cloud.deleteItem(cid(id
 window.addEventListener("bc-sync",async()=>{if(!EMBED&&cloudOK()){try{await syncReports();await syncDrafts();}catch(e){}}if(window.BC)BC.syncDone();});if(window.BC)BC._syncHandled=true;
 async function syncReports(){if(!cloudOK())return;try{const remote=await window.Cloud.listKind("tipper"),local=await RDB.all(),lm={},seen={};local.forEach(r=>lm[r.id]=r);
   for(const d of remote){const r=d.data;if(!r||!r.id)continue;delete r.kind;seen[r.id]=1;const l=lm[r.id];if(!l||(r.savedAt||0)>(l.savedAt||0))await _rdbPut(r);}
-  for(const l of local){if(!seen[l.id])cloudPut(l);}
+  const gone=window.BC&&BC.goneIds?await BC.goneIds():new Map();
+  for(const l of local){if(seen[l.id])continue;if(gone.has(cid(l.id))&&(l.savedAt||0)<=gone.get(cid(l.id))){await _rdbDel(l.id);continue;}cloudPut(l);}
   updRepCount();if($("repPanel").classList.contains("show"))showReports();}catch(e){console.error("Report sync failed",e);}}
 
 function applyState(){jdOpen=null;FIELDS.forEach(f=>$(f).value=state.f[f]||"");ROWS.forEach(r=>{if(r.ui!==false)showNote(r.id,!!state.note[r.id]);});render();Object.values(pads).forEach(p=>p.size());}
@@ -882,7 +883,7 @@ function toEquipment(st){
   let id=st.list&&all[st.list]?st.list:(date+"_"+(job||cust||"job")).replace(/[^\w\-]+/g,"_");
   if(!all[id]){const al=Object.values(all).find(v=>v&&(v.also||[]).includes(id));if(al)id=al.id;}   // inventory carried on from an earlier visit
   if(!all[id]){try{const a=JSON.parse(load("bco-active-job")||"null");const ts=JSON.parse(load("dts-v1")||"null");const sj=a&&ts&&ts.sheets&&ts.sheets[a.date]&&ts.sheets[a.date].jobs&&ts.sheets[a.date].jobs[a.idx];const sid=(a&&a.sched)||(sj&&sj.sched);
-    const linked=sid&&Object.values(all).find(v=>v&&v.sched===sid);if(linked)id=linked.id;}catch(e){}}
+    const linked=(sid&&Object.values(all).find(v=>v&&v.sched===sid))||(!sid&&sj&&sj.jid&&Object.values(all).find(v=>v&&v.jid===sj.jid));if(linked)id=linked.id;}catch(e){}}
   const l=all[id]||{id,date,job,customer:cust,location:f.site||"",rows:[],tech:(PROFILE&&PROFILE.name)||f.engName||""};
   l.rows=(l.rows||[]).filter(r=>r.serial||r.desc||r.make||r.swl||r.fl||r.cr||r.mc||r.pt||r.tp);
   const N=s=>String(s||"").trim().toUpperCase().replace(/\s+/g," ");
@@ -998,6 +999,8 @@ function fresh(){keepDraftNow();state=blank();state.f.date=(ACTIVE&&ACTIVE.edit&
   state.f.engName=PROFILE?PROFILE.name||"":"";state.sig.sigEng=PROFILE?PROFILE.signature||null:null;
   if(ACTIVE){state.f.customer=ACTIVE.customer||"";state.f.jobno=ACTIVE.card||"";state.f.custName=ACTIVE.contact||"";state.f.site=siteForJob();state.f.docno=ACTIVE.card?nextDoc(ACTIVE.card):"";}}
 {const saved=load(KEY);if(saved){try{useState(JSON.parse(saved));}catch(e){fresh();}}else fresh();}
+// the client was corrected on the job: the open report follows
+if(ACTIVE&&ACTIVE.card&&ACTIVE.customer&&state.f.customer&&state.f.customer!==ACTIVE.customer&&String(state.f.jobno||"").trim()===String(ACTIVE.card).trim()&&(!state.f.date||state.f.date===ACTIVE.date)){const was=state._saved&&state._saved===stSig(state);state.f.customer=ACTIVE.customer;if(was)state._saved=stSig(state);}
 applyState();syncDoc();checkSession();save();updRepCount();
 function showGate(){modal(`<h3>No job started</h3><p>Hydraulic tipper reports open from the job you are busy with.</p><p>On the time sheet, tap <b>Start job</b>, open the <b>Client's inventory</b> and tap <b>Inspection</b> or <b>Load test</b> on the hydraulic tipper.</p><button class="secondary" id="gRep" style="width:100%;padding:13px;border-radius:10px;border:0;font-weight:800;font-size:15px;margin-bottom:8px">View saved reports</button><div class="btns"><a class="primary" href="../timesheet/" style="flex:1;padding:12px;border-radius:10px;font-weight:700;text-align:center;text-decoration:none;color:#13224f;background:#f5c400">Go to time sheet</a></div>`);$("gRep").onclick=()=>{closeModal();$("repPanel").classList.add("show");showReports();};}
 if(!EMBED){if(WANT_REPORTS){$("repPanel").classList.add("show");showReports();}else if(!ACTIVE)showGate();}
