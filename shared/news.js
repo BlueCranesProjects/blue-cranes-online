@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'23 Dec (C)', office:[
+    '🔧 Client inventories → After repairs: Repaired by lists everyone on the Technicians list, also people without the app. The repair certificate gets their name, signature and LMI number.',
+    '🔢 Repair certificates on one job get their own numbers: C125500N/1, /2, /3 …' ] },
   { v:'23 Dec (B)', tech:[
     '✍ History → To sign has a new button: No signature needed – for a short stop or a delivery nobody has to sign.' ], office:[
     '📅 Jobs shows one week at a time, Monday to Sunday. Tap ‹ or › for another week. Older jobs: Show → All jobs, also older.',
