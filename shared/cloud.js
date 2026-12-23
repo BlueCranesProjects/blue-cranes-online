@@ -55,6 +55,7 @@ window.Cloud = api;
     const putList = (ref, key, data) => { const run = async () => {
         let cur = null; try { const c = await F.getDocFromCache(ref); if (c.exists()) cur = c.data(); } catch(e){}
         if (!cur){ try { const c = await Promise.race([F.getDoc(ref), new Promise((_, rj) => setTimeout(() => rj(new Error('slow')), 5000))]); if (c.exists()) cur = c.data(); } catch(e){} }
+        if (cur && cur.kind === 'deleted') cur = null;   // deleted with its job: a new inventory with the same number starts clean
         const fn = data.kind === 'sheet' ? (window.BC && window.BC.mergeSheet) : (window.BC && window.BC.mergeList);
         const merged = cur && fn ? Object.assign(fn(cur, data), { kind:data.kind }) : data;
         return track(F.setDoc(ref, JSON.parse(JSON.stringify(merged)))); };

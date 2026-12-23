@@ -662,3 +662,13 @@ Everything for a person is under `users/{uid}/items/`:
 - Phone: home and the pages open with the profile kept on the phone; the account is checked behind it.
 - `sw.js`: app files come from the phone's copy first; each VERSION is fetched fresh as one set (never a mix of old and new files). A new version shows **✨ New version ready – tap to load it**. The office PC's automatic runs (?printrun / ?backup) always use the internet copy. Every app file must be in SHELL and VERSION must change with every release, or phones keep the old file.
 - Tests: tests/browser/calm.test.js, tests/browser/new-version.test.js.
+
+### Deleting a job, changing its client (rule, 23 Dec 2026)
+- An unplanned job's inventory carries the job's own key (`list.jid`), so a changed number or client keeps the same inventory (never a second, empty one).
+- The client corrected on the job (not once the client signed): the inventory, its saved reports and an open report take the new name (`list.jcust` = the job's client last seen); a number made from the old name (ROOIBERG 01) becomes the new one unless a report already carries it.
+- **Delete this job** on an unplanned job takes its inventory and reports away too (the question says so); a signed one stays. A scheduled job keeps its inventory – it can be started again.
+- Taken away = off the phone, and the document in the account stays with `kind:'deleted'`, `was`, `goneAt`: nothing reads that kind, other phones drop their old copy instead of sending it back (`BC.goneIds`), and it can be put back by restoring its kind.
+- **🗂 Left over from a deleted job** (Jobs / Vehicle tab): unsigned inventories of the last 60 days whose job was deleted – Remove or Keep, never by itself.
+- Customer boxes have the phone's autofill off, so the phone can't fill in an earlier client.
+- Certificates of a job without a card number have no C in front, forklifts too (DUVON01/1).
+- Test: tests/browser/job-clean.test.js.

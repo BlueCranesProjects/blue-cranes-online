@@ -251,7 +251,7 @@
     if (!window.Cloud || !window.Cloud.myJobs) return;
     let list = null; try { list = await window.Cloud.myJobs(); } catch(e){}
     if (!list) return;
-    const seen = {};
+    const seen = {}; state._jobIds = seen;
     list.forEach(j => { const id = 'A_' + j.id; seen[id] = 1; const old = state.schedule[id] || {};
       const x = Object.assign({}, old, { id, assigned:true, jobId:j.id, date:j.date, time:j.time || '', card:j.card || '', customer:j.customer || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', task:j.task || '', freq:Number(j.freq) === 3 ? 3 : 6, sign:!!(j.sign && j.task === 'Inspection'), skipHol:j.skipHol === true, skip:Array.isArray(j.skip) ? j.skip : [], add:Array.isArray(j.add) ? j.add : [], days:Math.max(1, Number(j.days) || 1), invCount:Array.isArray(j.inv) ? j.inv.length : 0 });
       if (old._sent == null) x._sent = j.status || 'planned';
@@ -684,6 +684,18 @@
   }
   // Vehicle tab: vehicle, check, odometer and assistant on one page → Start day
   function viewVehicle(){
+    return viewVehicle0().replace('<main>', m => m + leftCard()); }
+  // inventories left over from a job that was deleted before (23 Dec: deleting a job left them behind): asked, never removed by itself
+  const LEFTK = 'dts-keep-left', leftKept = () => { try { return JSON.parse(localStorage.getItem(LEFTK) || '[]'); } catch(e){ return []; } };
+  function leftLists(){ if (!state.loaded || !window.BC || !BC.listOfJob) return []; const all = BC.eqLists(), kept = leftKept(), from = keyOf(new Date(Date.now() - 60 * 864e5)), used = new Set();
+    Object.entries(state.sheets).forEach(([k, sh]) => (sh.jobs || []).forEach(j => { const l = BC.listOfJob(k, j, all); if (l) used.add(l.id); Object.values(all).forEach(v => { if (v && v.date === k && ((j.card && BC.cardCore(v.job) === BC.cardCore(j.card)) || (j.customer && BC.custKey(v.customer) === BC.custKey(j.customer)))) used.add(v.id); }); }));
+    return Object.values(all).filter(l => l && l.id && l.date >= from && !used.has(l.id) && !kept.includes(l.id) && !l.callout && !l.paper && !(l.signoff && l.signoff.sig) && (l.rows || []).some(r => r.serial || r.desc)
+      && (l.sched ? state._jobIds && /^A_/.test(l.sched) && !state._jobIds[l.sched] && !state.schedule[l.sched] : Object.keys((state.sheets[l.date] || {}).del || {}).length)); }
+  function leftCard(){ const L = leftLists(); if (!L.length) return ''; return `<div class="card" id="leftCard" style="border-left:5px solid var(--yellow);display:flex;flex-direction:column;gap:10px"><b>🗂 Left over from a deleted job</b>
+      <span class="hint">The job was deleted, but its inventory and reports are still here, so the office still sees them.</span>
+      ${L.map(l => { const n = (l.rows || []).filter(r => r.serial || r.desc).length; return `<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px"><div><b>${esc(l.customer || 'No client name')}</b><div class="hint">${esc([l.job, niceDate(l.date, true), n + (n === 1 ? ' item' : ' items')].filter(Boolean).join(' · '))}</div></div>
+        <div style="display:flex;gap:8px"><button class="btn secondary" type="button" data-leftrm="${esc(l.id)}" style="flex:1">Remove</button><button class="btn secondary" type="button" data-leftkeep="${esc(l.id)}" style="flex:1">Keep</button></div></div>`; }).join('')}</div>`; }
+  function viewVehicle0(){
     const key = curKey(); const sh = state.sheets[key]; const s = state.settings;
     if (sh && sh.status === 'submitted') return headerSteps(niceDate(key,true), 'Vehicle', sh) + `<main>${dayLine()}
       <div class="okbox"><span class="pill ok" style="align-self:flex-start">✓ Time sheet submitted</span>${daySummary(sh)}</div>
@@ -778,7 +790,8 @@
       if (!j.sched){ j.sched = x.id; if (!j.contact && x.contact) j.contact = x.contact; saveSheet(key); }
       x.addedTo = key; if (j.done && !j.cont) x.done = true; saveSched(x.id); });
   }
-  function viewJobs(){
+  function viewJobs(){ return viewJobs0().replace('<main class="two" style="gap:12px"><div class="col">', m => m + leftCard()); }
+  function viewJobs0(){
     const key = curKey(); const sh = state.sheets[key]; const jobs = sh.jobs || [];
     linkSched(key, sh);
     const todo = schedFor(key).filter(x => !x.addedTo);
@@ -926,7 +939,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         ${locked ? `<div class="field"><label for="card">Job card no.</label><input id="card" value="${esc(j.card)}" ${ro}></div>` : (() => { const c = cardParts(j.card); return `<div class="field"><label for="cardNo">Job card</label><div class="jcard"><span class="pre" aria-hidden="true">C</span><input id="cardNo" value="${esc(c.no)}" inputmode="numeric" autocomplete="off" placeholder="125260" aria-label="Job card number after the C">
           <div class="jq" role="group" aria-label="Quoted?"><button type="button" data-jcq="N" aria-pressed="${c.q === 'N'}" title="Not quoted – hours are billed">N</button><button type="button" data-jcq="Q" aria-pressed="${c.q === 'Q'}" title="Quoted – no hours billed">Q</button></div></div>
           <input id="card" type="hidden" value="${esc(j.card || '')}"><span class="hint">N = not quoted (hours billed) · Q = quoted${state.jobIdx == null ? ' · no job card? Leave it empty – the client\'s name and a number is used (e.g. PACK 01)' : ''}</span></div>`; })()}
-        <div class="field"><label for="customer">Customer</label><input id="customer" autocomplete="organization" value="${esc(j.customer||j.desc||'')}" ${ro}></div>
+        <div class="field"><label for="customer">Customer</label><input id="customer" autocomplete="off" value="${esc(j.customer||j.desc||'')}" ${ro}></div>
         ${locked && j.contact ? `<div class="field"><label for="contact">Contact person</label><input id="contact" value="${esc(j.contact)}" ${ro}></div>` : ''}
         ${!locked ? `<div class="field"><label for="contactIn">Contact person (optional)</label><input id="contactIn" autocomplete="name" value="${esc(j.contact || '')}"></div>` : ''}
         ${!locked && !j.sched ? `<div class="field"><label for="taskIn">Kind of work</label><select id="taskIn">${UP_TASKS.map(x => `<option ${((j.task || 'Breakdown') === x) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="hint">Goes on the job card – you can still change it when the client signs.</span></div>
@@ -1111,7 +1124,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
   // client's inventory of a job (kept on the phone by the inventory tool): how many items still need a Safe / Unsafe mark
   function invLeft(k, i){ try { const sh = state.sheets[k]; const j = sh && sh.jobs[i]; if (!j) return {};
       const id = (k + '_' + (j.card || j.customer || j.desc || 'job')).replace(/[^\w\-]+/g, '_');
-      const all = JSON.parse(localStorage.getItem('bco-equipment') || '{}') || {}; const l = all[id] || Object.values(all).find(v => v && (v.also || []).includes(id)) || (j.sched ? Object.values(all).find(v => v && v.sched === j.sched) : null); const rows = (l && l.rows || []).filter(r => r.serial || r.desc);
+      const all = JSON.parse(localStorage.getItem('bco-equipment') || '{}') || {}; const l = BC.listOfJob(k, j, all); const rows = (l && l.rows || []).filter(r => r.serial || r.desc);
       return { total:rows.length, open:rows.filter(r => !(r.status === 'SAFE' || r.status === 'REFURB' || (r.status === 'UNSAFE' && String(r.reason || '').trim()))).length, so:(l && l.signoff && l.signoff.sig) ? l.signoff : null, loc:(l && l.location) || '' }; } catch(e){ return {}; } }
   // opening an inventory or report remembers where you were (e.g. a day in History), so coming back opens there again
   const PLACE = 'bco-ts-place';
@@ -1280,7 +1293,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
           <div class="field"><label for="sTime">Time (optional)</label><input ${ro} id="sTime" type="time" value="${esc(x.time||'')}"></div>
         </div>
         <div class="field"><label for="sCard">Job card no.</label><input ${ro} id="sCard" value="${esc(x.card)}"></div>
-        <div class="field"><label for="sCust">Customer</label><input ${ro} id="sCust" autocomplete="organization" value="${esc(x.customer)}"></div>
+        <div class="field"><label for="sCust">Customer</label><input ${ro} id="sCust" autocomplete="off" value="${esc(x.customer)}"></div>
         <div class="field"><label for="sContact">Contact person</label><input ${ro} id="sContact" autocomplete="name" value="${esc(x.contact||'')}" placeholder="e.g. Johan van Wyk"></div>
         ${x.todo ? todoBox(x.todo) : ''}
         <div class="field"><label for="sNotes">Notes (optional)</label><textarea ${ro} id="sNotes" rows="3" placeholder="e.g. Load test on 5 t hoist, ask for Johan">${esc(x.notes)}</textarea></div>
@@ -1459,7 +1472,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         ${tf('homeOut', 'Left home')}
         <div class="field"><label for="co_startKm">Odometer at home (km)</label><input id="co_startKm" data-cof="startKm" class="num" inputmode="numeric" value="${esc(c.startKm)}"></div></section>
       <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>2. THE JOB</h2>
-        <div class="field"><label for="co_customer">Customer</label><input id="co_customer" data-cof="customer" autocomplete="organization" value="${esc(c.customer)}"></div>
+        <div class="field"><label for="co_customer">Customer</label><input id="co_customer" data-cof="customer" autocomplete="off" value="${esc(c.customer)}"></div>
         <div class="field"><label for="co_card">Job no.</label><div style="display:flex;gap:6px"><input id="co_card" data-cof="card" autocomplete="off" placeholder="e.g. C125260N or DISTELL 01" value="${esc(c.card)}" style="flex:1;min-width:0;text-transform:uppercase">
           <button type="button" class="pastbtn" id="coName" style="flex:none">Client name 01</button></div>
           <span class="hint">No job card number at night or on a holiday? Use the client's name and a number – filled in for you when you arrive on site.</span></div>
@@ -2087,6 +2100,9 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     // signed on a paper job card: marked on the time sheet's job, so it leaves To sign and Admin shows "Signed on paper" (rule: README "Signed on paper")
     app.querySelectorAll('[data-wpaper]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.wpaper.split('|'), j = ((state.sheets[k] || {}).jobs || [])[Number(i)]; if (!j) return;
       j.paperSigned = { at:new Date().toISOString() }; saveSheet(k); render(); toast('Marked as signed on paper – ' + (j.card || j.customer || 'job')); });
+    app.querySelectorAll('[data-leftrm]').forEach(b => b.onclick = () => { const l = BC.eqLists()[b.dataset.leftrm]; if (!l) return render();
+      confirmBox('Remove the inventory of ' + (l.customer || 'this job') + (l.job ? ' (' + l.job + ')' : '') + ' and its reports? The office no longer sees them.', 'Remove', async () => { b.disabled = true; try { await BC.dropList(l); toast('Removed'); } catch(e){ console.error(e); toast('Could not remove it – try again'); } render(); }); });
+    app.querySelectorAll('[data-leftkeep]').forEach(b => b.onclick = () => { try { localStorage.setItem(LEFTK, JSON.stringify(leftKept().concat(b.dataset.leftkeep))); } catch(e){} render(); });
     app.querySelectorAll('[data-paperdone]').forEach(b => b.onclick = () => { const x = state.schedule[b.dataset.paperdone]; if (!x) return;
       confirmBox('Close ' + ([x.card, x.customer].filter(Boolean).join(' · ') || 'this job') + '? It is marked finished and signed on paper. Nothing goes on today\'s time sheet.', 'Close job', () => { paperClose(x); go('today'); toast('Job closed – signed on paper'); }); });
     app.querySelectorAll('[data-pym]').forEach(b => b.onclick = () => { state.payYm = b.dataset.pym; render(); });
@@ -2272,14 +2288,17 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       const fromTimes = () => { const a = minsOf(tA.value), f = minsOf(tF.value); if (a == null || f == null || f <= a || document.getElementById('tFinBox').style.visibility === 'hidden') return; state._hrs = Math.round((f - a) / 5) * 5 / 60; val.textContent = fmtHM(state._hrs); };
       if (tA && tF){ tA.onchange = fromTimes; tF.onchange = fromTimes; }
       const del = document.getElementById('delJob');
-      if (del) del.onclick = () => confirmBox('Delete job ' + (state.jobIdx+1) + '?', 'Delete job', () => {
-        const k = curKey(); const gone = state.sheets[k].jobs.splice(state.jobIdx,1)[0];
+      if (del) del.onclick = () => { const jd = state.sheets[curKey()].jobs[state.jobIdx], ld = jd && !jd.sched && !jd.internal ? BC.listOfJob(curKey(), jd) : null, sg = ld && ld.signoff && ld.signoff.sig, nd = ld ? (ld.rows || []).filter(r => r.serial || r.desc).length : 0;
+        confirmBox('Delete job ' + (state.jobIdx+1) + (jd && (jd.customer || jd.card) ? ' – ' + (jd.customer || jd.card) : '') + '?' + (sg ? ' The client signed it, so its inventory and reports stay.' : nd ? ' Its inventory (' + nd + (nd === 1 ? ' item' : ' items') + ') and reports are deleted too.' : ''), 'Delete job', () => {
+        const k = curKey(); if (ld && !sg) BC.dropList(ld).catch(e => console.error(e)); const gone = state.sheets[k].jobs.splice(state.jobIdx,1)[0];
         if (gone){ const sh = state.sheets[k]; sh.del = sh.del || {}; sh.del[gone.jid || BC.jobKey(gone, state.jobIdx)] = Date.now(); }
         if (gone && gone.sched && state.schedule[gone.sched]){ delete state.schedule[gone.sched].addedTo; delete state.schedule[gone.sched].done; saveSched(gone.sched); }
         saveSheet(k); if (state._jobBack){ state.activeDate = null; state._jobBack = null; go('history', { jobIdx:null }); return; } go('today', { jobIdx:null });
-      });
+      }); };
       const upFields = o => { const ti = document.getElementById('taskIn'), di = document.getElementById('todoIn'), ei = document.getElementById('emailIn'); if (ti) o.task = ti.value; if (di) o.todo = di.value.trim(); if (ei) o.email = ei.value.trim(); return o; };
       { const ti = document.getElementById('taskIn'), lb = document.getElementById('todoLab'); if (ti && lb) ti.onchange = () => { lb.textContent = /Breakdown/.test(ti.value) ? 'What is wrong?' : 'What to do'; }; }
+      const autoCard = name => { const base = name.toUpperCase().split(/\s+/)[0]; const used = new Set(); Object.values(state.sheets || {}).forEach(s => (s.jobs || []).forEach(x => used.add(String(x.card || '').toUpperCase()))); Object.values(state.callouts || {}).forEach(c => used.add(String(c.card || '').toUpperCase()));
+        let n = 1; while (used.has(base + ' ' + String(n).padStart(2, '0'))) n++; return base + ' ' + String(n).padStart(2, '0'); };
       jf.onsubmit = e => {
         e.preventDefault();
         const k = curKey(); const sh = state.sheets[k]; const err = document.getElementById('jobErr');
@@ -2291,8 +2310,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
           const nj = { card: jf.card.value.trim(), customer: jf.customer.value.trim(), contact: cIn ? cIn.value.trim() : '', order: (document.getElementById('orderIn') || {}).value ? document.getElementById('orderIn').value.trim() : '', site: (document.getElementById('siteIn') || {}).value ? document.getElementById('siteIn').value.trim() : '' };
           upFields(nj);
           // no job card on a client job (rule: README "Unplanned jobs"): the client's first name and a number, as on a callout (PACK 01) – so the card, the hours and Admin find it
-          if (!nj.card && nj.customer){ const base = nj.customer.toUpperCase().split(/\s+/)[0]; const used = new Set(); Object.values(state.sheets || {}).forEach(s => (s.jobs || []).forEach(x => used.add(String(x.card || '').toUpperCase()))); Object.values(state.callouts || {}).forEach(c => used.add(String(c.card || '').toUpperCase()));
-            let n = 1; while (used.has(base + ' ' + String(n).padStart(2, '0'))) n++; nj.card = base + ' ' + String(n).padStart(2, '0'); }
+          if (!nj.card && nj.customer) nj.card = autoCard(nj.customer);
           askOdo(k, 'Start ' + ([nj.card, nj.customer].filter(Boolean).join(' · ') || 'job'), odo => {
             sh.jobs = sh.jobs || [];
             sh.jobs.push(Object.assign(nj, { odo, arrOdo:odo, hrs:0, notes:'', done:false, startedAt:new Date().toISOString() }));
@@ -2304,6 +2322,9 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         if (needOdo && odo < Number(sh.firstOdo)){ err.textContent = 'That reading is lower than this morning\'s first reading (' + fmtKm(sh.firstOdo) + ' km). Check the number.'; return; }
         const oIn = document.getElementById('orderIn'), sIn = document.getElementById('siteIn');
         const job = { card: jf.card.value.trim(), customer: jf.customer.value.trim(), contact: cIn ? cIn.value.trim() : '', order: oIn ? oIn.value.trim() : '', site: sIn ? sIn.value.trim() : '', odo: needOdo ? odo : '', hrs: state._hrs, notes: jf.notes.value.trim(), done: !!state._done };
+        // the client was corrected: a number made from the old name (ROOIBERG 01) follows, unless a report already carries it
+        { const w = state.jobIdx != null ? sh.jobs[state.jobIdx] : null; if (w && !w.sched && !w.internal && job.customer && w.customer && job.card === w.card && BC.custKey(job.customer) !== BC.custKey(w.customer) && new RegExp('^' + w.customer.toUpperCase().split(/\s+/)[0].replace(/[^A-Z0-9]/g, '.') + ' \\d\\d$').test(String(w.card || '').toUpperCase())){
+            const l = BC.listOfJob(k, w); if (!(l && ((l.signoff && l.signoff.sig) || (l.rows || []).some(r => r.report && r.report.no)))) job.card = autoCard(job.customer); } }
         if (state.jobIdx != null){ const was = sh.jobs[state.jobIdx]; if (was && was.jid) job.jid = was.jid; if (was && was.internal){ job.internal = true; job.card = ''; } if (was && was.startedAt) job.startedAt = was.startedAt; if (was && was.arrOdo != null) job.arrOdo = was.arrOdo;
           if (was && was.sched){ Object.assign(job, { sched: was.sched, card: was.card || '', customer: was.customer || '', contact: was.contact || '' }); }
           if (was && !was.sched){ ['task', 'todo', 'email'].forEach(f => { if (was[f]) job[f] = was[f]; }); upFields(job); }
