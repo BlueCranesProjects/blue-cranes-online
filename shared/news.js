@@ -1,6 +1,11 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'23 Dec (B)', tech:[
+    '✍ History → To sign has a new button: No signature needed – for a short stop or a delivery nobody has to sign.' ], office:[
+    '📅 Jobs shows one week at a time, Monday to Sunday. Tap ‹ or › for another week. Older jobs: Show → All jobs, also older.',
+    '⏳ Planned jobs of last week that are not finished: a yellow button above the days shows them.',
+    '✍ A job a technician marked No signature needed says so in the list.' ] },
   { v:'23 Dec (A)', tech:[
     '✏️ Correct the client on an unplanned job and its inventory and reports change with it (until the client signed).',
     '🗑 Delete job now takes the job\'s inventory and reports away too – a signed job\'s stay. Left over from a job you deleted before? The Jobs screen asks: Remove or Keep.' ], office:[
