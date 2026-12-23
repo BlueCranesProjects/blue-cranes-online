@@ -261,7 +261,7 @@
       // closed by the office (✓ Close – done on paper): no more "Continue" on this phone
       if (j.status === 'done' && x.cont){ state.schedule[id] = x; paperClose(x, true); }
       // cleared by the office (signed on paper / no signature needed): off this phone's To sign list too
-      if (j.paperSigned) Object.keys(state.sheets).forEach(k => { let ch = false; (state.sheets[k].jobs || []).forEach(z => { if (z.sched === id && z.done && !z.cont && !z.paperSigned){ z.paperSigned = { at:j.paperSigned.at || new Date().toISOString() }; ch = true; } }); if (ch) saveSheet(k); });
+      if (j.paperSigned) Object.keys(state.sheets).forEach(k => { let ch = false; (state.sheets[k].jobs || []).forEach(z => { if (z.sched === id && z.done && !z.cont && !z.paperSigned){ z.paperSigned = Object.assign({ at:j.paperSigned.at || new Date().toISOString() }, j.paperSigned.none ? { none:true } : {}); ch = true; } }); if (ch) saveSheet(k); });
       // already started or finished (on this or another phone / tablet): it is on a time sheet, so no second "Start"
       if (!x.addedTo && !x.cont && (j.status === 'busy' || j.status === 'done')){ x.addedTo = j.sheetDate || j.date; x._sent = j.status; if (j.status === 'done') x.done = true; }
       state.schedule[id] = x; });
@@ -1179,7 +1179,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     const done = [].concat(C.map(r => [r, 'cr']), F.map(r => [r, 'fl']), M.map(r => [r, 'mc']), P.map(r => [r, 'pt']), T.map(r => [r, 'tp']), K.map(r => [r, 'ms']))
       .sort((a, b) => (a[1] === b[1] ? docN(a[0]) - docN(b[0]) : ORD[a[1]] - ORD[b[1]]))
       .map(([r, c]) => row(ic(c), (r.state.f.docno || 'Report') + ' · ' + typ(r), what(r, c), r.state.status === 'UNSAFE' ? '<span class="pill bad">UNSAFE</span>' : r.state.status === 'SAFE' ? '<span class="pill ok">SAFE</span>' : '', `data-jr="${c}" data-jid="${esc(r.id)}"`));
-    if (!inv.so && j.paperSigned) done.unshift(row(PEN, 'Client sign-off', 'Signed on paper', '<span class="go">Undo</span>', 'data-jpaper="1"'));
+    if (!inv.so && j.paperSigned) done.unshift(row(PEN, 'Client sign-off', j.paperSigned.none ? 'No signature needed' : 'Signed on paper', '<span class="go">Undo</span>', 'data-jpaper="1"'));
     if (inv.so){ const t = inv.so.at ? new Date(inv.so.at).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' }) : '';
       done.unshift(row(PEN, 'Client sign-off', 'Signed by ' + inv.so.name + (t ? ' · ' + t : '') + (inv.so.email ? (inv.so.mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ' · no email'), '<span class="pill ok">✓</span>', 'data-jsign="1"')); }
     if (!inv.open && inv.total) done.push(row(ICON.list, "Client's inventory", 'All ' + inv.total + ' items marked', '<span class="pill ok">✓</span>', 'data-jinv="1"'));
@@ -1400,12 +1400,13 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       </div>
       <div class="span">${state.histTab === 'sign' ? `<section class="card" style="border-left:5px solid var(--yellow)"><h2 style="margin:0">Waiting for the client's signature</h2>
           <span class="hint">Finished jobs the client hasn't signed yet (last 60 days, every month). Tap one: the sign-off opens with the job's details filled in – the client signs, you check the email and send it.</span></section>
-          <span class="hint" style="padding:0 4px">Signed on a paper job card? Tap <b>✓ Signed on paper</b> – the job leaves this list and the office sees "Signed on paper".</span>
+          <span class="hint" style="padding:0 4px">Signed on a paper job card? Tap <b>✓ Signed on paper</b>. A short stop or a delivery nobody has to sign? Tap <b>No signature needed</b>. The job leaves this list, its time sheet stays the same, and the office sees which one you chose.</span>
           ${ws.length ? ws.map(w => `<div class="job" style="flex-direction:column;align-items:stretch;gap:8px;cursor:default">
             <button type="button" data-wsign="${esc(w.k)}|${w.i}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px">
             <span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:15px;font-weight:700">${esc([w.j.card, w.j.customer || w.j.desc].filter(Boolean).join(' · '))}</span><span class="pill warn">Sign now ›</span></span>
             <span class="hint" style="color:var(--label)">${esc(niceDate(w.k))}${w.j.site ? ' · ' + esc(w.j.site) : ''}</span></button>
-            <button type="button" class="btn secondary" data-wpaper="${esc(w.k)}|${w.i}" style="height:40px;font-size:14px;border-width:1.5px">✓ Signed on paper</button></div>`).join('') : '<div class="empty">Every finished job is signed. 👍</div>'}`
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" data-wpaper="${esc(w.k)}|${w.i}" style="flex:1 1 140px;width:auto;min-height:44px;height:auto;padding:8px 6px;font-size:14px;border-width:1.5px">✓ Signed on paper</button>
+            <button type="button" class="btn secondary" data-wnone="${esc(w.k)}|${w.i}" style="flex:1 1 140px;width:auto;min-height:44px;height:auto;padding:8px 6px;font-size:14px;border-width:1.5px">No signature needed</button></div></div>`).join('') : '<div class="empty">Every finished job is signed. 👍</div>'}`
         : state.histTab === 'jobs' ? (historyJobs(keys) || '<div class="empty">No jobs in this month.</div>') : (keys.length || coHistoryRows(ym) || holDays(ym + '-01', ymEnd).length) ? coHistoryRows(ym) + keys.concat(holDays(ym + '-01', ymEnd).filter(k => !keys.includes(k)).map(k => 'H:' + k)).sort((x, y) => y.replace('H:', '').localeCompare(x.replace('H:', ''))).map(k=>{ if (k.startsWith('H:')) return holRows(k.slice(2)); const s = state.sheets[k]; const f = condFlags(s);
         const km = (s.lastOdo? Number(s.lastOdo):lastOdo(s)) - Number(s.firstOdo);
         let pill = s.status!=='submitted' ? '<span class="pill prog">In progress</span>' : f.x.length ? `<span class="pill bad">X · ${esc(f.x.join(', '))}</span>` : f.w.length ? `<span class="pill warn">W · ${esc(f.w.join(', '))}</span>` : '<span class="pill ok">All A</span>';
@@ -2098,6 +2099,8 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     app.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { state.histTab = b.dataset.htab; render(); });
     app.querySelectorAll('[data-wsign]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.wsign.split('|'); openReport(k, Number(i), 'SIGNOFF', true); });
     // signed on a paper job card: marked on the time sheet's job, so it leaves To sign and Admin shows "Signed on paper" (rule: README "Signed on paper")
+    app.querySelectorAll('[data-wnone]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.wnone.split('|'), j = ((state.sheets[k] || {}).jobs || [])[Number(i)]; if (!j) return;
+      j.paperSigned = { at:new Date().toISOString(), none:true }; saveSheet(k); render(); toast('No signature needed – ' + (j.card || j.customer || 'job')); });
     app.querySelectorAll('[data-wpaper]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.wpaper.split('|'), j = ((state.sheets[k] || {}).jobs || [])[Number(i)]; if (!j) return;
       j.paperSigned = { at:new Date().toISOString() }; saveSheet(k); render(); toast('Marked as signed on paper – ' + (j.card || j.customer || 'job')); });
     app.querySelectorAll('[data-leftrm]').forEach(b => b.onclick = () => { const l = BC.eqLists()[b.dataset.leftrm]; if (!l) return render();

@@ -396,6 +396,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Signed on paper (rule)
 - A job the client signed on a paper job card: on the phone, History → ✍ To sign → **✓ Signed on paper** on that job. It leaves the To sign list; nothing is emailed.
+- **No signature needed** (23 Dec 2026) next to it: a short stop or a delivery nobody signs (`paperSigned.none`); same effect, the office sees "No signature needed". The time sheet's hours and km stay.
 - It is marked on the technician's time sheet job (synced), so Admin → Jobs shows "✓ Signed on paper" on it. The job's page on the phone shows "Client sign-off: Signed on paper" with **Undo**, which puts it back on To sign.
 
 ## Inventory – manufacturer and description in capitals (rule)
