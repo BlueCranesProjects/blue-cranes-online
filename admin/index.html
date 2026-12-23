@@ -824,8 +824,13 @@
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn primary" id="reSave" style="width:auto">${it ? 'Save correction' : 'Add to the list'}</button><button class="btn secondary" id="reCancel" style="width:auto">Cancel</button>
         ${it ? `<span style="flex:1"></span><button class="btn secondary" id="reDel" style="width:auto;border-color:var(--bad);color:var(--bad)">Remove from the list</button>` : ''}</div>`; }
   // after repairs (rule: README "Client inventories – after repairs"): the office sets Safe / Unsafe with the repair date, job no and who repaired it
+  // who can be chosen as "Repaired by": everyone on the office's Technicians list (also paper jobs only: 'rec:<id>'), then app users who are not on it (user, 23 Dec)
+  const repTechs = () => { const usr = t => t.email ? (S.users || []).find(u => String(u.email || '').toLowerCase() === String(t.email).toLowerCase()) : null;
+    const l = (S.techs || []).filter(t => t.name).map(t => { const u = usr(t); return { uid:u ? u.uid : 'rec:' + t.id, name:t.name, lmi:String(t.lmi || '').trim(), sig:!!(t.sig || u) }; });
+    (S.users || []).forEach(u => { if (u.name && !l.some(x => x.uid === u.uid)) l.push({ uid:u.uid, name:u.name, lmi:'', sig:true }); });
+    return l.sort((a, b) => String(a.name).localeCompare(String(b.name))); };
   function repairFields(c, it){ const W = BC.rpWords((S.regEd && S.regEd.v && S.regEd.v.desc) || it.desc); const r = S.regEd.rp || (S.regEd.rp = { status:it.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:it.status === 'UNSAFE' ? (it.reason || '') : '', date:(it.repair && it.repair.date) || '', job:(it.repair && it.repair.job) || '', by:(it.repair && it.repair.by) || '', st0:it.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE' });
-    const techs = (S.users || []).filter(u => u.name).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const techs = repTechs(); if (r.by && !techs.some(x => x.uid === r.by)) techs.push({ uid:r.by, name:(it.repair && it.repair.byName) || 'No longer on the list', lmi:'', sig:true });
     return `<div style="margin-top:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px" id="rpBox">
       <b style="color:var(--navyDeep)">${W.title}</b><span class="hint">${esc(W.hint)}</span>
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
@@ -834,7 +839,7 @@
         <div class="field" style="flex:1;min-width:150px"><label for="rpDate">${W.on}</label><input id="rpDate" type="date" value="${esc(r.date || '')}" max="${esc(keyOf(new Date()))}"></div>
         <div class="field" style="flex:1;min-width:130px"><label for="rpJob">${W.job}</label><input id="rpJob" value="${esc(r.job || '')}" placeholder="e.g. C125400N" autocomplete="off" style="text-transform:uppercase"></div>
         ${BC.isNoRepair((S.regEd && S.regEd.v && S.regEd.v.desc) || it.desc) ? `<div class="field" style="flex:1;min-width:130px"><label for="rpNo">New item no</label><input id="rpNo" value="${esc((S.regEd.v && S.regEd.v.serial != null) ? S.regEd.v.serial : it.serial || '')}" autocomplete="off" style="text-transform:uppercase"></div><div class="field" style="flex:1;min-width:130px"><label for="rpMk">New manufacturer</label><input id="rpMk" value="${esc((S.regEd.v && S.regEd.v.make != null) ? S.regEd.v.make : it.make || '')}" autocomplete="off" style="text-transform:uppercase"></div>` : ''}
-        <div class="field" style="flex:1;min-width:170px"><label for="rpBy">${W.by}</label><select id="rpBy"><option value="">–</option>${techs.map(u => `<option value="${esc(u.uid)}" ${r.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div></div>`; }
+        <div class="field" style="flex:1;min-width:170px"><label for="rpBy">${W.by}</label><select id="rpBy"><option value="">–</option>${techs.map(u => `<option value="${esc(u.uid)}" ${r.by === u.uid ? 'selected' : ''}>${esc(u.name)}${u.lmi ? ' – LMI ' + esc(u.lmi) : ''}${u.sig ? '' : ' – no signature saved'}</option>`).join('')}</select></div></div></div>`; }
   // the repaired item's certificate: from the item's last certificate (or the item itself), dated the repair date, in the repairer's name
   // the repaired / replaced item's certificate source: its last certificate's job (or the item alone), one row SAFE on the repair date, in the repairer's name
   async function repairSrc(c, it){ const rp = it.repair; if (!S.regSrc) await buildReg(true);
@@ -846,8 +851,9 @@
       Object.assign(row, { id:row.id || 'rp1', status:'SAFE', reason:'', at:rp.date, t:Date.now(), repaired:rp.date });
       if (!row.prevTest && it.cert && it.cert.kind === 'lt' && it.cert.date){ const [yy, mm, dd] = it.cert.date.split('-'); row.prevTest = dd + '/' + mm + '/' + yy; }   // the test before the repair
       l.rows = [row]; l.date = rp.date; if (rp.job) l.job = rp.job; l.customer = l.customer || c.name; if (!BC.taskHasInv(l.task)) l.task = 'Load test'; delete l.signoff; delete l.gnames;
-      const u = (S.users || []).find(z => z.uid === rp.by), prof = u ? await profOf(u.uid) : null;
-      const tech = { name:(prof && prof.name) || rp.byName || (u && u.name) || '', signature:(prof && prof.signature) || '', lmi:u ? lmiFor(u.email) : '' }; l.tech = tech.name; l.techLmi = tech.lmi;
+      const rec = /^rec:/.test(rp.by || '') ? (S.techs || []).find(z => 'rec:' + z.id === rp.by) : null;   // on the Technicians list without an app account
+      const u = rec ? null : (S.users || []).find(z => z.uid === rp.by), prof = u ? await profOf(u.uid) : null, own = u ? techRecOf(u.email) : null;
+      const tech = { name:(rec && rec.name) || (prof && prof.name) || rp.byName || (u && u.name) || '', signature:(rec && rec.sig) || (prof && prof.signature) || (own && own.sig) || '', lmi:rec ? String(rec.lmi || '').trim() : u ? lmiFor(u.email) : '' }; l.tech = tech.name; l.techLmi = tech.lmi;
       const ut = u ? await utFor(u.uid, l, null) : null;
       return { l, row, tech, ut }; }
   async function repairCert(c, it, btn){ const rp = it.repair; if (!rp || it.status !== 'SAFE') return; const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
@@ -856,7 +862,7 @@
       try { const parts = await t.api.itemCertParts(l, tech, ut, [row.id]); if (!parts || !parts.length){ toast('This item has no certificate'); return; }
         const f = await t.api.mergeCerts(l, parts); if (!f) return;
         const file = { name:`Certificate_${String(c.name + '_' + (it.serial || it.desc || 'item') + '_' + BC.rpWords(it.desc).file + '_' + rp.date).replace(/[^\w.-]+/g, '_')}.pdf`, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), type:'application/pdf' };
-        if (isPhone()) return phoneFiles([file]); dlFile(file); toast('Certificate ' + BC.rpWords(it.desc).after); } finally { t.done(); } }
+        if (isPhone()) return phoneFiles([file]); dlFile(file); toast('Certificate ' + BC.rpWords(it.desc).after + (tech.name && !tech.signature ? ' – ' + tech.name + ' has no signature saved' : '')); } finally { t.done(); } }
     catch(e){ console.error(e); toast('Could not make the certificate: ' + (e && e.message || e)); }
     finally { btn.disabled = false; btn.textContent = old; } }
   // 🧹 Tidy descriptions (rule: README "Standard descriptions"): before → after for every item that is not standard yet; the office ticks what to change
@@ -892,7 +898,7 @@
   // ✎ Edit list (rule: README "Client inventories – edit like a job"): the client's list opens in the job's inventory page; Save there brings the changes back here as corrections
   function regEditOpen(c, site){ const items = c.items.filter(it => !site || it.site === site).slice().sort(regSort).map(it => ({ k:it.k, serial:it.serial || '', desc:it.desc || '', make:it.make || '', swl:it.swl || '', loc:it.loc || '', len:it.len || '', hol:it.hol || '', size:it.size || '', site:it.site || '', status:it.status || '', reason:it.reason || '', report:it.report || '', nf:it.nf || '', repair:it.repair || null }));
     const js = JSON.stringify(items); let h = 0; for (let i = 0; i < js.length; i++) h = (h * 31 + js.charCodeAt(i)) | 0;
-    try { localStorage.setItem('bco-regedit-in', JSON.stringify({ key:c.key, name:c.name, site:site || (c.sites.length === 1 ? c.sites[0] : ''), at:site + ':' + h, users:(S.users || []).filter(u => u.name).map(u => ({ uid:u.uid, name:u.name })), items })); } catch(e){ return toast('This list is too big to open on this computer'); }
+    try { localStorage.setItem('bco-regedit-in', JSON.stringify({ key:c.key, name:c.name, site:site || (c.sites.length === 1 ? c.sites[0] : ''), at:site + ':' + h, users:repTechs().map(u => ({ uid:u.uid, name:u.name, lmi:u.lmi, sig:u.sig })), items })); } catch(e){ return toast('This list is too big to open on this computer'); }
     try { sessionStorage.setItem('bco-admin-tab', 'clients'); } catch(e){}
     location.href = '../equipment/?reg=' + encodeURIComponent(c.key); }
   // the changes saved on the edit page: all in one write, as the office's corrections
@@ -1033,8 +1039,8 @@
           if (it && rp && (rp.status !== rp.st0 || rp.date !== (old.date || '') || rp.job !== (old.job || '') || rp.by !== (old.by || '') || (rp.status === 'UNSAFE' && rp.reason !== (it.reason || '')))){
             if (!rp.date) return warn('Fill in ' + BC.rpWords(o.desc || (it && it.desc)).date + '.');
             if (rp.status === 'UNSAFE' && !rp.reason) return warn('Say why it is still unsafe.');
-            const u = (S.users || []).find(z => z.uid === rp.by);
-            repair = { status:rp.status, reason:rp.status === 'UNSAFE' ? rp.reason : '', date:rp.date, job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' };
+            const u = repTechs().find(z => z.uid === rp.by);
+            repair = { status:rp.status, reason:rp.status === 'UNSAFE' ? rp.reason : '', date:rp.date, job:rp.job || '', by:rp.by || '', byName:u ? u.name : rp.by && rp.by === old.by ? old.byName || '' : '' };
             if (BC.isNoRepair(o.desc || it.desc)){ if (up(o.serial) !== up(it.serial) && it.serial) repair.oldNo = it.serial; if (up(o.make) !== up(it.make) && it.make) repair.oldMake = it.make; } } }
         if (it){ set = {}; Object.keys(o).filter(f => BC.REG_EDIT_FIELDS.includes(f)).forEach(f => { if (String(o[f]) !== String(it[f] || '')) set[f] = o[f]; }); if (!Object.keys(set).length && !repair){ S.regEd = null; render(); return; } }
         else { k = BC.regItemKey(o); if (c.items.some(x => x.k === k)) return warn('This item is already on the list.'); }

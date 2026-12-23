@@ -242,6 +242,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Client inventories – after repairs (rule)
 - ✎ Edit on a client's item has 🔧 After repairs: Condition Safe / Unsafe, Repaired on (required; today when the condition is changed), Repair job no, Repaired by (a technician) and, for Unsafe, why (required). Saved in the correction document as `repair: { status, reason, date, job, by, byName }`.
+- Repaired by (23 Dec): everyone on the Technicians list, also those without the app (saved as `rec:<id>`), then app users who are not on it (`repTechs`) – in ✎ Edit and in the big ✎ Edit list. The certificate takes their name, signature and LMI number from that list; with an own LMI number no understudy, else the understudy of the item's last certificate stays. Nobody's signature saved: the choice says so.
 - BC.applyRegEdits puts it on the item: status, reason (cleared when Safe), not condemned when Safe, resDate = repair date. A technician's job on a later day still wins.
 - The inventory shows "🔧 Repaired <date> · <technician> · job <no>". 📄 Repair cert (Safe items) makes the certificate from the item's last certificate's job (or the item alone): one item, status SAFE, test date = repair date, certificate number on the repair job no, in the chosen technician's name, signature and LMI, previous test date = the last test. 📄 Cert keeps giving the certificate of the last job; older ones come from the jobs themselves.
 
