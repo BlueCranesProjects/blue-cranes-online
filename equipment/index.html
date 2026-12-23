@@ -609,7 +609,8 @@
   const clientRows = l => (l.rows || []).filter(r => listed(r) && !notFound(l, r));
   function lineNos(l){ const m = new Map(); let n = 0;
     groupRows(clientRows(l).map(r => [r, 0])).forEach(([, rs]) => rs.forEach(([r]) => m.set(r.id || r, ++n))); return m; }
-  function certN(l, i){ const r = l.rows[i]; const n = lineNos(l).get(r.id || r); if (n) return n;
+  function certN(l, i){ const r = l.rows[i]; if (r.rpNo) return r.rpNo;   // a repair certificate: its own number on the repair job (Admin numberRepairs)
+    const n = lineNos(l).get(r.id || r); if (n) return n;
     const used = new Set(l.rows.map(x => x.cno).filter(Boolean)); let k = i + 1; if (used.has(k)) k = Math.max(...used) + 1; return k; }
   // a forklift / stacker report's certificate gets the number of its line on the inventory
   function flCertNo(l, st){ if (!l || !st || !st.f) return null; const rid = st._rid || st.f.docno || '';

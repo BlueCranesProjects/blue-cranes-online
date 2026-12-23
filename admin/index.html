@@ -561,13 +561,26 @@
   // what the technicians get: the clients and their items (not the office's list of removed items)
   const regShareList = () => S.reg.clients.filter(c => c.items.length).map(c => { const o = Object.assign({}, c); delete o.removed; return o; });
   // save one correction (newest wins per item), put it on top of the list again and share it with the technicians
+  // repair certificates are numbered per repair job: C125500N/1, /2 … (user, 23 Dec; rule: README "Client inventories – after repairs"). The number is kept
+  // with the repair, so it never changes when more items are repaired; it starts after the job's own certificates, if it has any.
+  const rpCore = j => String(j || '').toUpperCase().replace(/\s+/g, '').replace(/^C(?=\d)/, ''), rpKey = rp => rpCore(rp.job) || 'D' + rp.date;
+  const noTail = no => { const m = /\/(\d+)\s*$/.exec(String(no || '')); return m ? Number(m[1]) : 0; };
+  function numberRepairs(doc, prev){ const max = {}, up1 = (k, n) => { if (k && n > (max[k] || 0)) max[k] = n; }, P = (prev && prev.items) || {};
+    const ents = Object.entries(doc.items || {}).filter(([, e]) => e && e.repair && e.repair.date && !e.del), when = ([k, e]) => (P[k] && P[k].repair && P[k].at) || e.at || 0;
+    const put = (k, e, x) => { doc.items[k] = Object.assign({}, e, { repair:Object.assign({}, e.repair, x) }); up1(x.nj, x.n); };
+    ents.forEach(([k, e]) => { const o = P[k] && P[k].repair, kk = rpKey(e.repair); if (e.repair.n && e.repair.nj === kk) up1(kk, e.repair.n); else if (o && o.n && o.nj === kk) put(k, e, { n:o.n, nj:kk }); });
+    [doc, prev].forEach(d => Object.values((d && d.items) || {}).forEach(e => { if (e && e.repair && e.repair.n) up1(e.repair.nj, e.repair.n); }));   // also items removed or moved to another repair job: a number is never used twice
+    Object.values(S.regEditDocs || {}).forEach(d => { if (d && d.key !== doc.key) Object.values(d.items || {}).forEach(e => { if (e && e.repair && e.repair.n) up1(e.repair.nj, e.repair.n); }); });
+    if (S.regSrc) S.regSrc.forEach(x => { const j = rpCore(x && x.list && x.list.job); if (j && x.certs) x.certs.forEach(ci => up1(j, noTail(ci && ci.no))); });
+    ents.sort((a, b) => when(a) - when(b)).forEach(([k]) => { const e = doc.items[k], rp = e.repair, kk = rpKey(rp); if (rp.status !== 'UNSAFE' && !(rp.n && rp.nj === kk)) put(k, e, { n:(max[kk] || 0) + 1, nj:kk }); });
+    return doc; }
   async function saveRegEdit(c, k, patch){ S.tidyN = null;
     const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
-    doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+    doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
     const old = doc.items[k] || {};
     { const it = c.items.find(x => x.k === k); if (it && patch.set && patch.set.desc && it.desc && BC.descKey(it.desc) !== BC.descKey(patch.set.desc)) learnDesc(it.desc, patch.set.desc); }
     doc.items[k] = Object.assign({}, old, patch, { set:Object.assign({}, old.set || {}, patch.set || {}), at:Date.now(), by:window.Cloud.email(), name:meName() });
-    await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
+    numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render();
     regShareLatest(c.key); }
   // share with the technicians one at a time, always the newest list (two quick corrections can't arrive in the wrong order)
@@ -779,9 +792,9 @@
     btn.disabled = true; const msg = document.getElementById('taMsg'); let k = 0, bad = 0; const at = Date.now(), em = window.Cloud.email(), name = meName();
     for (const { c, patches } of by.values()){ k++; if (msg) msg.textContent = 'Saving ' + k + ' of ' + by.size + ' – ' + c.name + '…';
       try { const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
-        doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+        doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
         patches.forEach(([ik, set]) => { const old = doc.items[ik] || {}; doc.items[ik] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, set), at, by:em, name }); });
-        await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; } catch(e){ console.error(e); bad++; } }
+        numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; } catch(e){ console.error(e); bad++; } }
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes();
     [...by.keys()].forEach(key => regShareLatest(key));
     S.tidyAll = false; S.tidyAllOff = null; S.tidyN = null; S.tidyAllN = null; render();
@@ -850,6 +863,10 @@
       ['cr', 'mc', 'fl', 'pt', 'tp', 'ms', 'report', 'nf', 'noCert', 'refurb'].forEach(f => delete row[f]);
       Object.assign(row, { id:row.id || 'rp1', status:'SAFE', reason:'', at:rp.date, t:Date.now(), repaired:rp.date });
       if (!row.prevTest && it.cert && it.cert.kind === 'lt' && it.cert.date){ const [yy, mm, dd] = it.cert.date.split('-'); row.prevTest = dd + '/' + mm + '/' + yy; }   // the test before the repair
+      { let n = rp.n && rp.nj === rpKey(rp) ? rp.n : 0;   // repaired before the numbers were kept: the order they were saved in
+        if (!n){ const d = numberRepairs(JSON.parse(JSON.stringify(S.regEditDocs[c.key] || { key:c.key, items:{} }))), e = d.items[it.k]; n = (e && e.repair && e.repair.n) || 0; }
+        if (!rp.job && x) n = noTail(it.cert.no) || n;   // no repair job: the certificate number the item already had
+        if (n) row.rpNo = n; }
       l.rows = [row]; l.date = rp.date; if (rp.job) l.job = rp.job; l.customer = l.customer || c.name; if (!BC.taskHasInv(l.task)) l.task = 'Load test'; delete l.signoff; delete l.gnames;
       const rec = /^rec:/.test(rp.by || '') ? (S.techs || []).find(z => 'rec:' + z.id === rp.by) : null;   // on the Technicians list without an app account
       const u = rec ? null : (S.users || []).find(z => z.uid === rp.by), prof = u ? await profOf(u.uid) : null, own = u ? techRecOf(u.email) : null;
@@ -889,10 +906,10 @@
       <span class="hint">The changes are corrections on the client's list (✎ shows who and when); the technicians get the new names on their next job.</span></section>`; }
   async function saveRegEdits(c, patches){   // many corrections in one write
     const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
-    doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+    doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
     const at = Date.now(), by = window.Cloud.email(), name = meName();
     patches.forEach(([k, set]) => { const old = doc.items[k] || {}; doc.items[k] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, set), at, by, name }); });
-    await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
+    numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); render();
     regShareLatest(c.key); }
   // ✎ Edit list (rule: README "Client inventories – edit like a job"): the client's list opens in the job's inventory page; Save there brings the changes back here as corrections
@@ -907,13 +924,13 @@
     const c = S.reg && S.reg.clients.find(x => x.key === o.key) || { key:o.key, name:o.name, items:[], sites:[] };
     S.tab = 'clients'; S.regCust = o.key; render();
     try { S.tidyN = null; const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
-      doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+      doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
       const at = Date.now(), by = window.Cloud.email(), name = meName(), learn = [];
       o.patches.forEach(([k, p]) => { const old = doc.items[k] || {}; const it = c.items.find(x => x.k === k);
         if (it && p.set && p.set.desc && it.desc && BC.descKey(it.desc) !== BC.descKey(p.set.desc)) learn.push([it.desc, p.set.desc]);
         doc.items[k] = Object.assign({}, old, p, { set:Object.assign({}, old.set || {}, p.set || {}), at, by, name }); });
       if (learn.length) learnDesc(learn);
-      await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; localStorage.removeItem('bco-regedit-out');
+      numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; localStorage.removeItem('bco-regedit-out');
       S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render(); regShareLatest(c.key);
       toast('✓ ' + o.patches.length + ' change' + (o.patches.length === 1 ? '' : 's') + ' saved on ' + c.name + "'s list"); }
     catch(e){ console.error(e); toast('Could not save the changes – check the connection. They are kept; reopen Admin to try again.'); } }
@@ -3116,9 +3133,9 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       if (to !== '__keep' && items && items.length){ const by = new Map(); items.forEach(([c, it]) => { if (!by.has(c.key)) by.set(c.key, { c, ks:[] }); by.get(c.key).ks.push(it.k); });
         const at = Date.now(), em = window.Cloud.email(), name = meName();
         for (const { c, ks } of by.values()){ const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
-          doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); doc.items = Object.assign({}, doc.items);
+          doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
           ks.forEach(ik => { const old = doc.items[ik] || {}; doc.items[ik] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, { desc:to }), at, by:em, name }); });
-          await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; }
+          numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; }
         S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); [...by.keys()].forEach(key => regShareLatest(key)); }
       toast(to === '__keep' ? '✓ Kept as it is – ' + up(from) : '✓ ' + up(from) + ' → ' + to + (items && items.length ? ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : '')); render(); }
     catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); if (btn) btn.disabled = false; } }
