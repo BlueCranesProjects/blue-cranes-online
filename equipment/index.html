@@ -609,7 +609,8 @@
   const clientRows = l => (l.rows || []).filter(r => listed(r) && !notFound(l, r));
   function lineNos(l){ const m = new Map(); let n = 0;
     groupRows(clientRows(l).map(r => [r, 0])).forEach(([, rs]) => rs.forEach(([r]) => m.set(r.id || r, ++n))); return m; }
-  function certN(l, i){ const r = l.rows[i]; const n = lineNos(l).get(r.id || r); if (n) return n;
+  function certN(l, i){ const r = l.rows[i]; if (r.rpNo) return r.rpNo;   // a repair certificate: its own number on the repair job (Admin numberRepairs)
+    const n = lineNos(l).get(r.id || r); if (n) return n;
     const used = new Set(l.rows.map(x => x.cno).filter(Boolean)); let k = i + 1; if (used.has(k)) k = Math.max(...used) + 1; return k; }
   // a forklift / stacker report's certificate gets the number of its line on the inventory
   function flCertNo(l, st){ if (!l || !st || !st.f) return null; const rid = st._rid || st.f.docno || '';
@@ -923,12 +924,12 @@
         const rp = r.rp || {}, stCh = (r.status || '') !== (o.status || ''), whyCh = r.status === 'UNSAFE' && String(r.reason || '').trim() !== String(o.reason || '').trim(), rpCh = (rp.job || '') !== (o.rpJob || '') || (rp.by || '') !== (o.rpBy || '') || (stCh || whyCh) && (rp.date || '') !== (o.rpDate || '');
         let repair = null;
         if (stCh || whyCh || rpCh){ if (!rp.date) bad.push(name + ': fill in ' + BC.rpWords(r.desc).date + '.'); const u = regUsers(l).find(z => z.uid === rp.by);
-          repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:rp.date || '', job:rp.job || '', by:rp.by || '', byName:u ? u.name : '' };
+          repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:rp.date || '', job:rp.job || '', by:rp.by || '', byName:u ? u.name : rp.by && rp.by === o.rpBy ? o.rpByName || '' : '' };
           if (BC.isNoRepair(v.desc || o.desc)){ if (UP(v.serial) !== UP(o.serial) && o.serial) repair.oldNo = o.serial; if (UP(v.make) !== UP(o.make) && o.make) repair.oldMake = o.make; } }
         if (Object.keys(set).length || repair) out.push([r.k, Object.assign({ set, del:false }, repair ? { repair } : {})]); }
       else { const set = Object.assign({}, v, { site:l.location || '' }); Object.keys(set).forEach(f => { if (!set[f]) delete set[f]; });
         const k = BC.regItemKey(set); if (Object.values(l.orig || {}).some(x => x.k === k) && !keys.has(k)) bad.push(name + ' is already on the list.');
-        out.push([k, { set, add:true, del:false }].concat([])); if (r.status) out[out.length - 1][1].repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:(r.rp && r.rp.date) || today(), job:(r.rp && r.rp.job) || '', by:(r.rp && r.rp.by) || '', byName:'' }; } });
+        out.push([k, { set, add:true, del:false }].concat([])); if (r.status) out[out.length - 1][1].repair = { status:r.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE', reason:r.status === 'UNSAFE' ? String(r.reason || '').trim() : '', date:(r.rp && r.rp.date) || today(), job:(r.rp && r.rp.job) || '', by:(r.rp && r.rp.by) || '', byName:((regUsers(l).find(z => z.uid === (r.rp && r.rp.by))) || {}).name || '' }; } });
     Object.keys(l.orig || {}).forEach(k => { if (!keys.has(k) && !(l.rows || []).some(r => r.k === k && (r.serial || r.desc))) out.push([k, { del:true, why:'' }]); });
     return { out, bad }; }
   function regCard(l){ const d = regDiff(l), n = d.out.length;
@@ -943,7 +944,7 @@
       <div class="grid2"><div class="field"><label for="rpd${i}">${W.on}</label><input id="rpd${i}" type="date" data-rpd="${i}" value="${esc(rp.date || '')}" max="${today()}"></div>
       <div class="field"><label for="rpj${i}">${W.job}</label><input id="rpj${i}" data-rpj="${i}" value="${esc(rp.job || '')}" placeholder="e.g. C125400N" autocapitalize="characters" style="text-transform:uppercase"></div></div>
       ${BC.isNoRepair(r.desc) ? `<div class="grid2"><div class="field"><label for="rpn${i}">New item no</label><input id="rpn${i}" data-rpn="${i}" value="${esc(r.serial || '')}" autocapitalize="characters" style="text-transform:uppercase"></div><div class="field"><label for="rpm${i}">New manufacturer</label><input id="rpm${i}" data-rpm="${i}" value="${esc(r.make || '')}" autocapitalize="characters" style="text-transform:uppercase"></div></div>` : ''}
-      <div class="field"><label for="rpb${i}">${W.by}</label><select id="rpb${i}" data-rpb="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%"><option value="">–</option>${regUsers(l).map(u => `<option value="${esc(u.uid)}" ${rp.by === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div>`; }
+      <div class="field"><label for="rpb${i}">${W.by}</label><select id="rpb${i}" data-rpb="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%"><option value="">–</option>${regUsers(l).map(u => `<option value="${esc(u.uid)}" ${rp.by === u.uid ? 'selected' : ''}>${esc(u.name)}${u.lmi ? ' – LMI ' + esc(u.lmi) : ''}${u.sig === false ? ' – no signature saved' : ''}</option>`).join('')}${rp.by && o && rp.by === o.rpBy && !regUsers(l).some(u => u.uid === rp.by) ? `<option value="${esc(rp.by)}" selected>${esc(o.rpByName || 'No longer on the list')}</option>` : ''}</select></div></div>`; }
   function regBar(l){ const n = regDiff(l).out.length;
     return `<div class="bar" style="flex-direction:column;align-items:center;gap:6px"><div class="row" style="width:100%;max-width:560px;gap:8px"><button class="btn primary" id="regSave" style="flex:2" ${n ? '' : 'disabled'}>💾 Save ${n ? n + ' change' + (n === 1 ? '' : 's') : 'changes'}</button><button class="btn secondary" id="regUndo" style="flex:1" ${n ? '' : 'disabled'}>Undo all</button></div></div>`; }
   function regWire(l){
@@ -969,6 +970,7 @@
         return r; });
       l = { id, reg:true, paper:true, regKey:REG, customer:src.name, location:src.site || '', job:'', date:today(), srcAt:src.at, users:src.users || [], orig, rows };
       S.lists[id] = l; lsSave(); }
+    else l.users = src.users || [];   // changes not saved yet: the technicians as they are now
     S.cur = l; S.active = { paper:true, reg:true, date:today(), customer:l.customer, site:l.location }; S.profile = { name:'', signature:'', lmi:'' }; S.view = 'list'; render(); window.scrollTo(0, 0); }
   function contCard(l){
     const from = S.contNote || (S.active && l.date && l.date < S.active.date ? l.date : '');
