@@ -291,6 +291,7 @@
       if (fn && Date.now() - (fn.at || 0) < 15 * 60000 && state.sheets[fn.date] && (state.sheets[fn.date].jobs || [])[fn.idx]){ place = null; state.activeDate = fn.date === todayKey() ? null : fn.date; Object.assign(state, { view:'job', jobIdx:fn.idx, _finishing:true }); } } catch(e){}
     render(); if (place) setTimeout(() => window.scrollTo(0, place.y), 0);
     // What's new (rule: README "What's new"): once after an update; not inside Admin's hidden helper page
+    if (!/[?&]embed=1/.test(location.search)) setTimeout(sendWaitingMail, 25000);
     if (!/[?&]embed=1/.test(location.search)) setTimeout(() => { if (window.BC_showNews) window.BC_showNews('tech', 'bco-news-seen-tech'); }, 1500);
     // cloud.js is a module, so it runs after this script: wait for the page to finish loading first
     if (!window.Cloud && document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once:true }));
@@ -318,6 +319,13 @@
 
   // the other device may have done work: fetch the day sheets and jobs again and combine them with this phone's copy
   let pulling = false;
+  // a client's email that did not go at the sign-off (page closed, no signal): the inventory page, hidden, sends it (rule: README "Client email after sign-off")
+  let mailFrame = null;
+  function sendWaitingMail(){ if (mailFrame || !state.cloudOn || document.visibilityState !== 'visible') return;
+    let due = false; try { due = Object.values(JSON.parse(localStorage.getItem('bco-equipment') || '{}') || {}).some(l => { const so = l && l.signoff; return so && so.email && so.mail === 'waiting' && (so.mailTries || 0) < 3 && !(so.mailTry && Date.now() - Date.parse(so.mailTry) < (so.mailTries ? 6 * 3600000 : 300000)); }); } catch(e){}
+    if (!due) return; const fr = mailFrame = document.createElement('iframe'), end = to => { if (mailFrame !== fr) return; mailFrame = null; fr.remove(); if (to) toast('✓ Reports emailed to ' + to); };
+    fr.src = '../equipment/?embed=1'; fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; fr.style.cssText = 'position:fixed;left:-9999px;top:0;width:400px;height:800px;border:0;visibility:hidden'; document.body.appendChild(fr);
+    let n = 0; const t = setInterval(() => { const w = fr.contentWindow; if (w && w.BCE && w.BCE.retryMail && w.Cloud){ clearInterval(t); w.BCE.retryMail().then(end, () => end()); } else if (++n > 200){ clearInterval(t); end(); } }, 100); setTimeout(() => end(), 180000); }
   async function pullCloud(){
     if (!db || !uid || pulling) { if (window.BC) BC.syncDone(); return; } pulling = true;
     try {

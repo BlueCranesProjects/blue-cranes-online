@@ -1386,6 +1386,7 @@
         try { say('Making the PDFs…'); const files = await clientFiles(l, say); pre = { files, m:mailText(l, files) }; } catch(e){ console.error(e); }
         { const bb = document.getElementById('busyBox'); if (bb) bb.remove(); }
         if (pre){ l.signoff = prev; const ok = await checkMail(so.email, pre); if (!ok){ toast('Not sent – change what you need, then Sign & finish again'); return; } l.signoff = so; }
+        so.mailTry = new Date().toISOString(); so.mailErr = 'the app was closed before the email was confirmed';   // cleared when it is sent: a page closed while sending no longer looks like "never tried"
         done();
         let r = 'failed'; try { say('Sending…'); r = await mailJob(l, say, pre); } catch(e){ console.error(e); try { l.signoff.mailErr = 'stopped: ' + String(e && e.message || e).slice(0, 80); saveList(l, true); } catch(_){} }
         const bb = document.getElementById('busyBox'); if (bb) bb.remove();
@@ -1456,16 +1457,17 @@
   // Making the PDFs is heavy for a phone: an attempt is saved BEFORE it starts, so a phone that restarts the page in the middle
   // doesn't start it again at once (which kept reloading the page). At most 3 tries, 6 hours apart, one job per visit;
   // after that, or once the office has sent it (Admin → Email → Send now), the phone leaves it.
-  async function retryMail(){ if (mailRetrying || !cloudOK() || S.view !== 'list') return; mailRetrying = true;
+  // hidden: called by the time sheet (BCE.retryMail), so an email also goes without opening an inventory (24 Dec). A try cut off at the sign-off itself waits 5 minutes, not 6 hours.
+  async function retryMail(hidden){ if (mailRetrying || !cloudOK() || (S.view !== 'list' && hidden !== true)) return; mailRetrying = true; let sentTo = '';
     try { let jobs = null; try { jobs = Cloud.myJobs ? await Cloud.myJobs() : null; } catch(e){}
       for (const l of Object.values(S.lists || {})){ const so = l && l.signoff; if (!so || !so.email || so.mail !== 'waiting') continue;
         const jb = jobs && l.sched && /^A_/.test(l.sched) ? jobs.find(j => j.id === l.sched.slice(2)) : null;
         if (jb && jb.mailSentAt){ so.mail = 'sent'; so.mailAt = jb.mailSentAt; so.mailBy = 'office'; saveList(l, true); continue; }
         if ((so.mailTries || 0) >= 3) continue;
-        if (so.mailTry && Date.now() - Date.parse(so.mailTry) < 6 * 3600000) continue;
+        if (so.mailTry && Date.now() - Date.parse(so.mailTry) < (so.mailTries ? 6 * 3600000 : 300000)) continue;
         so.mailTry = new Date().toISOString(); so.mailTries = (so.mailTries || 0) + 1; saveList(l, true); await new Promise(r => setTimeout(r, 1500));
-        const r = await mailJob(l); if (r === 'sent'){ toast('✓ Reports emailed to ' + so.email); if (S.view === 'signoff' && S.cur === l) render(); } break; } }
-    catch(e){ console.error('mail retry', e); } finally { mailRetrying = false; } }
+        const r = await mailJob(l); if (r === 'sent'){ sentTo = so.email; toast('✓ Reports emailed to ' + so.email); if (S.view === 'signoff' && S.cur === l) render(); } break; } }
+    catch(e){ console.error('mail retry', e); } finally { mailRetrying = false; } return sentTo; }
   // the signed card as a PDF, laid out like the paper Technicians Report and Time Card
   async function timeCardDoc(l){
     await ensurePdf(); const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
@@ -2471,7 +2473,8 @@
   // ---------- start ----------
   // opened hidden by the Admin page: only offer the certificate maker
   if (new URLSearchParams(location.search).get('embed') === '1'){
-    window.BCE = { certIdx: l => (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; }),
+    window.BCE = { retryMail: async () => { if (!(window.Cloud && Cloud.ready)) return ''; await Cloud.ready; if (!cloudOK()) return ''; lsLoad(); S.profile = BC.cachedProfile(); return retryMail(true); },
+      certIdx: l => (l.rows || []).map((r, i) => i).filter(i => { const r = l.rows[i]; return certItemOf(l, r) && !r.noCert && r.status && r.status !== 'REFURB'; }),
       certDoc: (l, idx, tech, ut) => certDoc(l, idx, { tech, ut: ut || null, noSave:true }), listDoc: l => listDoc(l), listXlsx: l => listXlsx(l), quoteDoc: (l, techName) => quoteDoc(l, { techName }), timeCard: l => l && l.signoff && l.signoff.card ? timeCardDoc(l) : null,
       // a job the client has not signed (rule: README "Job card – Admin download"): the card as the sign-off screen would fill it in, without the client's name and signature
       draftCard: (l, sheets, tech) => { const t = taskOf(l), type = CARD_TYPES.includes(t) ? t : 'Inspection', order = String(l.order || '').trim(), on = type !== DELIV && autoTime(l, type, order);

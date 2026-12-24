@@ -22,7 +22,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('Needs attention: the callout\'s email is waiting', /1 email not sent yet/.test(att), att.replace(/\s+/g, ' ').slice(0, 200));
   await a.evaluate(() => { const b = [...document.querySelectorAll('[data-tab]')].find(x => /settings|⚙/i.test(x.textContent)); if (b) b.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="mail"]'); await a.waitForTimeout(2000);
   const main = await a.innerText('main');
-  check('Email tab lists the callout: client, job no, Waiting to johan@…', /Distell Stellenbosch/.test(main) && /DISTELL 01/.test(main) && /Waiting.*johan@distell\.co\.za/.test(main), (main.match(/Distell.*\n?.*/) || [''])[0]);
+  check('Email tab lists the callout: client, job no, email not sent yet to johan@…', /Distell Stellenbosch/.test(main) && /DISTELL 01/.test(main) && /Email not sent yet.*johan@distell\.co\.za/.test(main), (main.match(/Distell.*\n?.*/) || [''])[0]);
   if (SH) await a.screenshot({ path:SH + '/co-email.png' });
   await a.click('[data-mailnow="co|u-tiaanbccoza|co1"]'); await a.waitForSelector('#ckSend', { timeout:30000 }).catch(() => {});
   const box = await a.innerText('.xbox').catch(() => '');
