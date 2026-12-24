@@ -27,7 +27,7 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'full-'));
   const unzip = async (d, name) => { const fp = path.join(OUT, name); await d.saveAs(fp); const dir = fs.mkdtempSync(path.join(OUT, 'x-')); execFileSync('unzip', ['-q', fp, '-d', dir]); return dir; };
   // 1. Admin → Export → Full backup now
   { const { ctx, p, errs, dls } = await run('admin/', false);
-    await p.click('[data-tab="techs"]').catch(() => {}); await p.waitForTimeout(400); await p.click('[data-tab="export"]').catch(() => {}); await p.waitForTimeout(1200);
+    await p.click('button.gear').catch(() => {}); await p.waitForTimeout(400); await p.click('[data-tab="export"]').catch(() => {}); await p.waitForTimeout(1200);
     const t0 = await p.innerText('main'); check('Admin shows the full backup line (none yet) and the button', /Full backup \(everything in the app\):\s*none yet/.test(t0) && await p.locator('#bkFull').count() === 1);
     await p.click('#bkFull'); for (let i = 0; i < 40 && !dls.length; i++) await p.waitForTimeout(250);
     const d = dls.find(x => /^BC-FULL-BACKUP_\d{4}-\d{2}-\d{2}\.zip$/.test(x.suggestedFilename()));
@@ -59,7 +59,7 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'full-'));
     delete DB['jobs/J-7002']; delete DB['users/u-tiaanbccoza/items/sheet-2026-12-01']; delete DB['office/reg-edit-kwv-x'];
     DB['jobs/J-7001'].status = 'changed-after-backup';
     const { ctx, p, errs } = await run('admin/', false);
-    await p.click('[data-tab="techs"]').catch(() => {}); await p.waitForTimeout(400); await p.click('[data-tab="export"]').catch(() => {}); await p.waitForTimeout(1200);
+    await p.click('button.gear').catch(() => {}); await p.waitForTimeout(400); await p.click('[data-tab="export"]').catch(() => {}); await p.waitForTimeout(1200);
     await p.setInputFiles('#rsFile', zipPath); await p.waitForTimeout(1200);
     let t = await p.innerText('#rsCard'); check('restore: shows what is in the backup', /In it: 2 jobs/.test(t) && /saved items/.test(t), t.replace(/\n/g, ' | ').slice(0, 200));
     await p.click('#rsCheck'); await p.waitForTimeout(2500); t = await p.innerText('#rsCard');

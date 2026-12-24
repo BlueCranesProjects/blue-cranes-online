@@ -66,6 +66,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Admin layout (rule)
 
+- **Admin – Settings (rule, 24 Dec 2026):** the order is Admins (owner only), Technicians, Email, Descriptions, **Backup** (was Export: backups, find jobs to export, Excel), Print run. ⚙ opens the first one. No search bar on the Settings pages – it stays on Jobs, Client inventories, Paper jobs and Supply equipment. **Print run is hidden until it is in use** (`printOn`, `settings/print`), also in Needs attention: it comes back for every admin the first time the office computer's print program opens Admin (?printrun=auto); `admin/?printrun=1` opens the page to set it up.
 - Main tabs: **Jobs** (schedule, ＋ New job, ⬆ New job from client's file, ⬆ Add inventory per job), **Client inventories**, **Paper jobs**, **Print run**, **Export** (backup reminder only here; a red dot on Export when a backup is due), and **⚙ Settings** with Technicians, Email and Admins (owner only).
 - Admin opens on Jobs.
 

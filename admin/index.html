@@ -162,7 +162,7 @@
   // ?backup=auto: opened by the office computer's daily backup program (05:45) – save yesterday's jobs as a zip in Downloads
   const AUTOBACKUP = (() => { try { return new URLSearchParams(location.search).get('backup') === 'auto'; } catch(e){ return false; } })();
   const VIEWK = 'bco-admin-view'; const savedView = (() => { try { return JSON.parse(sessionStorage.getItem(VIEWK) || '{}') || {}; } catch(e){ return {}; } })();
-  const S = { tab:AUTOPRINT ? 'print' : AUTOBACKUP ? 'export' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invJob:'', invSite:'', invCust:'', invSkip:[], nj:{ sign:'1' }, invProg:{} };
+  const S = { printCfg:{ on:(() => { try { return localStorage.getItem('bco-print-on') === '1'; } catch(e){ return false; } })() }, tab:/[?&]printrun=/.test(location.search) ? 'print' : AUTOBACKUP ? 'export' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invJob:'', invSite:'', invCust:'', invSkip:[], nj:{ sign:'1' }, invProg:{} };
   const nameOf = email => { const e = String(email || '').toLowerCase(), t = (S.techs || []).find(x => String(x.email || '').toLowerCase() === e && x.name); if (t) return t.name;
     const u = (S.users || []).find(x => String(x.email || '').toLowerCase() === e); return u ? (u.name || email) : ''; };
 
@@ -1096,10 +1096,17 @@
   function head(){ return `<header><img src="../icons/logo.png" alt="Blue Cranes" style="width:44px;height:44px;border-radius:50%;background:#fff;object-fit:contain">
       <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><button type="button" id="newsBtn" title="What's new in the app" aria-label="What's new" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:6px 10px;font-size:18px;line-height:1;font-weight:700;font-family:inherit;margin-right:8px;cursor:pointer">🆕</button><a href="../?home=1" style="border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px;white-space:nowrap">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
       <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs'],['supply','Supply equipment']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
-        <button data-tab="${backupDue() && !SETTINGS.includes(S.tab) ? 'export' : 'techs'}" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings${backupDue() ? ' – backup due' : ''}" title="${backupDue() ? 'Backup due – open Settings → Export to back up' : 'Settings'}">⚙<span class="gtxt"> Settings</span>${backupDue() ? ' <span class="dot"></span><span class="gtxt" style="color:var(--bad);font-size:12px;font-weight:800">Backup due</span>' : ''}</button></nav>
-      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],['print','Print run'],['export','Export'],['descs','Descriptions'],...(S.owner ? [['admins','Admins']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : ''}${gSearch()}`; }
+        <button data-tab="${backupDue() && !SETTINGS.includes(S.tab) ? 'export' : S.owner ? 'admins' : 'techs'}" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings${backupDue() ? ' – backup due' : ''}" title="${backupDue() ? 'Backup due – open Settings → Backup' : 'Settings'}">⚙<span class="gtxt"> Settings</span>${backupDue() ? ' <span class="dot"></span><span class="gtxt" style="color:var(--bad);font-size:12px;font-weight:800">Backup due</span>' : ''}</button></nav>
+      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[...(S.owner ? [['admins','Admins']] : []),['techs','Technicians'],['mail','Email'],['descs','Descriptions'],['export','Backup'],...(printOn() ? [['print','Print run']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : gSearch()}`; }   // no search bar on the Settings pages (user, 24 Dec)
   // one search box for everything (rule: README "Admin – search"): jobs (job card – with or without C / N / Q –, client, order nr, site),
   // client inventories (client names) and their items (item no, description, report no); each result opens where it is
+  // Print run: hidden until it is in use (user, 24 Dec; rule: README "Admin – Settings"). The office computer's print program (?printrun=auto) switches it on for every admin (settings/print);
+  // ?printrun=1 opens the page to set it up.
+  const PRINTASK = (() => { try { return new URLSearchParams(location.search).has('printrun'); } catch(e){ return false; } })();
+  const printOn = () => PRINTASK || !!(S.printCfg && S.printCfg.on);
+  async function loadPrintOn(){ const C = window.Cloud; try { if (C.getSetting) S.printCfg = (await C.getSetting('print')) || {}; } catch(e){ S.printCfg = S.printCfg || {}; }
+    try { localStorage.setItem('bco-print-on', S.printCfg.on ? '1' : ''); } catch(e){}
+    if (AUTOPRINT && !S.printCfg.on && C.setSetting){ S.printCfg = { on:true, at:new Date().toISOString() }; try { await C.setSetting('print', S.printCfg); } catch(e){} } }
   const gKey = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
   const gCore = v => gKey(v).replace(/^C(?=\d)/, '').replace(/(\d)[NQ]$/, '$1');
   function gSearch(){ const q = String(S.gq || ''), k = gKey(q), kc = gCore(q);
@@ -1119,7 +1126,7 @@
     return box + `<div id="gres" style="max-width:1100px;width:100%;margin:6px auto 0;padding:0 16px;box-sizing:border-box;align-self:stretch"><div style="border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;max-height:60vh;overflow-y:auto">
       ${out || `<div style="padding:12px" class="hint">${busy ? 'Looking in the client inventories…' : 'Nothing found for “' + esc(q) + '”.'}</div>`}${out && busy ? '<div style="padding:8px 12px" class="hint">Still looking in the client inventories…</div>' : ''}</div></div>`; }
   const UPS = v => String(v || '').toUpperCase();
-  const SETTINGS = ['techs', 'mail', 'print', 'export', 'descs', 'admins'];   // Print run and Export live under ⚙ Settings
+  const SETTINGS = ['admins', 'techs', 'mail', 'descs', 'export', 'print'];   // 'export' is called Backup
   const backupDue = () => { const n = backupDays(); return n == null || n >= 7; };
   function vLoad(){
     const p = S.preview; const ok = p ? p.filter(r => !r.errs.length) : [];
@@ -1288,7 +1295,7 @@
     // ⏳ busy for more than 3 days (user, 21 Dec): a job carried on and never finished – finish it on the phone, or ✓ Close – done on paper
     const lastDay = j => [j.date, j.sheetDate].concat(j.parts || []).filter(Boolean).sort().pop() || '', old3 = keyOf(new Date(Date.now() - 3 * 864e5));
     const stuck = (S.jobs || []).filter(j => !j.unplanned && !j.internal && j.status === 'busy' && lastDay(j) && lastDay(j) < old3);
-    const mail = real.concat((S.jobs || []).filter(j => j.unplanned && !j.internal && (j.date || '') >= from)).filter(j => mailState(j) === 'waiting').concat(coJobs().filter(j => j.date >= from && mailState(j) === 'waiting')), lt = real.filter(ltMissing), print = waitingPrint();
+    const mail = real.concat((S.jobs || []).filter(j => j.unplanned && !j.internal && (j.date || '') >= from)).filter(j => mailState(j) === 'waiting').concat(coJobs().filter(j => j.date >= from && mailState(j) === 'waiting')), lt = real.filter(ltMissing), print = printOn() ? waitingPrint() : [];
     return { unsigned, stuck, mail, lt, print, backup:backupDue(), n:unsigned.length + stuck.length + mail.length + lt.length + (print.length ? 1 : 0) + (backupDue() ? 1 : 0) }; }
   // phone: Needs attention buttons grow with their text instead of overlapping (rule: README "Admin – needs attention")
   if (!document.getElementById('attCss')){ const st = document.createElement('style'); st.id = 'attCss'; st.textContent = '#attCard .attb .x{height:auto;min-height:40px;white-space:normal;line-height:1.25;padding:7px 12px;text-align:left;max-width:100%}#attCard .attb .hint{flex-basis:100%}'; document.head.appendChild(st); }
@@ -1296,14 +1303,14 @@
     const a = attention(), jl = (list, act) => list.slice(0, 6).map(j => `<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gojob="${esc(j.id)}" title="${esc(act)}">${esc(j.customer || 'Job')} · ${esc(j.card || '–')} · ${esc(shortDay(j.sheetDate || j.date))}</button>`).join(' ') + (list.length > 6 ? ` <span class="hint">+ ${list.length - 6} more</span>` : '');
     const line = (icon, text, body) => `<div class="att" style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1 1 240px"><b>${icon} ${text}</b></span><span class="attb" style="display:flex;gap:6px;flex-wrap:wrap;flex:1 1 300px;min-width:0">${body}</span></div>`;   // a narrow phone: the buttons go under the text, full width
     const badL = S.chkBad ? '<span class="hint" style="font-size:14px">⚠ Some signatures could not be read just now (weak signal) – tap ↻ to check again.</span>' : '';
-    if (!a.n) return badL ? `<section class="card" id="attCard" style="padding:12px 16px">${badL}</section>` : `<section class="card" id="attCard" style="padding:12px 16px"><b style="color:var(--ok)">✓ Nothing needs attention</b> <span class="hint">– every finished job is signed, emailed and printed.</span></section>`;
+    if (!a.n) return badL ? `<section class="card" id="attCard" style="padding:12px 16px">${badL}</section>` : `<section class="card" id="attCard" style="padding:12px 16px"><b style="color:var(--ok)">✓ Nothing needs attention</b> <span class="hint">– every finished job is signed${printOn() ? ', emailed and printed' : ' and emailed'}.</span></section>`;
     return `<section class="card" id="attCard" style="border:2px solid #F5B826"><h2 style="margin:0">Needs attention <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${a.n}</span></h2>
       ${a.lt.length ? line('⚠', a.lt.length + (a.lt.length === 1 ? ' job has' : ' jobs have') + ' reports but no Load test', jl(a.lt, 'Open the job – ＋ Add Load test is on it')) : ''}
       ${a.stuck.length ? line('⏳', a.stuck.length + (a.stuck.length === 1 ? ' job' : ' jobs') + ' busy for more than 3 days', jl(a.stuck, 'Open the job – ✓ Close – done on paper is on it') + ' <span class="hint" style="align-self:center">– finish it on the phone, or ✓ Close – done on paper if the client signed a paper job card</span>') : ''}
       ${a.unsigned.length ? line('✍', a.unsigned.length + ' not signed by the client', jl(a.unsigned, 'Open the job') + ' <button class="x" id="sgClear" style="border-color:var(--ok);color:var(--ok)">✓ Clear these…</button> <span class="hint" style="align-self:center">– the technician gets the signature from History → To sign. Signed on paper, or no signature needed? Tap Clear these.</span>') : ''}
       ${a.mail.length ? line('✉', a.mail.length + (a.mail.length === 1 ? ' email' : ' emails') + ' not sent yet', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="mail">Open Settings → Email</button>') : ''}
       ${a.print.length ? line('🖨', a.print.length + (a.print.length === 1 ? ' finished job' : ' finished jobs') + ' not printed yet', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="print">Open the Print run</button>') : ''}
-      ${a.backup ? line('💾', 'A backup is due', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="export">Open Export – back up now</button>') : ''}${badL}</section>`; }
+      ${a.backup ? line('💾', 'A backup is due', '<button class="x" style="border-color:var(--navy);color:var(--navyDeep)" data-gotab="export">Open Backup – back up now</button>') : ''}${badL}</section>`; }
   function progLine(j, d){ d = d || j.date; const g = S.invProg[j.id], td = tsDateFor(j, d);
     // one time sheet per technician per day (rule: README "Admin – one time sheet per day"): the button sits on that technician's first job of the day
     const tsKey = String(j.tech || '').toLowerCase() + '|' + td, tsSeen = S._tsSeen && S._tsSeen.has(tsKey);
@@ -2152,7 +2159,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   let NAVON = false;
   const blankEd = () => ({ date:keyOf(new Date()), time:'', task:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'', todo:'' });
   const NAV = BC.viewHistory({ snap: () => ({ tab:S.tab || 'load', editJob:S.editJob || null, regCust:S.tab === 'clients' ? (S.regCust || null) : null }),
-    restore: s => { if (S.tab === 'clients' && S.regCust && !s.regCust && s.tab === 'clients'){ S._regRestore = true; S.regEd = null; } S.tab = s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
+    restore: s => { if (S.tab === 'clients' && S.regCust && !s.regCust && s.tab === 'clients'){ S._regRestore = true; S.regEd = null; } S.tab = s.tab === 'print' && !printOn() ? 'techs' : s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
       if (!s.editJob) S.editJob = null;
       else if (s.editJob === '__new'){ if (S.editJob !== '__new') S.ed = blankEd(); S.editJob = '__new'; }
       else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; S.editJob = j.id; } else S.editJob = null; }
@@ -2769,7 +2776,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       <div class="row" style="justify-content:space-between;align-items:center;gap:10px">${paperShareCard()}
         ${formOpen ? '' : '<button class="btn primary" id="pjNewOpen" style="width:auto">＋ New paper job</button>'}</div>
       ${formOpen ? `<section class="card"><div class="row" style="justify-content:space-between"><h2>📝 New paper job</h2><button class="x" id="pjNewClose" style="border-color:var(--navy);color:var(--navyDeep)">✕ Close</button></div>
-        <span class="hint">For a job done on paper: fill in the inventory and the app makes the inventory list, certificates (technician's name, signature and the paper job's date) and equipment for quote. Not in the print run or exports – download here.</span>
+        <span class="hint">For a job done on paper: fill in the inventory and the app makes the inventory list, certificates (technician's name, signature and the paper job's date) and equipment for quote. Not in the Backup exports – download here.</span>
         <div class="field"><label for="pjTech">Technician who did the job</label><select id="pjTech" data-pj="tech"><option value="">Choose the technician…</option>${(S.techs || []).map(t => `<option value="rec:${esc(t.id)}" ${'rec:' + t.id === n.tech ? 'selected' : ''}>${esc(t.name)}${t.lmi ? ' – LMI ' + esc(t.lmi) : ''}${t.email ? ' – ' + esc(t.email) : ''}</option>`).join('')}${S.users.filter(u => !techRecOf(u.email)).map(u => `<option value="${esc(u.uid)}" ${u.uid === n.tech ? 'selected' : ''}>${esc(u.name || u.email)} – ${esc(u.email)}</option>`).join('')}</select>
           <span class="hint">Not in the list, or the LMI number is missing? Add or change it under <b>Technicians</b>.</span></div>
         <div class="row"><div class="field"><label for="pjJob">Job number</label><input id="pjJob" data-pj="job" value="${esc(n.job)}" placeholder="e.g. 7101" autocomplete="off"></div>
@@ -2935,7 +2942,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       <div class="row" style="justify-content:space-between;align-items:center;gap:10px">${paperShareCard()}
         ${formOpen ? '' : '<button class="btn primary" id="suNewOpen" style="width:auto">＋ New supply</button>'}</div>
       ${formOpen ? `<section class="card"><div class="row" style="justify-content:space-between"><h2>📦 New supply</h2><button class="x" id="suNewClose" style="border-color:var(--navy);color:var(--navyDeep)">✕ Close</button></div>
-        <span class="hint">New equipment supplied to a client: it gets its own job number and certificates (the same certificates and rules as every job) and is added to the client's inventory. No report, time sheet or client sign-off. Not in the print run – download here.</span>
+        <span class="hint">New equipment supplied to a client: it gets its own job number and certificates (the same certificates and rules as every job) and is added to the client's inventory. No report, time sheet or client sign-off. Download them here.</span>
         <div class="row" style="align-items:flex-start"><div class="field" style="flex:2;min-width:230px"><label for="suCust">Client</label>${supCombo('suCust', 'customer', n.customer, 'Search, or tap ▾ for all clients', 'Show all clients')}
             <span class="hint" id="suCustHint">${c ? `✓ On Client inventories – ${c.items.length} items${BC.supNext(c.items.map(x => x.serial)) ? ' · next item no ' + esc(BC.supNext(c.items.map(x => x.serial))) : ''} · updated ${esc(supWhen(S.reg && S.reg.at))}` : n.customer.trim() ? (S.reg ? 'New client – not on Client inventories yet' : 'Looking up Client inventories…') : ''}</span></div>
           <div class="field" style="flex:1;min-width:170px"><label for="suSite">Site</label>${supCombo('suSite', 'site', n.site, c && c.sites.length ? 'Search, or tap ▾' : 'e.g. Paarl', "Show the client's sites")}</div></div>
@@ -3024,7 +3031,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const list = S.admins, me = window.Cloud.email(), known = e => S.users.find(u => String(u.email || '').toLowerCase() === e);
     return `<main><div class="steps">
       <section class="card"><h2>👤 Admin accounts</h2>
-        <span class="hint" style="font-size:14px;line-height:1.5">Admins use this Admin page (schedule jobs, print run, paper jobs, exports) and the normal app. Each office person signs in with <b>their own email</b>: they make an account in the app first (and confirm their email), then you add the same email here. Only you, the owner, can add or remove admins.</span>
+        <span class="hint" style="font-size:14px;line-height:1.5">Admins use this Admin page (schedule jobs, paper jobs, backups) and the normal app. Each office person signs in with <b>their own email</b>: they make an account in the app first (and confirm their email), then you add the same email here. Only you, the owner, can add or remove admins.</span>
         <div class="row"><div class="field"><label for="adEmail">Email of the new admin</label><input id="adEmail" type="email" inputmode="email" placeholder="name@bluecranes.co.za" autocomplete="off" value="${esc(S.adEmail || '')}"></div>
           <div class="field"><label for="adName">Name</label><input id="adName" placeholder="e.g. Office – Anna" autocomplete="off" value="${esc(S.adName || '')}"></div></div>
         <button class="btn primary" id="adAdd">Add admin</button>
@@ -3325,11 +3332,11 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     if (!(await window.Cloud.isAdmin())){ try { localStorage.removeItem(cacheK); } catch(e){} S.noAdmin = `This page is for the office. Your account (${esc(window.Cloud.email())}) is not an admin.<br><br>To make an account an admin: in Firebase → Firestore → start a collection called <b>admins</b> and add a document whose ID is the email address (lower case).`; render(); return; }
     // everything the first screen needs, fetched together instead of one after the other (rule: README "Calm pages")
     const it = async (id, k) => { try { S[k] = await window.Cloud.getItem(id); } catch(e){ S[k] = null; } };
-    await Promise.all([it('backup', 'backup'), it('backup-daily', 'daily'), it('backup-full', 'full'), it('backup-settings', 'bkSet'), it('job-gtech', 'jobGtech'), loadTechs(), loadLayouts(),
+    await Promise.all([it('backup', 'backup'), it('backup-daily', 'daily'), it('backup-full', 'full'), it('backup-settings', 'bkSet'), it('job-gtech', 'jobGtech'), loadPrintOn(), loadTechs(), loadLayouts(),
       (async () => { try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; } })(),
       (async () => { await refreshUsers(); await refreshJobs(); })()]);
     loadDescCfg().catch(() => {});   // Certificates per group and the standard names, for the certificates made here
-    if (S.tab === 'admins' && !S.owner) S.tab = 'techs';
+    if ((S.tab === 'admins' && !S.owner) || (S.tab === 'print' && !printOn())) S.tab = 'techs';
     const y0 = window.scrollY; if (shown) soft(); else render(); keepJobs();
     if (!shown || window.scrollY !== y0) window.scrollTo(0, shown ? y0 : (savedView.tab === S.tab && savedView.y) || 0);
     { const kf = await keptFiles(); if (kf) phoneFiles(kf.map(f => ({ blob:f.blob, name:f.name, type:f.type })), true); }
