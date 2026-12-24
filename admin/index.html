@@ -1242,7 +1242,7 @@
   const tsDateFor = (j, d) => d === finishDay(j) && j.sheetDate && !jobDays(j).includes(j.sheetDate) ? j.sheetDate : d;
   const jobStarted = j => !!(j.sheetDate || (j.parts || []).length || j.status === 'done' || j.status === 'busy');
   // the client's sign-off line sits with the downloads, on the finish day's row
-  const signLine = j => !S.signs[j.id] && ((S.paper && S.paper[j.id]) || j.paperSigned) ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ ${((S.paper && S.paper[j.id]) || j.paperSigned).none ? 'No signature needed' : 'Signed on paper'}</div>` : S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (S.signs[j.id].mail === 'sent' ? ' · emailed' : ' · ⏳ email waiting') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
+  const signLine = j => !S.signs[j.id] && ((S.paper && S.paper[j.id]) || j.paperSigned) ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ ${((S.paper && S.paper[j.id]) || j.paperSigned).none ? 'No signature needed' : 'Signed on paper'}</div>` : S.signs[j.id] ? `<div class="hint" style="color:var(--ok);font-weight:700">✓ Signed by ${esc(S.signs[j.id].name)}${S.signs[j.id].email ? (mailState(j) === 'sent' ? ' · emailed' : ' · ⏳ email not sent yet') : ''}</div>` : j.status === 'done' ? '<div class="hint" style="color:#7a5600;font-weight:700">Not signed by the client</div>' : '';
   // 📅 Next (rule: README "Admin – schedule the next one"): after a finished load test, inspection or service, book the next one –
   // load test 12 months, inspection 3 (or the job's 3 / 6 monthly), service 6 – on the next working day from that date; opens the job form filled in
   const nextOf = j => { const p = BC.taskParts(j.task); if (p.includes('Load test')) return { task:'Load test', m:12 }; if (p.includes('Inspection')) return { task:'Inspection', m:Number(j.freq) === 6 ? 6 : 3 }; if (p.includes('Service')) return { task:'Service', m:6 }; return null; };
@@ -1288,7 +1288,7 @@
     // ⏳ busy for more than 3 days (user, 21 Dec): a job carried on and never finished – finish it on the phone, or ✓ Close – done on paper
     const lastDay = j => [j.date, j.sheetDate].concat(j.parts || []).filter(Boolean).sort().pop() || '', old3 = keyOf(new Date(Date.now() - 3 * 864e5));
     const stuck = (S.jobs || []).filter(j => !j.unplanned && !j.internal && j.status === 'busy' && lastDay(j) && lastDay(j) < old3);
-    const mail = real.filter(j => mailState(j) === 'waiting').concat(coJobs().filter(j => j.date >= from && mailState(j) === 'waiting')), lt = real.filter(ltMissing), print = waitingPrint();
+    const mail = real.concat((S.jobs || []).filter(j => j.unplanned && !j.internal && (j.date || '') >= from)).filter(j => mailState(j) === 'waiting').concat(coJobs().filter(j => j.date >= from && mailState(j) === 'waiting')), lt = real.filter(ltMissing), print = waitingPrint();
     return { unsigned, stuck, mail, lt, print, backup:backupDue(), n:unsigned.length + stuck.length + mail.length + lt.length + (print.length ? 1 : 0) + (backupDue() ? 1 : 0) }; }
   // phone: Needs attention buttons grow with their text instead of overlapping (rule: README "Admin – needs attention")
   if (!document.getElementById('attCss')){ const st = document.createElement('style'); st.id = 'attCss'; st.textContent = '#attCard .attb .x{height:auto;min-height:40px;white-space:normal;line-height:1.25;padding:7px 12px;text-align:left;max-width:100%}#attCard .attb .hint{flex-basis:100%}'; document.head.appendChild(st); }
@@ -2619,13 +2619,15 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   async function coCardFile(c){ const l = c.list; if (!l || !(l.signoff && l.signoff.card)) return null;
     const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
     try { const f = await t.api.timeCard(JSON.parse(JSON.stringify(l))); return f ? { name:f.name, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }) } : null; } finally { t.done(); } }
-  const mailState = j => { const so = soOf(j); if (!so) return null; if (j.mailSentAt || so.mail === 'sent') return 'sent'; return so.email ? 'waiting' : 'none'; };
+  // an unplanned job is not in the office's jobs, so the office's "sent" is kept with the callouts' (settings/coMail), by its sign-off (fix 24 Dec: it went back to Waiting)
+  const soMailKey = so => 'so|' + String((so && so.at) || ''), soMail = j => j && j.unplanned && soOf(j) ? (S.coMail || {})[soMailKey(soOf(j))] || null : null;
+  const mailState = j => { const so = soOf(j); if (!so) return null; if (j.mailSentAt || soMail(j) || so.mail === 'sent') return 'sent'; return so.email ? 'waiting' : 'none'; };
   function vMail(){
     const c = S.mailCfg || {}, on = !!c.url, v2 = S.mailVer >= 2 && !c.key;
     const from = keyOf(new Date(Date.now() - 30 * 864e5)); const list = S.jobs.filter(j => (j.date || '') >= from && S.signs[j.id]).concat(coJobs().filter(j => (j.date || '') >= from)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const row = j => { const so = soOf(j), st = mailState(j);
       return `<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:220px"><b>${esc(j.customer || 'Job')}</b> <span class="hint">· Job ${esc(j.card || '–')} · ${esc(niceDate(j.date))} · ${esc(nameOf(j.tech) || j.tech || '')}</span>
-        <div class="hint">${st === 'sent' ? `<span style="color:var(--ok);font-weight:700">✓ Emailed</span> to ${esc(j.mailTo || so.email)}` : st === 'waiting' ? `<span style="color:var(--warn);font-weight:700">⏳ Waiting</span> to ${esc(so.email)}${so.mailErr ? ' – ' + esc(so.mailErr) : ''}${so.mailTry ? ` <span style="color:var(--label)">(phone tried ${so.mailTries || 1}×, last ${esc(new Date(so.mailTry).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}${(so.mailTries || 0) >= 3 ? ' – it has stopped trying: press Send now' : ''})</span>` : ' <span style="color:var(--label)">(the phone has not tried yet – press Send now, or it goes when the technician opens the inventory with signal)</span>'}` : 'No email address given at sign-off'}</div></span>
+        <div class="hint">${so.name ? `<span style="color:var(--ok);font-weight:700">✓ Signed by ${esc(so.name)}</span> · ` : ''}${st === 'sent' ? `<span style="color:var(--ok);font-weight:700">✓ Emailed</span> to ${esc(j.mailTo || (soMail(j) || {}).to || so.email)}` : st === 'waiting' ? `<span style="color:var(--warn);font-weight:700">⏳ Email not sent yet</span> to ${esc(so.email)}${so.mailErr ? ' – ' + esc(so.mailErr) : ''}${so.mailTry ? ` <span style="color:var(--label)">(phone tried ${so.mailTries || 1}×, last ${esc(new Date(so.mailTry).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}${(so.mailTries || 0) >= 3 ? ' – it has stopped trying: press Send now' : ''})</span>` : ' <span style="color:var(--label)">(press Send now, or the phone sends it when the technician opens the app with signal)</span>'}` : 'No email address given at sign-off'}</div></span>
         ${st === 'waiting' && on ? `<button class="btn secondary" data-mailnow="${esc(j.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto">Send now</button>` : ''}${st === 'sent' && on ? `<button class="btn secondary" data-mailnow="${esc(j.id)}" style="padding:6px 14px;width:auto;flex:0 0 auto">Send again</button>` : ''}</div>`; };
     // all set up and secure: folded to one line (settings and set-up steps open with ⚙ Change settings)
     const folded = on && v2 && S.mailVer >= 3 && !S.mlOpen;
@@ -2698,6 +2700,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
           r = await BC.sendMail(S.mailCfg, Object.assign({}, mail, { resend: mail.resend || 'unsure' }));
         if (r.ok){ const now = new Date().toISOString();
           if (j.callout){ S.coMail = Object.assign({}, S.coMail || {}, { [coKey(j.callout)]:{ at:now, to:so.email } }); await window.Cloud.setSetting('coMail', S.coMail); }
+          else if (j.unplanned){ S.coMail = Object.assign({}, S.coMail || {}, { [soMailKey(so)]:{ at:now, to:so.email } }); await window.Cloud.setSetting('coMail', S.coMail); }
           else { await window.Cloud.putJobs([{ id:j.id, mailSentAt:now, mailTo:so.email, updatedAt:now }]); j.mailSentAt = now; j.mailTo = so.email; }
           toast('✓ Emailed to ' + so.email); render(); }
         else toast('Not sent: ' + r.error);
