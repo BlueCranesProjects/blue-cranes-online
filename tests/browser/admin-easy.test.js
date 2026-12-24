@@ -6,7 +6,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
   const U = 'users/u-tiaanbccoza', D = '2026-12-12';
-  const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'' }], emails:['tiaan@bc.co.za'] },
+  const DB = { 'settings/print':{ on:true }, 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'' }], emails:['tiaan@bc.co.za'] },
     [U]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
     'users/u-abccoza':{ email:'a@bc.co.za', name:'Office Admin' }, 'users/u-abccoza/items/profile':{ kind:'profile', name:'Office Admin', signature:SIG },
     'jobs/J-DH':{ card:'C125308N', order:'4502911868', customer:'Durbanville Hills', site:'Durbanville', tech:'tiaan@bc.co.za', date:D, status:'done', sheetDate:D, task:'Installation / repairs', doneAt:D + 'T12:00:00.000Z' },
@@ -34,7 +34,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await a.click('#attCard [data-gotab="print"]'); await a.waitForTimeout(600);
   check('"Open the Print run" opens Settings → Print run', /print run/i.test(await a.innerText('main')) && /Finished jobs ready for the office printer/.test(await a.innerText('main')));
   // search
-  await a.fill('#gq', '125308'); await a.dispatchEvent('#gq', 'input'); await a.waitForTimeout(400);
+  await a.click('[data-tab="jobs"]'); await a.waitForTimeout(500); await a.fill('#gq', '125308'); await a.dispatchEvent('#gq', 'input'); await a.waitForTimeout(400);
   check('search "125308" (no C / N): finds the job', await a.locator('#gres [data-gojob="J-DH"]').count() === 1);
   await a.fill('#gq', '4502911868'); await a.dispatchEvent('#gq', 'input'); await a.waitForTimeout(300);
   check('search the order nr: finds the job', await a.locator('#gres [data-gojob="J-DH"]').count() === 1);
