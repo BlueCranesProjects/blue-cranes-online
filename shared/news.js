@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'24 Dec (B)', office:[
+    '⚙ Settings has a new order: Admins, Technicians, Email, Descriptions, Backup. Backup is the old Export page – everything is still there.',
+    '🖨 Print run is hidden until the office computer prints by itself. The search bar is no longer on the Settings pages.' ] },
   { v:'24 Dec (A)', tech:[
     '✉ A client email that did not go at the sign-off (no signal, app closed) is sent by itself when you open Technicians.' ], office:[
     '✉ Settings → Email shows who signed each job, and separately if the email went.',
