@@ -544,8 +544,8 @@
               if (!ci || !ci.lines || !ci.lines.length) return; const used = usedOf(ci), n = ci.lines.findIndex((t, i) => !used.has(i)); if (n < 0) return;
               r.sign = { list:ci.list, row:ci.row, no:ci.no, line:n, label:ci.lines[n], kind:ci.kind, certDate:ci.date, certJob:ci.job, at:'NF' }; }); }); }
         catch(e){ console.warn('not found lines', e); }
-        const raw = {}; src.forEach(x => { const l = x.list; if (x.src !== 'tech' || !l.sign) return;
-          (l.rows || []).forEach(r => { if (!r || !r.sign || !(r.status || r.sign.at === 'NF')) return; const k = r.sign.list + '|' + r.sign.row;
+        const raw = {}; src.forEach(x => { const l = x.list; if (x.src !== 'tech') return;
+          (l.rows || []).forEach(r => { if (!r || !r.sign || !(l.sign || r.sign.fl) || !(r.status || r.sign.at === 'NF')) return; const k = r.sign.list + '|' + r.sign.row;
             (raw[k] = raw[k] || []).push({ line:r.sign.line, date:l.date, name:x.tech, uid:x.uid || '', job:String(l.job || ''), status:r.status || 'NF', reason:r.status === 'UNSAFE' ? String(r.reason || '') : '', from:l.id }); }); });
         S.signRaw = raw; S.signMapR = null; S.regSrc = new Map(src.filter(x => x.src !== 'office' && x.list && x.list.id).map(x => [x.list.id, x]));
         S.regBase = BC.buildRegister(src);
@@ -662,19 +662,23 @@
       const groups = new Map(); let missing = 0; const rps = c ? items.filter(it => it.repair && it.repair.date && it.status === 'SAFE') : [];
       items.forEach(it => { if (!it.cert || rps.includes(it)) return; const x = S.regSrc && S.regSrc.get(it.cert.list); if (!x){ missing++; return; } if (!groups.has(x)) groups.set(x, []); groups.get(x).push(it.cert.row); });
       if (!groups.size && !rps.length){ toast(missing ? 'The job these certificates come from was not found – press ↻ Refresh and try again' : 'No certificates for these items yet'); return; }
-      const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE); let all = [], first = null;
+      const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE); let all = [], first = null, fk = null;
       try { for (const [x, rows] of groups){ const l = stampJob(JSON.parse(JSON.stringify(x.list))); first = first || l; let tech, ut = null;
           if (x.src === 'paper'){ tech = { name:l.tech || '', signature:l.techSig || '', lmi:l.techLmi || '' }; ut = l.techLmi ? null : (l.ut && (l.ut.name || l.ut.sig) ? l.ut : null); }
           else { const j = /^A_/.test(l.sched || '') ? (S.jobs || []).find(y => y.id === l.sched.slice(2)) : null, prof = await profOf(x.uid); l.techLmi = j ? lmiFor(j.tech) : ''; ut = await utFor(x.uid, l, null);
             tech = { name:prof.name || x.tech || '', signature:prof.signature || '', lmi:l.techLmi }; }
-          const parts = await t.api.itemCertParts(l, tech, ut, rows); all = all.concat(parts); }
+          const parts = await t.api.itemCertParts(l, tech, ut, rows); all = all.concat(parts);
+          // a forklift's load test certificate is made from its load test report, with the inspection lines signed since (rule: README "Forklifts on an inspection")
+          const fls = [...(x.certs || new Map()).values()].filter(ci => ci.fl && rows.includes(ci.row)); if (fls.length){ const found = await findReports(fls.map(ci => ci.fl)); if (!fk) fk = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
+            for (const ci of fls){ const h = found.get(repNoKey(ci.fl)); if (!h){ missing++; continue; } const st = stWithUt(JSON.parse(JSON.stringify(h.state)), ut, !!(l.ut && l.ut.name), l.techLmi), fn = t.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; st.signs = t.api.flSigns(l, st);
+              const cd = await fk.api.buildCert(st); all.push({ no:ci.no, blob:new Blob([cd.doc.output('arraybuffer')], { type:'application/pdf' }), name:cd.name }); } } }
         for (const it of rps){ const s = await repairSrc(c, it); first = first || s.l; all = all.concat(await t.api.itemCertParts(s.l, s.tech, s.ut, [s.row.id])); }
         if (!all.length){ toast('No certificates for these items yet'); return; }
         all.sort((a, b) => String(a.no).localeCompare(String(b.no), 'en', { numeric:true }));
         const f = await t.api.mergeCerts(first, all); if (!f) return;
         const file = { name:`Certificates_${String(title).replace(/[^\w.-]+/g, '_')}.pdf`, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), type:'application/pdf' };
         if (isPhone()) return phoneFiles([file]); dlFile(file); toast(all.length + (all.length === 1 ? ' certificate' : ' certificates') + (missing ? ` (${missing} not found – press ↻ Refresh)` : ''));
-      } finally { t.done(); } }
+      } finally { t.done(); if (fk) fk.done(); } }
     catch(e){ console.error(e); toast('Could not make the certificates: ' + (e && e.message || e)); }
     finally { if (btn){ btn.disabled = false; btn.textContent = old; } } }
   // 📋 Current reports (rule: README "Client inventories – reports"): every item's own report on the list in one PDF, found by its number like regReport
@@ -1565,7 +1569,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
           let prof = {}; prof = await profOf(g.uid);
           stampJob(l, j); l.techLmi = lmiFor(j.tech); const jut = await utFor(g.uid, l, null); const parts = await t.api.itemCertParts(l, { name:prof.name || nameOf(j.tech) || '', signature:prof.signature || '', lmi:l.techLmi }, jut);
           if (!flInspOff() && (g.fl || []).some(r => r.state.type === 'LOAD TEST')){ const ft = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
-            try { for (const r of g.fl.filter(r => r.state.type === 'LOAD TEST')){ const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.ut && l.ut.name), l.techLmi), fn = t.api.flCertNo && t.api.flCertNo(l, st); st.freq = Number(l.freq) === 3 ? 3 : 6; if (fn) st.f.cno = fn; const c = await ft.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } } finally { ft.done(); } }
+            try { for (const r of g.fl.filter(r => r.state.type === 'LOAD TEST')){ const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.ut && l.ut.name), l.techLmi), fn = t.api.flCertNo && t.api.flCertNo(l, st); st.freq = Number(l.freq) === 3 ? 3 : 6; if (fn) st.f.cno = fn; if (t.api.flSigns) st.signs = t.api.flSigns(l, st); const c = await ft.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } } finally { ft.done(); } }
           const f = await t.api.mergeCerts(l, parts); if (f) files.push(f); }
         // copy the files into this page before the hidden page is closed
         for (const f of files) f.blob = new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:f.type || f.blob.type || 'application/pdf' });
@@ -1737,7 +1741,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
             if (r._cr){ const a = await cz.api.buildPdf(JSON.parse(JSON.stringify(r.state))); crp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
               if (cz.api.buildTechPdf && cz.api.needsTech(r.state)){ const b = await cz.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); tcp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } continue; }
             const a = await fk.api.buildPdf(JSON.parse(JSON.stringify(r.state))); flp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
-            if (r.state.type === 'LOAD TEST' && !flInspOff()){ if (jut === undefined) jut = await utFor(g.u.uid, null, null); const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.rows && l.ut && l.ut.name), l.techLmi), fn = l.rows && eq.api.flCertNo && eq.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; const c = await fk.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
+            if (r.state.type === 'LOAD TEST' && !flInspOff()){ if (jut === undefined) jut = await utFor(g.u.uid, null, null); const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.rows && l.ut && l.ut.name), l.techLmi), fn = l.rows && eq.api.flCertNo && eq.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; if (l.rows && eq.api.flSigns) st.signs = eq.api.flSigns(l, st); const c = await fk.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
           if (flp.length) await put(await onePdf(flp, packName('Forklift_reports', l)));
           if (crp.length) await put(await onePdf(crp, packName('Crane_hoist_reports', l)));
           if (tcp.length) await put(await onePdf(tcp, packName('TECHNICIAN_Crane_hoist_reports_for_quote', l)));
