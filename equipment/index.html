@@ -657,7 +657,8 @@
   const flPlain = r => !!r && isForklift(r) && !flInsp(r), inspOnly = l => !!(l && !l.paper && taskOf(l) === 'Inspection');
   const flLt = (l, r) => !!(l && !l.paper && flPlain(r) && r.fl && /^load test/i.test((r.report && r.report.type) || ''));
   const flNew = (l, r) => inspOnly(l) && flPlain(r) && !!(r.desc || r.serial) && !flLt(l, r) && !r.sign && !r.hasCert && (!isSignOnly(l) || !!r.newCert || !r.office);
-  const asInsp = (l, r) => isInspCert(r) || paperInsp(l) || isSignOnly(l) || flNew(l, r);
+  // an Inspection job never makes a load test certificate: only inspected = an inspection certificate, machinery too (user, 25 Dec – Sasko Mills); Inspection + Load test makes both kinds as before
+  const asInsp = (l, r) => isInspCert(r) || paperInsp(l) || inspOnly(l);
   const newOnSign = (l, r) => isSignOnly(l) && !!r && !r.sign && !r.hasCert && (!!r.newCert || !r.office);
   const certItemOf = (l, r) => isSignOnly(l) ? newOnSign(l, r) && (isCertItem(r) || flNew(l, r)) : !noCerts(l) && (isCertItem(r) || flNew(l, r) || !!(l && l.paper && isForklift(r) && (r.desc || r.serial)));
   const ltNeeded = (l, r) => isSignOnly(l) && !isInspCert(r) && !isForklift(r);   // a machine on an inspection certificate: to be load tested
@@ -771,7 +772,7 @@
   const utLocal = () => { try { return JSON.parse(localStorage.getItem(UTK) || '{}') || {}; } catch(e){ return {}; } };
   // a technician with their own LMI number (Admin → Technicians) tests without an understudy
   const techLmiOf = l => String((PAPER ? (l && l.techLmi) : EMB ? (l && l.techLmi) : (window.BC && BC.myLmi ? BC.myLmi() : '')) || '').trim();
-  const needsUt = l => !noCerts(l) && !techLmiOf(l) && !paperInsp(l) && (l.rows || []).some(r => (isCertItem(r) && !isInspCert(r)) || isForklift(r));
+  const needsUt = l => !noCerts(l) && !techLmiOf(l) && !paperInsp(l) && !(inspOnly(l) && !(l.rows || []).some(r => flLt(l, r))) && (l.rows || []).some(r => (isCertItem(r) && !isInspCert(r)) || isForklift(r));
   const PUTK = 'bco-paper-ut', putKey = l => String((l && (l.techRec || l.techEmail || l.tech)) || '').trim().toLowerCase();
   const paperUts = () => { try { return JSON.parse(localStorage.getItem(PUTK) || '{}') || {}; } catch(e){ return {}; } };
   function paperUtOf(l){ const m = paperUts(), u = m[putKey(l)] || m._last; return u && (u.name || u.sig) ? { name:u.name || '', lmi:u.lmi || '', sig:u.sig || '' } : null; }

@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const B = process.env.BASE || 'http:
 const fake = require(__dirname + '/fake-firebase/harness.js');
 const W = Number(process.env.W || 360), H = Number(process.env.H || 640), OUT = process.env.SHOT_DIR || '';
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-(async () => { const b = await chromium.launch(); const U = 'users/u-tiaanbccoza', today = new Date().toISOString().slice(0, 10);
+(async () => { const b = await chromium.launch(); const U = 'users/u-tiaanbccoza', today = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
   const cond = {}; ['Tyres','Windows','Water','Oil','Body'].forEach(k => cond[k] = 'A');
   const DB = { 'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'' }], emails:['tiaan@bc.co.za'] },
     [U]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG, cell:'082 000 0000' },
