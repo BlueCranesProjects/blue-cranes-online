@@ -1556,11 +1556,11 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     if (which === 'ts' || which === 'all'){ const f = await sheetFileOf(g.uid, day || tsDay1(j), j); if (f) files.push(f); if (which === 'ts') return files; }
     if (g.list && (which === 'inv' || which === 'certs' || which === 'card' || which === 'quote' || which === 'all')){
       const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
-      try { const l = JSON.parse(JSON.stringify(g.list));
-        if (which === 'inv' || which === 'all') files.push(await t.api.listDoc(l));
+      try { const l = JSON.parse(JSON.stringify(g.list)), items = (l.rows || []).some(r => String(r.serial || '').trim() || String(r.desc || '').trim());   // nothing on the list: no empty inventory page
+        if (items && (which === 'inv' || which === 'all')) files.push(await t.api.listDoc(l));
         if (which === 'all' && t.api.timeCard){ const f = await cardFileOf(j, g, t); if (f) files.push(f); }
         if ((which === 'quote' || which === 'all') && t.api.quoteDoc){ const f = await t.api.quoteDoc(l, nameOf(j.tech) || ''); if (f) files.push(f); }
-        if (which === 'all'){ try { files.push(await t.api.listXlsx(l)); } catch(e){} }
+        if (items && which === 'all'){ try { files.push(await t.api.listXlsx(l)); } catch(e){} }
         if (which === 'certs' || which === 'all'){
           let prof = {}; prof = await profOf(g.uid);
           stampJob(l, j); l.techLmi = lmiFor(j.tech); const jut = await utFor(g.uid, l, null); const parts = await t.api.itemCertParts(l, { name:prof.name || nameOf(j.tech) || '', signature:prof.signature || '', lmi:l.techLmi }, jut);

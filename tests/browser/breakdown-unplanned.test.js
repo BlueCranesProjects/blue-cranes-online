@@ -9,7 +9,7 @@
 const { chromium } = require('playwright'); const B = 'http://localhost:8786/';
 const fake = require(__dirname + '/fake-firebase/harness.js');
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const d = new Date(), K = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const d = new Date('2026-12-23T10:00:00+02:00'), K = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const U = 'users/u-tiaanbccoza'; const at = hm => new Date(K + 'T' + hm + ':00+02:00');
 const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'LMI 7', sig:SIG }], emails:['tiaan@bc.co.za'] },
   [U]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
@@ -18,6 +18,7 @@ const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[
   const dump = async (p, tag) => { if (!process.env.DUMP) return; console.log('==== ' + tag + ' ' + p.url()); console.log((await p.innerText('body')).replace(/\n+/g, ' | ').slice(0, 1500)); console.log(await p.$$eval('input, select, button, textarea', xs => xs.filter(x => x.offsetParent).map(x => x.tagName[0] + '#' + x.id + (Object.keys(x.dataset || {}).length ? JSON.stringify(x.dataset) : '') + ' ' + (x.value || x.textContent || x.placeholder || '').trim().slice(0, 24)).join(' ; '))); };
   const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1280, height:900 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
   const a = await ctx.newPage(); a.on('pageerror', e => console.log('PAGEERR', String(e))); a.on('dialog', d => d.accept());
+  await a.clock.install({ time:at('07:00') });   // a normal working day, whatever today is (on a holiday the day is paid double)
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   // ---- the technician's day, with real times ----
   const tc = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:844 }, acceptDownloads:true }); await fake(tc, DB); await tc.route(/fonts\.g/, r => r.abort());

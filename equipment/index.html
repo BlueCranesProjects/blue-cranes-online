@@ -320,7 +320,8 @@
       Object.values(S.lists).forEach(l => { if (!seen[l.id] || ahead[l.id]) Cloud.putItem(docId(l.id), Object.assign({ kind:KIND }, JSON.parse(JSON.stringify(l)))); });
       if (S.cur && S.lists[S.cur.id] && S.lists[S.cur.id] !== S.cur){ S.cur = S.lists[S.cur.id]; lsSave(); render(); return; }
       let fixed = false; const core = j => String(j || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '');
-      const fixNo = no => { const t = String(no || '').trim(); if (!/\.\d+$/.test(t) || /^(CR|MC|PT|TP|MS)/i.test(t) || /^S(?=\d)/i.test(t)) return t; return 'F' + core(/^F/i.test(t) ? t.slice(1) : t); };
+      const fixNo = no => { const t = String(no || '').trim().replace(/^F(?=(CR|MC|PT|TP|MS)\d)/i, '');   // FMS… = a manual stacker number the forklift page changed before 25 Dec
+        if (!/\.\d+$/.test(t) || /^(CR|MC|PT|TP|MS)/i.test(t) || /^S(?=\d)/i.test(t)) return t; return 'F' + core(/^F/i.test(t) ? t.slice(1) : t); };
       Object.values(S.lists).forEach(l => { let c = false; (l.rows || []).forEach(x => {
         if (x.report && x.report.no && fixNo(x.report.no) !== x.report.no){ x.report.no = fixNo(x.report.no); c = true; }
         if (x.report && x.report.cert && /^CC(?=\d)/i.test(x.report.cert)){ x.report.cert = 'C' + x.report.cert.slice(2); c = true; }
@@ -1397,11 +1398,14 @@
 
   // ---------- the client's email after sign-off: inventory list, client's reports and the signed report & time card ----------
   // Sent straight after the client signs (Admin → Email sets up the office's Google script). No signal: it goes the next time this page is opened.
-  async function clientFiles(l, say){
+  // the report pages print the client's name and signature from the saved sign-off; at the sign-off itself it isn't saved yet (the check comes first), so it is handed to them here (fix 25 Dec)
+  async function clientFiles(l, say){ const so = l.signoff, jc = String(l.job || '').trim().replace(/\s+/g, '').replace(/^C(?=\d)/i, '').toUpperCase(), was = window.BC_SIGNOFFS;
+    if (so && so.sig && jc) window.BC_SIGNOFFS = { [jc]:so }; try { return await clientFiles0(l, say); } finally { window.BC_SIGNOFFS = was; } }
+  async function clientFiles0(l, say){
     // a breakdown sends only the signed time card, a delivery / supply only the delivery note – no inventory list – going by the type of work
     // picked on the sign-off or the office's task; other jobs send the inventory list when the job has items
     const ty = (l.signoff && l.signoff.card && l.signoff.card.type) || '', tk = taskOf(l);
-    const noInv = !l.paper && (['Breakdown', DELIV].includes(ty) || ['Breakdown', DELIV].includes(tk) || (BC.taskAllIn(tk, NO_CERT_TASKS) && !(l.rows || []).length));
+    const noInv = !l.paper && (['Breakdown', DELIV].includes(ty) || ['Breakdown', DELIV].includes(tk) || !(l.rows || []).some(r => String(r.serial || '').trim() || String(r.desc || '').trim()));   // nothing on the list: no empty inventory page (an unplanned Service / repairs sent one, fix 25 Dec)
     const files = noInv ? [] : [await listDoc(l)];
     if (l.signoff && l.signoff.card){ try { say && say('Report & time card…'); files.push(await timeCardDoc(l)); } catch(e){ console.error(e); } }
     const core = BC.cardCore;
@@ -1484,7 +1488,7 @@
       if (t.length > 1){ doc.setFontSize(7.5); t = doc.splitTextToSize(U(val), w - 3).slice(0, 2); if (doc.splitTextToSize(U(val), w - 3).length > 2) t[1] = t[1].replace(/.{0,2}$/, '…'); doc.text(t, x + 1.5, yy + 6.6); } else doc.text(t[0] || '', x + 1.5, yy + 8.6); };
     const dd = String(l.date || '').split('-'); const dmy = dd.length === 3 ? dd[2] + '/' + dd[1] + '/' + dd[0] : '';
     [[['CUSTOMER:', l.customer], ['JOB NO:', l.job]], [['SITE:', c.site || l.location], ['ORDER NO:', c.order]], [['TECHNICIAN:', c.tech || l.tech], ['REPORT TO:', c.reportTo]],
-     [TASK_HEAD[c.type] ? ['TASK:', c.type] : ['EQUIPMENT:', (c.type && c.type !== 'N/A' ? c.type + ' – ' : '') + (c.equipment || '')], ['DATE:', dmy]]].forEach((row, k) => { cell(L, y + k * rh, cw[0], ...row[0]); cell(L + cw[0], y + k * rh, cw[1], ...row[1]); });
+     [TASK_HEAD[c.type] ? ['TASK:', c.type] : ['EQUIPMENT:', [c.type && c.type !== 'N/A' ? c.type : '', c.equipment || ''].filter(Boolean).join(' – ')], ['DATE:', dmy]]].forEach((row, k) => { cell(L, y + k * rh, cw[0], ...row[0]); cell(L + cw[0], y + k * rh, cw[1], ...row[1]); });
     { const x = L + 140; doc.rect(x, y, cw[2], rh * 4); doc.setTextColor(...INK); doc.setFontSize(7.5); let yy = y + 5;
       [['CAPE TOWN', '021 556 0498'], ['SALDANHA', '022 714 2207'], ['VREDENDAL', '027 217 2217'], ['NAMIBIA', '00264 812 50 6220']].forEach(([t, n]) => { doc.setFont('helvetica', 'bold'); doc.text(t, x + 2, yy); doc.text('TEL: ' + n, x + 2, yy + 3.8); yy += 10; }); }
     y += rh * 4;

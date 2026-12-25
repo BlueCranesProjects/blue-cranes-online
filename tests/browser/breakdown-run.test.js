@@ -5,7 +5,7 @@
 const { chromium } = require('playwright'); const B = 'http://localhost:8786/';
 const fake = require(__dirname + '/fake-firebase/harness.js');
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const d = new Date(), K = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const d = new Date('2026-12-23T10:00:00+02:00'), K = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const U = 'users/u-tiaanbccoza'; const at = hm => new Date(K + 'T' + hm + ':00+02:00');
 const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[{ id:'t1', name:'Tiaan van Tonder', email:'tiaan@bc.co.za', lmi:'LMI 7', sig:SIG }], emails:['tiaan@bc.co.za'] },
   [U]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [U + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
@@ -15,6 +15,7 @@ const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[
   // ---- Admin schedules the breakdown ----
   const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1280, height:900 }, acceptDownloads:true }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
   const a = await ctx.newPage(); a.on('pageerror', e => console.log('PAGEERR', String(e))); a.on('dialog', d => d.accept());
+  await a.clock.install({ time:at('07:00') });   // a normal working day, whatever today is (on a holiday the day is paid double)
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(3500); await a.click('[data-tab="jobs"]'); await a.waitForTimeout(800); await a.click('#newJob'); await a.waitForTimeout(800);
   await a.fill('#edCust', 'MILL CO'); await a.selectOption('#edTask', 'Breakdown'); await a.selectOption('#edTech', { label:'Tiaan van Tonder – tiaan@bc.co.za' }); await a.fill('#edCard', '125600'); await a.click('[data-jcq="N"]').catch(() => {});
