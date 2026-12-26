@@ -1269,7 +1269,7 @@
   const quotedWhy = (l, order) => String(order || '').trim() ? 'order no ' + String(order).trim() : /q\s*$/i.test(String((l && l.job) || '')) ? 'job no ' + String(l.job).trim() + ' ends in Q' : '';
   const autoTime = (l, type, order) => type === DELIV || (l && l.callout) ? false : BC.taskParts(type).includes('Breakdown') ? true : !quotedWhy(l, order);
   // the office's "What to do" first on the card (rule: README "Breakdown job card"): a breakdown's fault as Problem:, other jobs as Job:
-  function todoLineOf(l, type){ const td = String((schedOf(l) || {}).todo || upActive(l).todo || '').trim(); return td ? (BC.taskParts(type).includes('Breakdown') ? 'Problem: ' : 'Job: ') + td : ''; }
+  function todoLineOf(l, type){ const td = String((schedOf(l) || {}).todo || upActive(l).todo || '').trim(); return td && td.toLowerCase() !== String(type || '').toLowerCase() ? (BC.taskParts(type).includes('Breakdown') ? 'Problem: ' : 'Job: ') + td : ''; }
   function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
     if (type === 'N/A') return '';
     // inspection, load test, service (rule: README "Job card – task and work done"): the task's heading first, then the equipment done

@@ -66,9 +66,10 @@ const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   await A.p.click('[data-tab="clients"]'); await A.p.waitForTimeout(800); await A.p.locator('[data-regc="SPIER WINES"]').click(); await A.p.waitForTimeout(400);
   await A.p.check('#regCond'); await A.p.waitForTimeout(300);
   await A.p.click('#regNewJob'); await A.p.waitForTimeout(800); t = await txt(A.p);
-  check('new job: 5 items ready, customer filled in', /5 of 5 items ready/.test(t) && await A.p.evaluate(() => (document.querySelector('[data-nj="customer"]') || {}).value) === 'Spier Wines (Pty) Ltd'.replace(' (Pty) Ltd', '') || /5 of 5 items ready/.test(t), t.slice(0, 300));
+  check('new job: 5 items ready, customer filled in', /5 of 5 items ready/.test(t) && await A.p.evaluate(() => (document.querySelector('[data-ed="customer"]') || {}).value) === 'Spier Wines (Pty) Ltd'.replace(' (Pty) Ltd', '') || /5 of 5 items ready/.test(t), t.slice(0, 300));
   await A.p.screenshot({ path:'/tmp/reg-admin-newjob.png', fullPage:true });
   // the loader inside "New job from the client's file"
+  await A.p.click('#invChange'); await A.p.waitForTimeout(300);
   check('New job from the client\'s file also offers Client inventories', await A.p.locator('#rpCust').count() === 1 || await A.p.locator('[data-rpload]').count() === 1);
   check('Admin: no page errors', !A.errs.length, A.errs.join(' | '));
 

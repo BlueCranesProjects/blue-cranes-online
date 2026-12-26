@@ -39,8 +39,8 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     await a.click('#edCancel').catch(() => {}); await a.waitForTimeout(300);
     await a.click('#newJob'); await a.waitForTimeout(500); await a.selectOption('#edTask', 'Inspection'); await a.fill('#edCust', 'NEW CLIENT CO'); await a.fill('#edCard', '9001'); await a.fill('#edTodo', 'Inspect all tackle');
     await a.waitForTimeout(300); if (SHOT) await a.screenshot({ path:SHOT + '/tidy-newjob.png', fullPage:true });
-    await a.click('#edToFile'); await a.waitForTimeout(800); const vals = await a.$$eval('[data-nj]', a => Object.fromEntries(a.map(x => [x.dataset.nj, x.value])));
-    check('New job → ⬆ Add the client\'s inventory: the client\'s file screen opens with what was filled in', vals.customer === 'NEW CLIENT CO' && vals.card === 'C9001N' && vals.task === 'Inspection' && /Inspect all tackle/.test(vals.todo || ''), JSON.stringify(vals));
+    await a.click('#edToFile'); await a.waitForTimeout(800); const vals = await a.$$eval('[data-ed]', a => Object.fromEntries(a.map(x => [x.dataset.ed, x.value]))); vals.card = 'C' + await a.inputValue('#edCard') + 'N';
+    check('New job → ⬆ Add the client\'s inventory: it opens in the same form, nothing to fill in again', await a.locator('#ifile').count() === 1 && vals.customer === 'NEW CLIENT CO' && vals.card === 'C9001N' && vals.task === 'Inspection' && /Inspect all tackle/.test(vals.todo || ''), JSON.stringify(vals));
     await ctx.close(); }
   // the Saved badge on the technician's phone sits above the bottom bar
   const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:390, height:844 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());

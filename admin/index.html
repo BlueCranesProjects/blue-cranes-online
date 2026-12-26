@@ -57,6 +57,8 @@
   .jcard .jq{display:flex;gap:4px;padding:5px}.jcard .jq button{min-width:42px;border:1.5px solid var(--field);border-radius:9px;background:#fff;font:inherit;font-weight:800;color:var(--muted);cursor:pointer}.jcard .jq button[aria-pressed="true"]{background:var(--navyDeep);border-color:var(--navyDeep);color:#fff}
   .edh{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);border-bottom:1px solid var(--line);padding:6px 0 4px;margin-top:4px}
   .edh ~ .row{align-items:flex-start} .edh ~ .row > .field > label{min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .jfg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;align-items:start} .jfg>.field,.jfg>.field:has(>.jcard){min-width:0} .jfg .jcard{height:46px;border-radius:10px} .jfc{display:flex;flex-wrap:wrap;gap:6px} .jfc:empty{display:none} .jfi{display:flex;flex-direction:column;gap:12px} .jfi:empty{display:none}
+  @media (max-width:699px){.jfg{grid-template-columns:repeat(2,minmax(0,1fr))}} @media (max-width:479px){.jfg{grid-template-columns:minmax(0,1fr)}}
   .btn{height:48px;border-radius:12px;border:0;font-weight:700;font-size:15px;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;width:100%;padding:0 12px;text-decoration:none}
   .btn:disabled{opacity:.5;cursor:not-allowed}
   .primary{background:var(--yellow);color:var(--navyDeep);box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)}
@@ -156,13 +158,13 @@
   const hm = h => { const t = Math.round((Number(h) || 0) * 60), H = Math.floor(t / 60), M = t % 60; return H + ':' + pad(M); };
   const clockH = (a, b) => { const m = s => { const r = /^(\d{1,2})[:h.]?(\d{2})$/.exec(String(s || '').trim()); return r ? Number(r[1]) * 60 + Number(r[2]) : NaN; }; const x = m(a), y = m(b); if (isNaN(x) || isNaN(y)) return NaN; let d = y - x; if (d < 0) d += 1440; return d / 60; };
   let tt; function toast(m){ let t = document.querySelector('.toast'); if (!t){ t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role','status'); document.body.appendChild(t); } t.textContent = m; clearTimeout(tt); tt = setTimeout(() => t.remove(), 3000); }
-  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','inv','clients','export','print','paper','supply','admins','mail','techs','descs'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
+  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','clients','export','print','paper','supply','admins','mail','techs','descs'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
   // ?printrun=auto: opened by the office computer's 6:00 print program – go straight to Print run and make the files
   const AUTOPRINT = (() => { try { return new URLSearchParams(location.search).get('printrun') === 'auto'; } catch(e){ return false; } })();
   // ?backup=auto: opened by the office computer's daily backup program (05:45) – save yesterday's jobs as a zip in Downloads
   const AUTOBACKUP = (() => { try { return new URLSearchParams(location.search).get('backup') === 'auto'; } catch(e){ return false; } })();
   const VIEWK = 'bco-admin-view'; const savedView = (() => { try { return JSON.parse(sessionStorage.getItem(VIEWK) || '{}') || {}; } catch(e){ return {}; } })();
-  const S = { printCfg:{ on:(() => { try { return localStorage.getItem('bco-print-on') === '1'; } catch(e){ return false; } })() }, tab:/[?&]printrun=/.test(location.search) ? 'print' : AUTOBACKUP ? 'export' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invJob:'', invSite:'', invCust:'', invSkip:[], nj:{ sign:'1' }, invProg:{} };
+  const S = { printCfg:{ on:(() => { try { return localStorage.getItem('bco-print-on') === '1'; } catch(e){ return false; } })() }, tab:/[?&]printrun=/.test(location.search) ? 'print' : AUTOBACKUP ? 'export' : savedTab, users:[], jobs:[], preview:null, fileName:'', busy:false, techFilter:'', editJob:null, ed:{}, sel:new Set(), allJobs:false, inv:null, invFile:'', invSite:'', invCust:'', invSkip:[], invProg:{} };
   const nameOf = email => { const e = String(email || '').toLowerCase(), t = (S.techs || []).find(x => String(x.email || '').toLowerCase() === e && x.name); if (t) return t.name;
     const u = (S.users || []).find(x => String(x.email || '').toLowerCase() === e); return u ? (u.name || email) : ''; };
 
@@ -463,54 +465,76 @@
     const month = titles.find(x => /\b(19|20)\d\d\b/.test(x) && x.length < 25) || '';
     return { rows, month, secs, notes:notes.join('; '), site:site || titleSite || (sheetName && !/^sheet\s*\d*$/i.test(sheetName) ? sheetName : ''), customer:cust || (col.customer == null ? title : ''), skipped };
   }
-  // a job made here, from the inventory tab, for one technician
-  function newJob(){ const n = S.nj; const tech = String(n.tech || '').trim().toLowerCase(); const customer = String(n.customer || S.invCust || '').trim();
-    const j = { date:n.date || keyOf(new Date()), time:String(n.time || '').trim(), card:String(n.card || '').trim(), customer, contact:String(n.contact || '').trim(), email:String(n.email || '').trim().toLowerCase(), order:String(n.order || '').trim(), site:String(n.site || '').trim(), notes:String(n.notes || '').trim(), todo:String(n.todo || '').trim(), task:String(n.task || ''), days:Math.max(1, Number(n.days) || 1), tech };
-    if (n.skipHol === true || n.skipHol === false) j.skipHol = n.skipHol;
-    j.ready = !!(j.date && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(tech) && customer && TASKS.includes(j.task)); j.id = jobId(j); return j; }
-  function newJobForm(){ const j = newJob();
-    return `<div class="row"><div class="field"><label for="njDate">Date</label><input type="date" id="njDate" data-nj="date" value="${esc(j.date)}"></div>
-        <div class="field"><label for="njTask">Task</label><select id="njTask" data-nj="task">${j.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === j.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('njFreq', 'data-nj', S.nj.freq, j.task, S.nj.sign)}${daysField('njDays', 'data-nj', j.days, j.date)}</div>
-      ${j.task && !BC.taskHasInv(j.task) && (S.inv || []).length ? `<span class="warn">A ${esc(j.task)} job has no client's inventory – the items from the file are not added. Choose Inspection or Load test to schedule it with the inventory.</span>` : ''}
-      <div class="field"><label for="njTech">Technician</label><select id="njTech" data-nj="tech"><option value="">Choose the technician…</option>${S.users.map(u => `<option value="${esc(u.email)}" ${u.email === j.tech ? 'selected' : ''}>${esc(u.name || u.email)} – ${esc(u.email)}</option>`).join('')}</select></div>
-      <div class="field"><label for="njCust">Customer</label><input id="njCust" data-nj="customer" value="${esc(j.customer)}" placeholder="Filled in from the file"></div>
-      <div class="row"><div class="field"><label for="njCard">Job card</label><input id="njCard" data-nj="card" value="${esc(j.card)}"></div>
-        <div class="field"><label for="njCon">Contact</label><input id="njCon" data-nj="contact" value="${esc(j.contact)}"></div></div>
-      <div class="row"><div class="field"><label for="njOrder">Order nr</label><input id="njOrder" data-nj="order" value="${esc(j.order)}" autocomplete="off"></div>
-        <div class="field"><label for="njSite">Site <span style="font-weight:400">(town / site – fills the site on the inventory and reports)</span></label><input id="njSite" data-nj="site" value="${esc(j.site)}" placeholder="e.g. Ceres" autocomplete="off"></div></div>
-      <div class="field"><label for="njEmail">Client email <span style="font-weight:400">(the signed reports go here)</span></label><input id="njEmail" type="text" inputmode="email" autocapitalize="off" spellcheck="false" data-nj="email" value="${esc(j.email)}" placeholder="name@company.co.za, other@company.co.za"></div>
-      ${j.notes ? `<div class="field"><label for="njNotes">Notes</label><input id="njNotes" data-nj="notes" value="${esc(j.notes)}"></div>` : ''}
-      <div class="field" style="grid-column:1/-1"><label for="njTodo">What to do <span class="hint">(the technician sees this on the job)</span></label><textarea id="njTodo" data-nj="todo" rows="3" style="font:inherit;font-size:15px;padding:10px;border-radius:10px" placeholder="e.g. Install 2T chain block on the new runway beam, test and tag">${esc(j.todo || '')}</textarea></div>
-      <span class="hint">Technicians show here once they have signed in to the app.</span>`; }
-  const schedLabel = (job, n) => !job.ready ? (job.task ? 'Fill in the date, technician and customer' : 'Fill in the date, task, technician and customer') : !BC.taskHasInv(job.task) ? `Schedule the ${job.task} job for ${nameOf(job.tech) || job.tech}` : `Schedule the job for ${nameOf(job.tech) || job.tech}${n ? ' with ' + n + (n === 1 ? ' item' : ' items') : ''}`;
-  function vInv(){
-    S.invJob = '__new'; const job = newJob(); const p = S.inv; const ok = p ? p.filter(r => !r.errs.length) : [];
-    const other = p ? [...new Set(p.map(r => r.customer).concat(S.invCust).filter(c => c && up(c) !== up(job.customer)))] : [];
-    return `<main><div class="steps">
-      <section class="card"><button class="x" data-tab="jobs" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)">← Back to jobs</button><h2>New job from the client's file</h2>
-        <b style="font-size:14px">1. Import the client's file</b>
-        <label class="drop" for="ifile"><b>${S.invFile ? 'Choose another file' : 'Choose file'}</b><br><span class="hint">Excel, CSV, Word (.doc / .docx) or PDF${S.invFile ? ' · ' + esc(S.invFile) : ''}</span></label>
-        ${S.book && S.book.inv && S.inv ? sheetChips('inv', S.book.inv) : ''}
-        <input type="file" id="ifile" accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/pdf" style="display:none">
-        <span class="hint">The client's inventory in your census layout (<b>ITEM NO · DESCRIPTION · MANUFACTURER · TONNAGE · ITEM LOCATION</b>). Other layouts are read too. No file? You can still schedule the job without an inventory.</span>
-        ${regPick('nj', S.nj.customer || S.invCust)}
-        <button class="btn secondary" id="itpl">⬇ Download census template (.xlsx)</button></section>
-      <section class="card"><h2>Schedule it</h2>
-        <b style="font-size:14px">2. Who does the job, and when</b>
-        ${newJobForm()}</section></div>
-      ${p ? `<section class="card wide"><div class="row" style="justify-content:space-between"><b>${ok.length} of ${p.length} items ready</b>${p.length - ok.length ? `<span class="pill bad" style="white-space:normal">${p.length - ok.length} with problems – fix in Excel and load again, or load the rest</span>` : '<span class="pill ok">All items OK</span>'}</div>
-          ${other.length && job.customer ? `<span class="warn">The file says customer <b>${esc(other.join(', '))}</b> but you typed <b>${esc(job.customer)}</b>. Check the customer name.</span>` : ''}
-          <div class="scroll"><table><thead><tr><th>Row</th><th>Location</th><th>Serial nr</th><th>Description</th><th>Manufacturer</th><th>SWL</th><th>Check</th></tr></thead><tbody>
+  // the client's inventory inside the New job form (rule: README "New job – one form"): S.inv = the rows picked from a file or from Client inventories
+  const clearInv = () => { S.inv = null; S.invFile = ''; S.invSite = ''; S.invCust = ''; S.invSkip = []; S.invNotes = ''; S.invOpen = false; S.rp = null; if (S.book) delete S.book.inv; };
+  const invOk = () => BC.taskHasInv((S.ed || {}).task) ? (S.inv || []).filter(r => !r.errs.length) : [];
+  const schedText = () => { const n = invOk().length; return 'Schedule the job' + (n ? ' with ' + n + (n === 1 ? ' item' : ' items') : ''); };
+  function invBox(){ const e = S.ed || {}, p = S.inv, ok = p ? p.filter(r => !r.errs.length) : [];
+    if (e.task && !BC.taskHasInv(e.task)) return p && p.length ? `<div class="edh">4 · Client's inventory</div><span class="warn">A ${esc(e.task)} job has no client's inventory – the ${p.length} items are not added. Choose Inspection or Load test to add them.</span>` : '';
+    if (!S.invOpen && !p) return `<div class="edh">4 · Client's inventory</div><div class="row" style="gap:10px;background:#F3F5F9;border-radius:10px;padding:10px 12px;align-items:center"><span style="flex:1;min-width:200px;font-size:14px">Bring in the client's saved inventory, or their Excel / Word / PDF list.</span><button class="btn secondary" id="edToFile" style="width:auto">⬆ Add the client's inventory</button></div>`;
+    const other = p ? [...new Set(p.map(r => r.customer).concat(S.invCust).filter(c => c && BC.custKey(c) !== BC.custKey(e.customer || '')))] : [];
+    const drop = `<label class="drop" for="ifile"><b>${S.invFile ? 'Choose another file' : 'Or choose the client\'s file'}</b><br><span class="hint">Excel, CSV, Word (.doc / .docx) or PDF – the census layout or the client's own list</span></label>`;
+    return `<div class="edh">4 · Client's inventory</div>
+      <input type="file" id="ifile" accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/pdf" style="display:none">
+      ${p ? `<div class="row" style="justify-content:space-between"><span style="font-size:15px"><b>${ok.length} of ${p.length} items ready</b> <span class="hint">· ${esc(S.invFile)}</span></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="x" id="invChange" style="border-color:var(--navy);color:var(--navyDeep)">${S.invOpen ? 'Keep this one' : 'Change'}</button><button class="x" id="invDrop" style="border-color:var(--bad);color:var(--bad)">✕ Take off</button></span></div>` : ''}
+      ${S.invOpen ? regPick('nj', e.customer || S.invCust) + drop + `<div class="row"><button class="x" id="itpl" style="border-color:var(--navy);color:var(--navyDeep)">⬇ Empty census template</button>${p ? '' : '<button class="x" id="invClose" style="border-color:var(--navy);color:var(--navyDeep)">Schedule without an inventory</button>'}</div>` : ''}
+      ${p ? `${S.book && S.book.inv ? sheetChips('inv', S.book.inv) : ''}
+          ${p.length - ok.length ? `<span class="warn">${p.length - ok.length} with problems – fix in Excel and load again, or schedule the job with the rest</span>` : ''}
+          ${other.length && e.customer ? `<span class="warn">The file says customer <b>${esc(other.join(', '))}</b> but you typed <b>${esc(e.customer)}</b>. Check the customer name.</span>` : ''}
+          <div class="scroll" style="max-height:340px;overflow-y:auto;border:1px solid var(--line);border-radius:10px"><table><thead><tr><th>Row</th><th>Location</th><th>Serial nr</th><th>Description</th><th>Manufacturer</th><th>SWL</th><th>Check</th></tr></thead><tbody>
           ${p.map(r => `<tr class="${r.errs.length ? 'err' : ''}"><td>${r.line}</td><td>${esc(r.loc)}</td><td>${esc(r.serial)}</td><td>${esc(r.desc)}${r.was ? `<div class="hint">was: ${esc(r.was)}</div>` : ''}${r.note ? `<div class="hint">Note: ${esc(r.note)}</div>` : ''}</td><td>${esc(r.make)}</td><td style="white-space:nowrap">${esc(r.swl)}${/^\d+(\.\d+)?$/.test(r.swl) ? ' kg' : ''}</td>
             <td>${r.errs.length ? `<span class="warn">${esc(r.errs.join('; '))}</span>` : r.warns.length ? `<span class="hint" style="color:var(--warn)">${esc(r.warns.join('; '))}</span>` : '<span class="pill ok">OK</span>'}</td></tr>`).join('')}
           </tbody></table></div>
-          ${S.invSkip.length ? `<span class="hint">Left out (not an item): ${S.invSkip.map(x => '“' + esc(x) + '”').join(', ')}</span>` : ''}
-          <button class="btn secondary" id="icen" ${ok.length ? '' : 'disabled'}>⬇ Download this file in our census layout${S.book && S.book.inv && S.book.inv.sheets && S.book.inv.sheets.length > 1 ? ' – all ' + S.book.inv.sheets.length + ' sites, a sheet each' : ''}</button>
-          </section>` : ''}
-      <section class="card wide"><button class="btn primary" id="iload" ${job.ready && !S.busy ? '' : 'disabled'}>${S.busy ? 'Scheduling…' : esc(schedLabel(job, ok.length))}</button>
-        <span class="hint">The technician sees the job on their schedule, starts it, marks each item Safe or Unsafe in <b>Client's inventory</b>, and taps <b>Finish job</b> to submit it.</span></section>
-      </main>`;
-  }
+          ${(S.invSkip || []).length ? `<span class="hint">Left out (not an item): ${S.invSkip.map(x => '“' + esc(x) + '”').join(', ')}</span>` : ''}
+          <button class="x" id="icen" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)" ${ok.length ? '' : 'disabled'}>⬇ This list in our census layout${S.book && S.book.inv && S.book.inv.sheets && S.book.inv.sheets.length > 1 ? ' – all ' + S.book.inv.sheets.length + ' sites, a sheet each' : ''}</button>` : ''}`; }
+  // What to do starts with the task (and the file's notes) until the office types something of its own
+  function autoTodo(e){ const t = [normTask(e.task), S.invNotes || ''].filter(Boolean).join('\n'), cur = String(e.todo || '').trim(); if (!cur || cur === String(e._todo || '').trim()){ e.todo = t; e._todo = t; } }
+  // a field the app filled in may be filled in again; what the office typed stays
+  function autoSet(e, f, v){ e._auto = e._auto || {}; const cur = String(e[f] || '').trim(); if (cur && cur !== e._auto[f]) return false; if (!v && !cur) return false; e[f] = v || ''; e._auto[f] = v || ''; return !!v && v !== cur; }
+  // a site picked for this client stays until another client is chosen
+  const pickedSite = e => { e._auto = e._auto || {}; e._auto.site = e.site; e._siteOf = BC.custKey(e.customer || ''); };
+  // every site known for a client: Client inventories and the jobs so far
+  function cliSites(name){ const k = BC.custKey(name || ''); if (!k) return []; const i = cliInfo(name) || {}, c = regFind(name), m = new Map();
+    const add = s => { s = String(s || '').trim(); s = (i.sites && i.sites[s]) || s; if (s && !m.has(s.toLowerCase())) m.set(s.toLowerCase(), s); };
+    ((c && c.sites) || []).forEach(add); (S.jobs || []).forEach(j => { if (!j.internal && BC.custKey(j.customer || '') === k) add(j.site); }); return [...m.values()].sort((a, b) => a.localeCompare(b)); }
+  const siteChips = () => { const e = S.ed || {}, l = cliSites(e.customer); return l.length < 2 ? '' : l.slice(0, 12).map(x => `<button type="button" class="chip" data-edsite="${esc(x)}" aria-pressed="${x === String(e.site || '').trim()}">${esc(x)}</button>`).join(''); };
+  // the client is chosen: site, contact and email come along (client details, latest job, Client inventories)
+  function fillClient(){ const e = S.ed; if (!e || !String(e.customer || '').trim()) return []; const f = cliFill(e.customer), l = cliSites(e.customer), got = [];
+    [['site', f.site || (l.length === 1 ? l[0] : '')], ['contact', f.contact], ['email', f.email]].forEach(([k, v]) => { if (k === 'site' && e.site && e._siteOf === BC.custKey(e.customer)) return; if (autoSet(e, k, v)) got.push(k); }); return got; }
+  // show the filled-in fields, the site buttons and the inventory without redrawing the form (the office may be typing)
+  function jfSync(){ if (!S.ed || !S.editJob) return; const set = (id, v) => { const x = document.getElementById(id); if (x && x !== document.activeElement && x.value !== (v || '')) x.value = v || ''; };
+    set('edSite', S.ed.site); set('edCon', S.ed.contact); set('edEmail', S.ed.email); set('edTodo', S.ed.todo);
+    const sc = document.getElementById('edSites'); if (sc) sc.innerHTML = siteChips(); const ib = document.getElementById('edInv'); if (ib) ib.innerHTML = invBox();
+    const sv = document.getElementById('edSave'); if (sv && S.editJob === '__new' && !S.busy) sv.textContent = schedText(); wireInvBox(); }
+  function wireRegPick($, again){ app.querySelectorAll('[data-rpload]').forEach(b => b.onclick = () => buildReg());
+    const rc = $('rpCust'); if (rc) rc.onchange = () => { S.rp.cust = rc.value; S.rp.site = ''; S.rp.cond = false; again(); };
+    const rs = $('rpSite'); if (rs) rs.onchange = () => { S.rp.site = rs.value; again(); };
+    const rd = $('rpCond'); if (rd) rd.onchange = () => { S.rp.cond = rd.checked; again(); };
+    const ru = $('rpUse'); if (ru) ru.onclick = () => { const c = S.reg && S.reg.clients.find(x => x.key === S.rp.cust); if (!c) return; useReg(S.rp.ctx, c, S.rp.site, S.rp.cond); render(); }; }
+  function wireInvBox(){ const $ = id => document.getElementById(id);
+    app.querySelectorAll('[data-edsite]').forEach(b => b.onclick = () => { S.ed.site = b.dataset.edsite; pickedSite(S.ed); if (S.rp && S.rp.ctx === 'nj') S.rp = null; jfSync(); });
+    const etf = $('edToFile'); if (etf) etf.onclick = () => { S.invOpen = true; S.rp = null; if (!S.reg && !S.regBusy) buildReg(true); jfSync(); };
+    const ic = $('invChange'); if (ic) ic.onclick = () => { S.invOpen = !S.invOpen; if (S.invOpen && !S.reg && !S.regBusy) buildReg(true); jfSync(); };
+    const id = $('invDrop'); if (id) id.onclick = () => { const e = S.ed; S.invNotes = ''; clearInv(); autoTodo(e); jfSync(); };
+    const cl = $('invClose'); if (cl) cl.onclick = () => { S.invOpen = false; jfSync(); };
+    if (S.editJob === '__new') wireRegPick($, jfSync);
+    const cen = $('icen'); if (cen) cen.onclick = () => censusFromUpload(cen);
+    app.querySelectorAll('[data-invsheet^="inv:"]').forEach(b => b.onclick = () => { const book = S.book && S.book.inv; if (!book) return; const r = invSheet(book, b.dataset.invsheet.slice(4)), e = S.ed; S.book.inv = r;
+      S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || S.invCust || ''; S.invSkip = r.skipped || []; S.invNotes = r.notes || ''; if (r.site && autoSet(e, 'site', r.site)) pickedSite(e); autoTodo(e); jfSync(); });
+    const fi = $('ifile'); if (fi) fi.onchange = async () => { const file = fi.files && fi.files[0]; fi.value = ''; if (!file) return;
+      try { const r = await readInv(file), e = S.ed; S.book = { inv:r }; S.invFile = file.name; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || ''; S.invSkip = r.skipped || []; S.invNotes = r.notes || '';
+        if (!S.inv.length){ toast(r.noHead ? 'Could not find the headings (Serial nr / Item no, Description…)' : 'No items found in that file'); clearInv(); S.invOpen = true; } else S.invOpen = false;
+        { const nrs = [...new Set((S.inv || []).map(x => String(x.job || '').trim()).filter(Boolean))]; if (nrs.length === 1 && !e.card) e.card = nrs[0]; }
+        if (S.invCust && !String(e.customer || '').trim()){ e.customer = S.invCust; await cliLoad(); fillClient(); } if (S.invSite && autoSet(e, 'site', S.invSite)) pickedSite(e); autoTodo(e); render(); }
+      catch(err){ console.error(err); toast(err && err.userMsg ? err.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
+    const it = $('itpl'); if (it) it.onclick = async () => { try { await xlsxReady(); const wb = XLSX.utils.book_new(); const cu = String((S.ed || {}).customer || '').trim();
+      const mon = new Date().toLocaleDateString('en-ZA', { month:'long', year:'numeric' }).toUpperCase();
+      const ws = XLSX.utils.aoa_to_sheet([[(cu || 'CUSTOMER NAME').toUpperCase()], ['CENSUS OF LIFTING EQUIPMENT'], [mon], ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'ITEM LOCATION:'], []]);
+      ws['!merges'] = [0, 1, 2].map(r => ({ s:{ r, c:0 }, e:{ r, c:4 } })); ws['!cols'] = [20, 44, 20, 12, 24].map(w => ({ wch:w }));
+      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); download(wb, (cu ? cu + ' ' : '') + 'census template.xlsx'); } catch(e){ toast('Could not make the template'); } }; }
+  // the job form with a client's saved inventory already in it (Client inventories → New job, and Next job)
+  async function newJobWith(c, site, cond, fill){ if (!S.users.length) await refreshUsers(); await cliLoad(); clearInv(); S._jcq = null; S.ed = Object.assign(blankEd(), { sign:'1', customer:c.name }, fill || {}); if (S.ed.todo) S.ed._todo = null;
+    S.editJob = '__new'; S.invAdd = null; S._edFrom = S.tab; useReg('nj', c, site, cond); S.rp = null; S.regCust = null; S.tab = 'jobs'; try { sessionStorage.setItem('bco-admin-tab', 'jobs'); } catch(e){} render(); window.scrollTo(0, 0); }
 
   // ---------- client inventories register (rule: README "Client inventories register") ----------
   // Built here from every technician's saved inventories, the paper jobs and the items the office loaded on jobs, then
@@ -519,7 +543,7 @@
   function buildReg(quiet){
     if (S.regBusy) return S.regBusy;
     const run = (async () => {
-      if (!quiet && (S.tab === 'clients' || S.tab === 'inv' || S.invAdd)) setTimeout(render, 0);
+      if (S.editJob === '__new') setTimeout(jfSync, 0); else if (!quiet && (S.tab === 'clients' || S.invAdd)) setTimeout(render, 0);
       try { if (!S.users.length) await refreshUsers(); if (!S.jobs.length) await refreshJobs();
         const src = [];
         await eachUser('equipment', (u, l) => src.push({ list:stampJob(l), tech:l.tech || u.name || u.email, src:'tech', uid:u.uid }));
@@ -552,10 +576,10 @@
         S.reg = { clients:BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase)), edits), at:Date.now(), share:'busy' };
         regMakes();
         try { localStorage.setItem('bco-reg-built', String(S.reg.at)); } catch(e){}
-        if (S.tab === 'clients' || S.tab === 'inv' || S.invAdd) render();
+        if (S.editJob === '__new'){ fillClient(); jfSync(); } else if (S.tab === 'clients' || S.invAdd) render();
         await regShareLatest();
       } catch(e){ console.error(e); if (!quiet) toast('Could not collect the client inventories'); if (!S.reg) S.reg = { clients:[], at:0, share:'' }; }
-      S.regBusy = null; if (S.tab === 'clients' || S.tab === 'inv' || S.invAdd) render();
+      S.regBusy = null; if (S.editJob === '__new') jfSync(); else if (S.tab === 'clients' || S.invAdd) render();
       return S.reg; })();
     S.regBusy = run; return run; }
   // what the technicians get: the clients and their items (not the office's list of removed items)
@@ -594,7 +618,7 @@
           else for (const k of keys){ const c = S.reg.clients.find(x => x.key === k); const o = Object.assign({ key:k, name:(c && c.name) || k, items:[] }, c || {}); delete o.removed; await window.Cloud.putRegisterClient(o, window.Cloud.email()); }
           if (!S.regShareDirty) S.reg.share = 'ok'; }
         catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); if (all) S.regShareAll = true; keys.forEach(k => S.regShareKeys.add(k)); } }
-      S.regSharing = null; if (S.tab === 'clients' || S.tab === 'inv' || S.tab === 'descs' || S.invAdd) soft(); })();
+      S.regSharing = null; if (S.tab === 'clients' || S.tab === 'descs' || S.invAdd) soft(); })();
     return S.regSharing; }
   // ---- ✎ Client details (user, 26 Dec; rule: README "Client details"): the office's name, contact, phone, email, address, note and site names of a client. Kept with the client's
   // corrections (office/reg-edit-…, field client), on top of what the jobs say: past jobs, reports and certificates don't change
@@ -602,7 +626,7 @@
   let cliP = null; const cliLoad = () => S.regEditDocs ? Promise.resolve() : (cliP = cliP || (async () => { try { const l = await window.Cloud.listRegEdits(); if (!S.regEditDocs){ S.regEditDocs = {}; l.forEach(d => { if (d && d.key) S.regEditDocs[d.key] = d; }); cliAliases(); } } catch(e){ cliP = null; } })());
   const cliInfo = name => { const d = (S.regEditDocs || {})[BC.custKey(name || '')]; return (d && d.client) || null; };
   // what a new job for this client starts with: the client details first, else the client's latest job
-  function cliFill(name){ const i = cliInfo(name) || {}, lj = lastJobOf(name) || {}, st = String(lj.site || '').trim(); return { site:(i.sites && i.sites[st]) || st, contact:i.contact || lj.contact || '', email:i.email || lj.email || '' }; }
+  function cliFill(name){ const i = cliInfo(name) || {}, lj = lastJobOf(name) || {}, st = String(lj.site || (lastJobOf(name, 'site') || {}).site || '').trim(); return { site:(i.sites && i.sites[st]) || st, contact:i.contact || lj.contact || '', email:i.email || lj.email || '' }; }
   const cliMails = s => String(s || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
   const cliPlanned = c => (S.jobs || []).filter(j => !j.unplanned && !j.internal && !j.callout && j.status === 'planned' && BC.custKey(j.customer || '') === c.key);
   function cliCard(c){ const e = S.cliEd, n = cliPlanned(c).length, cnt = s => c.items.filter(it => it.site === s).length;
@@ -647,11 +671,11 @@
       ['len', 'hol', 'size', 'nf'].forEach(f => { if (it[f]) o[f] = it[f]; }); return o; }); }
   const regLabel = c => 'Client inventories – ' + c.name;
   function regPick(ctx, name){
-    if (!S.reg) return `<button class="btn secondary" data-rpload="${ctx}" ${S.regBusy ? 'disabled' : ''}>${S.regBusy ? 'Collecting the client inventories…' : '📋 Or load from Client inventories'}</button>`;
-    if (!S.rp || S.rp.ctx !== ctx) S.rp = { ctx, cust:(regFind(name) || {}).key || '', site:'', cond:false };
+    if (!S.reg) return `<button class="btn secondary" data-rpload="${ctx}" ${S.regBusy ? 'disabled' : ''}>${S.regBusy ? 'Collecting the client inventories…' : (ctx === 'nj' ? '📋 Load from Client inventories' : '📋 Or load from Client inventories')}</button>`;
+    if (!S.rp || S.rp.ctx !== ctx) { const f = regFind(name), st = ctx === 'nj' ? String((S.ed || {}).site || '').trim() : ''; S.rp = { ctx, cust:(f || {}).key || '', site:f && f.sites.length > 1 && f.sites.includes(st) ? st : '', cond:false }; }
     const rp = S.rp, c = S.reg.clients.find(x => x.key === rp.cust);
     const rows = c ? regRows(c, rp.site, rp.cond) : [], nc = c ? c.items.filter(it => (!rp.site || it.site === rp.site) && it.condemned).length : 0;
-    return `<div class="rpick"><b style="font-size:14px">📋 Or load from Client inventories</b>
+    return `<div class="rpick"><b style="font-size:14px">📋 ${ctx === 'nj' ? 'From Client inventories' : 'Or load from Client inventories'}</b>
       <div class="row"><div class="field" style="flex:2"><label for="rpCust">Client</label><select id="rpCust"><option value="">– choose the client –</option>${S.reg.clients.map(x => `<option value="${esc(x.key)}" ${x.key === rp.cust ? 'selected' : ''}>${esc(x.name)} (${x.items.length})</option>`).join('')}</select></div>
       ${c && c.sites.length > 1 ? `<div class="field"><label for="rpSite">Site</label><select id="rpSite"><option value="">All sites</option>${c.sites.map(x => `<option value="${esc(x)}" ${x === rp.site ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}</div>
       ${nc ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="rpCond" ${rp.cond ? 'checked' : ''}> Include ${nc} condemned item${nc === 1 ? '' : 's'} (removed from site last time)</label>` : ''}
@@ -661,10 +685,9 @@
   function useReg(ctx, c, site, cond){
     const rows = regRows(c, site, cond), st = site || (c.sites.length === 1 ? c.sites[0] : '');
     if (ctx === 'ia'){ S.ia = { rows, file:regLabel(c), site:st, cust:c.name }; }
-    else { S.inv = rows; S.invFile = regLabel(c); S.invCust = c.name; S.invSite = st; S.invSkip = []; S.invJob = '__new';
-      S.nj = Object.assign({}, S.nj); if (!S.nj.customer) S.nj.customer = c.name; if (!S.nj.site && st) S.nj.site = st;
-      { const f = cliFill(c.name); if (!S.nj.contact && f.contact) S.nj.contact = f.contact; if (!S.nj.email && f.email) S.nj.email = f.email; } }
-    toast(rows.length + (rows.length === 1 ? ' item' : ' items') + ' from ' + c.name + ' – check them below'); }
+    else { S.inv = rows; S.invFile = regLabel(c); S.invCust = c.name; S.invSite = st; S.invSkip = []; S.invNotes = ''; S.invOpen = false; if (S.book) delete S.book.inv;
+      const e = S.ed; if (!String(e.customer || '').trim()) e.customer = c.name; if (st) autoSet(e, 'site', st); fillClient(); if (site && (autoSet(e, 'site', site) || e.site === site)) pickedSite(e); autoTodo(e); }
+    toast(rows.length + (rows.length === 1 ? ' item' : ' items') + ' from ' + c.name + (ctx === 'ia' ? ' – check them below' : ' are on the job')); }
   const dmyOf = k => { const [y, m, d] = String(k || '').split('-'); return d ? d + '/' + m + '/' + y : ''; };   // the register's NOT FOUND date (census Excel)
   const regRes = it => (it.nf ? `<span class="pill" style="background:#DCE8FB;color:#0B3575">Not found ${esc(niceDate(it.nf).replace(/^\w+, /, ''))}</span> ` : '') + regRes0(it);
   const regRes0 = it => it.condemned ? '<span class="pill bad">Condemned</span>' : it.status === 'UNSAFE' ? '<span class="pill bad">Unsafe</span>' : it.status === 'SAFE' ? '<span class="pill ok">Safe</span>' : it.status === 'REFURB' ? '<span class="pill">Refurbish</span>' : '<span class="hint">Not inspected yet</span>';
@@ -1037,11 +1060,7 @@
       </section></div></main>`;
   }
   function wireClients($){
-    app.querySelectorAll('[data-rpload]').forEach(b => b.onclick = () => buildReg());
-    const rc = $('rpCust'); if (rc) rc.onchange = () => { S.rp.cust = rc.value; S.rp.site = ''; S.rp.cond = false; render(); };
-    const rs = $('rpSite'); if (rs) rs.onchange = () => { S.rp.site = rs.value; render(); };
-    const rd = $('rpCond'); if (rd) rd.onchange = () => { S.rp.cond = rd.checked; render(); };
-    const ru = $('rpUse'); if (ru) ru.onclick = () => { const c = S.reg && S.reg.clients.find(x => x.key === S.rp.cust); if (!c) return; useReg(S.rp.ctx, c, S.rp.site, S.rp.cond); render(); };
+    if (S.editJob !== '__new') wireRegPick($, render);
     if (S.tab !== 'clients') return;
     const rf = $('regRefresh'); if (rf) rf.onclick = () => buildReg();
     { const b = $('tdAllBtn'); if (b) b.onclick = async () => { await loadDescCfg(true); S.tidyAll = true; S.tidyAllOff = null; render(); const cd = $('tidyAllCard'); if (cd) cd.scrollIntoView({ block:'start' }); };
@@ -1067,7 +1086,7 @@
     { const b = $('cliEdit'); if (b) b.onclick = () => cliOpen(c);
       app.querySelectorAll('[data-cli]').forEach(x => x.oninput = () => { S.cliEd[x.dataset.cli] = x.value; }); app.querySelectorAll('[data-clisite]').forEach(x => x.oninput = () => { S.cliEd.sites[x.dataset.clisite] = x.value; });
       const s = $('cliSave'); if (s) s.onclick = () => cliSave(c); const n = $('cliNo'); if (n) n.onclick = () => { S.cliEd = null; render(); }; }
-    const nj = $('regNewJob'); if (nj) nj.onclick = async () => { if (!S.users.length) await refreshUsers(); S.nj = { sign:'1' }; useReg('nj', c, site, S.regCond); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); };
+    const nj = $('regNewJob'); if (nj) nj.onclick = () => newJobWith(c, site, S.regCond);
     app.querySelectorAll('[data-regto]').forEach(b => b.onclick = () => { S.invAdd = b.dataset.regto; S.editJob = null; useReg('ia', c, site, S.regCond); S.rp = null; S.tab = 'jobs'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'jobs'); } catch(e){} render(); window.scrollTo(0, 0); });
     // the items' current certificates (rule: README "Client inventories – certificates")
     { const q = up(S.regIQ || ''), shown = c.items.filter(it => (!site || it.site === site) && (!q || [it.serial, it.desc, it.make, it.loc, it.report, it.reason].some(v => up(v).includes(q))));
@@ -1145,7 +1164,7 @@
 
   // ---------- views ----------
   function head(){ return `<header><img src="../icons/logo.png" alt="Blue Cranes" style="width:44px;height:44px;border-radius:50%;background:#fff;object-fit:contain">
-      <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><button type="button" id="newsBtn" title="What's new in the app" aria-label="What's new" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:6px 10px;font-size:18px;line-height:1;font-weight:700;font-family:inherit;margin-right:8px;cursor:pointer">🆕</button><a href="../?home=1" style="border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px;white-space:nowrap">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
+      <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><button type="button" id="newsBtn" title="What's new in the app" aria-label="What's new" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:6px 10px;font-size:18px;line-height:1;font-weight:700;font-family:inherit;margin-right:8px;cursor:pointer">🆕</button><a href="../?home=1" style="width:auto;height:38px;white-space:nowrap;border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px;white-space:nowrap">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
       <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs'],['supply','Supply equipment']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
         <button data-tab="${backupDue() && !SETTINGS.includes(S.tab) ? 'export' : S.owner ? 'admins' : 'techs'}" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings${backupDue() ? ' – backup due' : ''}" title="${backupDue() ? 'Backup due – open Settings → Backup' : 'Settings'}">⚙<span class="gtxt"> Settings</span>${backupDue() ? ' <span class="dot"></span><span class="gtxt" style="color:var(--bad);font-size:12px;font-weight:800">Backup due</span>' : ''}</button></nav>
       ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[...(S.owner ? [['admins','Admins']] : []),['techs','Technicians'],['mail','Email'],['descs','Descriptions'],['export','Backup'],...(printOn() ? [['print','Print run']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : gSearch()}`; }   // no search bar on the Settings pages (user, 24 Dec)
@@ -1329,8 +1348,8 @@
       // a task with the client's inventory: take it from Client inventories (like "Schedule a job with this inventory")
       if (BC.taskHasInv(task)){ try { if (!S.reg) await buildReg(true); } catch(e){}
         const c = S.reg && S.reg.clients.find(x => BC.custKey(x.name) === BC.custKey(j.customer || ''));
-        if (c){ S.nj = Object.assign({ sign:'1' }, fill); useReg('nj', c, fill.site && c.sites.includes(fill.site) ? fill.site : '', false); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); return; } }
-      S.tab = 'jobs'; S.editJob = '__new'; S._jcq = null; S.ed = fill; render(); window.scrollTo(0, 0); toast('Check the job and add its job card number'); }; }
+        if (c){ await newJobWith(c, fill.site && c.sites.includes(fill.site) ? fill.site : '', false, fill); return; } }
+      clearInv(); S.tab = 'jobs'; S.editJob = '__new'; S._jcq = null; S.ed = fill; render(); window.scrollTo(0, 0); toast('Check the job and add its job card number'); }; }
   // jump to a job on the Jobs list: open its day (and older jobs when needed), scroll to it and flash it
   function goJob(id){ if (String(id).startsWith('co|')){ const cc = document.getElementById('coCard'); if (cc) cc.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
     const j = (S.jobs || []).find(x => x.id === id); if (!j) return; S.tab = 'jobs'; S.techFilter = '';
@@ -1887,34 +1906,36 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   const custNames = () => { const m = new Map(); (S.jobs || []).forEach(j => { if (j.internal) return; const k = BC.custKey(j.customer || ''); if (k && !m.has(k)) m.set(k, String(j.customer).trim()); });
     ((S.reg && S.reg.clients) || []).forEach(c => { if (c.key && !m.has(c.key)) m.set(c.key, c.name); }); Object.values(S.regEditDocs || {}).forEach(d => { if (d.client && d.client.name && m.has(d.key)) m.set(d.key, d.client.name); });   // the office's name for it
     return [...m.values()].sort((a, b) => a.localeCompare(b)); };
-  const lastJobOf = name => { const k = BC.custKey(name || ''); if (!k) return null; return (S.jobs || []).filter(j => !j.unplanned && BC.custKey(j.customer || '') === k && j.id !== S.editJob).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; };
+  const lastJobOf = (name, has) => { const k = BC.custKey(name || ''); if (!k) return null; return (S.jobs || []).filter(j => !j.unplanned && BC.custKey(j.customer || '') === k && j.id !== S.editJob && (!has || String(j[has] || '').trim())).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; };
   // job card number (rule: README "Job card number"): always starts with C; N = not quoted, Q = quoted, at the end
   const cardParts = v => { const m = /^\s*C?\s*(.*?)\s*([NQ])?\s*$/i.exec(String(v || '')) || []; return { no:String(m[1] || '').toUpperCase().replace(/\s+/g, ''), q:String(m[2] || 'N').toUpperCase() }; };
   const cardOf = (no, q) => { no = String(no || '').toUpperCase().replace(/^C/, '').replace(/[NQ]$/, '').replace(/\s+/g, ''); return no ? 'C' + no + (q === 'Q' ? 'Q' : 'N') : ''; };
+  // who can be given a job: the people on Admin → Technicians who use the app; the office's admins are left out unless they are technicians too
+  function jobTechs(){ const on = new Set((S.techs || []).map(t => String(t.email || '').trim().toLowerCase()).filter(Boolean)), l = S.users.filter(u => on.has(String(u.email).toLowerCase())); return l.length ? l : S.users.slice(); }
   function editCard(){
     const isNew = S.editJob === '__new'; const j = isNew ? { status:'planned' } : S.jobs.find(x => x.id === S.editJob); if (!j) return '';
     const e = S.ed; const busy = j.status === 'busy';
-    const techs = S.users.slice(); if (e.tech && !techs.some(u => u.email === e.tech)) techs.unshift({ email:e.tech, name:'' });
+    const techs = jobTechs(); if (e.tech && !techs.some(u => u.email === e.tech)) techs.unshift({ email:e.tech, name:'' });
     return `<section class="card wide" style="border:2px solid var(--yellowDark)"><h2>${isNew ? 'New job' : 'Change job'}</h2>
       ${busy ? '<span class="hint" style="color:var(--warn)">The technician has started this job. The technician can not be changed now.</span>' : ''}
       <div class="edh">1 · Client</div>
-      <div class="row"><div class="field"><label for="edCust">Customer</label><input id="edCust" data-ed="customer" value="${esc(e.customer)}" list="edCusts" autocomplete="off"><datalist id="edCusts">${custNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
-        <div class="field"><label for="edSite">Site <span style="font-weight:400">(town / site – fills the site on the inventory and reports)</span></label><input id="edSite" data-ed="site" value="${esc(e.site || '')}" placeholder="e.g. Ceres" autocomplete="off"></div>
-        <div class="field"><label for="edCon">Contact</label><input id="edCon" data-ed="contact" value="${esc(e.contact)}"></div></div>
-      <div class="row"><div class="field"><label for="edEmail">Client email <span style="font-weight:400">(the signed reports go here)</span></label><input id="edEmail" type="text" inputmode="email" autocapitalize="off" spellcheck="false" data-ed="email" value="${esc(e.email || '')}" placeholder="name@company.co.za, other@company.co.za"></div>
-        <div class="field"><label for="edOrder">Order nr</label><input id="edOrder" data-ed="order" value="${esc(e.order || '')}" autocomplete="off"></div></div>
-      <div class="edh">2 · Job</div>
-      <div class="row"><div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task, e.sign)}
-        <div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>${daysField('edDays', 'data-ed', e.days, e.date)}
-        <div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name ? u.name + ' – ' + u.email : u.email)}</option>`).join('')}</select></div>
+      <div class="jfg"><div class="field"><label for="edCust">Customer</label><input id="edCust" data-ed="customer" value="${esc(e.customer)}" list="edCusts" autocomplete="off"><datalist id="edCusts">${custNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+        <div class="field"><label for="edSite">Site</label><input id="edSite" data-ed="site" value="${esc(e.site || '')}" placeholder="Town or site, e.g. Ceres" autocomplete="off"><div id="edSites" class="jfc">${siteChips()}</div></div>
+        <div class="field"><label for="edCon">Contact</label><input id="edCon" data-ed="contact" value="${esc(e.contact)}"></div>
+        <div class="field"><label for="edEmail">Client email</label><input id="edEmail" type="text" inputmode="email" autocapitalize="off" spellcheck="false" data-ed="email" value="${esc(e.email || '')}" placeholder="For the signed reports"></div>
+        <div class="field"><label for="edOrder">Order nr</label><input id="edOrder" data-ed="order" value="${esc(e.order || '')}" autocomplete="off"></div>
         <div class="field"><label for="edCard">Job card</label>${(() => { const c = cardParts(e.card); if (!c.no && S._jcq) c.q = S._jcq; return `<div class="jcard"><span class="pre" aria-hidden="true">C</span><input id="edCard" value="${esc(c.no)}" inputmode="numeric" autocomplete="off" placeholder="125260" aria-label="Job card number after the C">
           <div class="jq" role="group" aria-label="Quoted?"><button type="button" data-jcq="N" aria-pressed="${c.q === 'N'}" title="Not quoted – hours are billed">N</button><button type="button" data-jcq="Q" aria-pressed="${c.q === 'Q'}" title="Quoted – no hours billed">Q</button></div></div>
           <span class="hint">${c.q === 'Q' ? 'Q · Quoted – no hours billed' : 'N · Not quoted – hours are billed'}${String(e.order || '').trim() && c.q !== 'Q' ? ' (an order nr makes it quoted)' : ''}</span>`; })()}</div></div>
+      <div class="edh">2 · Job</div>
+      <div class="jfg"><div class="field"><label for="edTask">Task</label><select id="edTask" data-ed="task">${e.task ? '' : '<option value="">Choose the task…</option>'}${TASKS.map(t => `<option ${t === e.task ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>${freqField('edFreq', 'data-ed', e.freq, e.task, e.sign)}</div>
+      <div class="jfg"><div class="field"><label for="edTech">Technician</label><select id="edTech" data-ed="tech" ${busy ? 'disabled' : ''}>${isNew ? '<option value="">Choose the technician…</option>' : ''}${techs.map(u => `<option value="${esc(u.email)}" ${u.email === e.tech ? 'selected' : ''}>${esc(u.name || u.email)}</option>`).join('')}</select></div>
+        <div class="field"><label for="edDate">Date</label><input type="date" id="edDate" data-ed="date" value="${esc(e.date)}"></div>${daysField('edDays', 'data-ed', e.days, e.date)}</div>
       ${e.notes ? `<div class="field"><label for="edNotes">Notes <span class="hint">(from before – new jobs use What to do)</span></label><input id="edNotes" data-ed="notes" value="${esc(e.notes)}"></div>` : ''}
       <div class="edh">3 · What to do</div>
       <div class="field" style="grid-column:1/-1"><label for="edTodo">What to do <span class="hint">(the technician sees this on the job)</span></label><textarea id="edTodo" data-ed="todo" rows="3" style="font:inherit;font-size:15px;padding:10px;border-radius:10px" placeholder="e.g. Install 2T chain block on the new runway beam, test and tag">${esc(e.todo || '')}</textarea></div>
-      ${isNew && !BC.taskAllIn(e.task, ['Service', 'Repairs', 'Installation / repairs', 'Breakdown', 'Delivery / supply']) ? `<div class="row" style="gap:10px;background:#F3F5F9;border-radius:10px;padding:10px 12px;align-items:center"><span style="flex:1;min-width:200px;font-size:14px"><b>Client's inventory?</b> Bring in the client's Excel / Word / PDF list, or a saved Client inventory – what you filled in here comes along.</span><button class="btn secondary" id="edToFile" style="width:auto">⬆ Add the client's inventory</button></div>` : ''}
-      <div class="row"><button class="btn primary" id="edSave" style="flex:1">${S.busy ? 'Saving…' : isNew ? 'Schedule the job' : 'Save changes'}</button><button class="btn secondary" id="edCancel" style="flex:1">Cancel</button></div>
+      ${isNew ? `<div id="edInv" class="jfi">${invBox()}</div>` : ''}
+      <div class="row"><button class="btn primary" id="edSave" style="flex:1">${S.busy ? 'Saving…' : isNew ? schedText() : 'Save changes'}</button><button class="btn secondary" id="edCancel" style="flex:1">Cancel</button></div>
       ${isNew ? '' : `<button class="x" data-del="${esc(S.editJob)}" style="align-self:flex-start;border-color:var(--bad);color:var(--bad)">🗑 Remove this job</button>`}
       <span class="hint">${isNew ? 'The technician sees the job on their schedule the next time they open the app.' : 'The technician sees the change the next time they open the app. Inventory items and progress stay with the job.'}</span></section>`;
   }
@@ -2041,7 +2062,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     return `<main>${editCard()}${invAddCard()}${S.editJob || S.invAdd ? '' : attentionCard() + calloutsCard()}<section class="card">
       <div class="row jobbar"><button class="btn primary" id="newJob" style="width:auto;align-self:flex-end;padding-left:22px;padding-right:22px">＋ New job</button><span class="jbsp" style="flex:1"></span>
         <div class="field"><label for="tf">Technician</label><select id="tf"><option value="">Everyone</option>${techs.map(t => `<option value="${esc(t)}" ${S.techFilter === t ? 'selected' : ''}>${esc(nameOf(t) || t)}</option>`).join('')}</select></div>
-        <div class="field"><label for="per">Show</label><select id="per"><option value="">One week at a time</option><option value="all" ${S.allJobs ? 'selected' : ''}>All jobs, also older</option></select></div>
+        <div class="field"><label for="per">Show</label><select id="per"><option value="">Week by week</option><option value="all" ${S.allJobs ? 'selected' : ''}>All jobs, also older</option></select></div>
         <button class="btn secondary" id="refresh" title="Refresh" aria-label="Refresh" style="width:auto;align-self:flex-end">↻</button></div>
       ${S.allJobs ? '' : `<div class="wkbar"><button type="button" class="btn secondary" id="wkPrev" aria-label="Previous week">‹</button><div class="wkt" aria-live="polite"><b>${wk0 === wkNow() ? 'This week' : wk0 === plusDays(wkNow(), 7) ? 'Next week' : wk0 === plusDays(wkNow(), -7) ? 'Last week' : 'Week of ' + esc(shortDay(wk0))}</b><span>${esc(shortDay(wk0))} – ${esc(shortDay(wk1))} ${wk1.slice(0, 4)}</span></div><button type="button" class="btn secondary" id="wkNext" aria-label="Next week">›</button>${wk0 === wkNow() ? '' : '<button type="button" class="btn secondary" id="wkThis">This week</button>'}</div>
       ${left ? `<button type="button" class="x" id="wkLeft" style="align-self:flex-start;border-color:#F5B826;background:#FFF9E3;color:#7A5A00">⏳ ${left} ${left === 1 ? 'job' : 'jobs'} from last week not finished – show</button>` : ''}`}
@@ -2211,11 +2232,11 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   let NAVON = false;
   const blankEd = () => ({ date:keyOf(new Date()), time:'', task:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'', todo:'' });
   const NAV = BC.viewHistory({ snap: () => ({ tab:S.tab || 'load', editJob:S.editJob || null, regCust:S.tab === 'clients' ? (S.regCust || null) : null }),
-    restore: s => { if (S.tab === 'clients' && S.regCust && !s.regCust && s.tab === 'clients'){ S._regRestore = true; S.regEd = null; } S.tab = s.tab === 'print' && !printOn() ? 'techs' : s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
+    restore: s => { if (S.tab === 'clients' && S.regCust && !s.regCust && s.tab === 'clients'){ S._regRestore = true; S.regEd = null; } S.tab = s.tab === 'print' && !printOn() ? 'techs' : s.tab === 'inv' ? 'jobs' : s.tab; S.regCust = s.regCust || null; if (S.tab === 'clients' && !S.reg) buildReg(); try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){}
       if (!s.editJob) S.editJob = null;
-      else if (s.editJob === '__new'){ if (S.editJob !== '__new') S.ed = blankEd(); S.editJob = '__new'; }
+      else if (s.editJob === '__new'){ if (S.editJob !== '__new'){ S.ed = Object.assign(blankEd(), { sign:'1' }); clearInv(); } S.editJob = '__new'; }
       else { const j = (S.jobs || []).find(x => x.id === s.editJob); if (j){ if (S.editJob !== j.id) S.ed = { date:j.date || '', time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:j.card || '', contact:j.contact || '', email:j.email || '', order:j.order || '', site:j.site || '', notes:j.notes || '', todo:j.todo || '', days:j.days || 1, task:normTask(j.task), freq:j.freq || 6, sign:j.sign ? '1' : '' }; S.editJob = j.id; } else S.editJob = null; }
-      if ((S.tab === 'jobs' || S.tab === 'inv') && !(S.jobs || []).length) refreshJobs().then(() => render()).catch(() => {}); },
+      if (S.tab === 'jobs' && !(S.jobs || []).length) refreshJobs().then(() => render()).catch(() => {}); },
     render: () => render() });
   // What's new (rule: README "What's new"): once after an update, the changes since this computer last looked
   const showNews = all => window.BC_showNews && window.BC_showNews('office', 'bco-news-seen', all);
@@ -2236,7 +2257,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); setTimeout(() => { if (!S.noAdmin) showNews(); }, 900); }
     // a redraw (e.g. new data from the cloud) keeps the cursor in the box being typed in, so no letters get lost
     const ae = document.activeElement, fid = ae && ae.id && app.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? ae.id : '', fsel = fid ? [ae.selectionStart, ae.selectionEnd] : null;
-    const html = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'inv' ? vInv() : S.tab === 'clients' ? vClients() : vLoad());
+    const html = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'clients' ? vClients() : vLoad());
     if (softR && html === lastHtml){ if (NAVON) NAV.note(); return; }   // nothing changed: leave the screen alone
     const y0 = softR ? window.scrollY : null; lastHtml = html; app.innerHTML = html; wire(); if (NAVON) NAV.note(); if (y0 != null && window.scrollY !== y0) window.scrollTo(0, y0);
     keepSpot();
@@ -2244,7 +2265,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   function wire(){
     const $ = id => document.getElementById(id);
     // pick a sheet of a workbook with several sheets (rule: README "Inventory import – several sheets")
-    app.querySelectorAll('[data-invsheet]').forEach(b => b.onclick = () => { const [ctx, k0] = b.dataset.invsheet.split(':'); const book = S.book && S.book[ctx]; if (!book) return;
+    app.querySelectorAll('[data-invsheet]:not([data-invsheet^="inv:"])').forEach(b => b.onclick = () => { const [ctx, k0] = b.dataset.invsheet.split(':'); const book = S.book && S.book[ctx]; if (!book) return;
       let k = k0;   // paper jobs: t<site> ticks one site, ts<sheet> a whole sheet, tall / tnone all or none
       if (/^t/.test(k0)){ const on = new Set(pickedOf(book)), n = book.sheets.length;
         if (k0 === 'tall') for (let j = 0; j < n; j++) on.add(j); else if (k0 === 'tnone') on.clear();
@@ -2253,7 +2274,6 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         k = 'm' + [...on].join(','); }
       const r = invSheet(book, k); S.book[ctx] = r; const swap = (cur, old, nu) => (!cur || cur === old) ? (nu || '') : cur;
       if (ctx === 'ia' && S.ia){ S.ia = Object.assign({}, S.ia, { rows:r.rows, site:r.site || '', cust:r.customer || S.ia.cust || '' }); }
-      else if (ctx === 'inv'){ const oldSite = S.invSite; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || S.invCust || ''; S.invSkip = r.skipped || []; if (S.nj){ S.nj.site = swap(S.nj.site, oldSite, r.site); const oldN = S.invNotes || ''; S.invNotes = r.notes || ''; S.nj.todo = swap(S.nj.todo, oldN, S.invNotes); } }
       else if (ctx === 'pj' && S.pjInv){ const oldSite = S.pjInv.site; S.pjInv = Object.assign({}, S.pjInv, { rows:r.rows, site:r.site || '', cust:r.customer || S.pjInv.cust || '' }); if (S.pj){ S.pj.site = swap(S.pj.site, oldSite, r.site); if (r.customer && !S.pj.customer) S.pj.customer = r.customer; } }
       else if (ctx === 'pi' && S.pjIa){ S.pjIa = Object.assign({}, S.pjIa, { rows:r.rows, cust:r.customer || S.pjIa.cust || '' }); }
       render(); });
@@ -2261,8 +2281,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     app.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'paper' || b.dataset.tab === 'supply') loadPapers(); if (b.dataset.tab === 'supply') supplyPrep(); if (b.dataset.tab === 'admins') loadAdmins(); }));
     app.querySelectorAll('[data-tab]').forEach(b => b.onclick = async () => { const tab = S.tab = b.dataset.tab; try { sessionStorage.setItem('bco-admin-tab', S.tab); } catch(e){} if (tab === 'clients') S.regCust = null;
       render();   // the screen opens at once with what is known; newer jobs come in behind it (only when the last look is over a minute old)
-      if (tab === 'jobs' || tab === 'inv' || tab === 'print'){ if (!S.jobsIn || Date.now() - (S.jobsAt || 0) > 60e3) await refreshJobs(); }
-      if ((tab === 'inv' || tab === 'export' || tab === 'print') && !S.users.length) await refreshUsers();
+      if (tab === 'jobs' || tab === 'print'){ if (!S.jobsIn || Date.now() - (S.jobsAt || 0) > 60e3) await refreshJobs(); }
+      if ((tab === 'export' || tab === 'print') && !S.users.length) await refreshUsers();
       if (S.tab !== tab) return; soft(); if (tab === 'print') prepPrint(); if (tab === 'clients' && (!S.reg || Date.now() - S.reg.at > 10 * 60e3)) buildReg(); });
     const tpl = $('tpl'); if (tpl) tpl.onclick = async () => { try { await xlsxReady();
       const wb = XLSX.utils.book_new(); const nx = new Date(Date.now() + 864e5); const ex = pad(nx.getDate()) + '/' + pad(nx.getMonth() + 1) + '/' + nx.getFullYear();
@@ -2283,12 +2303,6 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         toast(ok.length + ' jobs loaded'); S.preview = null; S.fileName = ''; await refreshJobs(); S.tab = 'jobs';
       } catch(e){ console.error(e); toast('Loading failed' + (e && e.code ? ' (' + e.code + ')' : '') + ' – check the Firebase rules'); }
       S.busy = false; render(); };
-    const it = $('itpl'); if (it) it.onclick = async () => { try { await xlsxReady(); const wb = XLSX.utils.book_new();
-      const job = newJob(); const cust = String((job && job.customer) || 'CUSTOMER NAME').toUpperCase();
-      const mon = new Date().toLocaleDateString('en-ZA', { month:'long', year:'numeric' }).toUpperCase();
-      const ws = XLSX.utils.aoa_to_sheet([[cust], ['CENSUS OF LIFTING EQUIPMENT'], [mon], ['ITEM NO:', 'DESCRIPTION:', 'MANUFACTURER:', 'TONNAGE:', 'ITEM LOCATION:'], []]);
-      ws['!merges'] = [0, 1, 2].map(r => ({ s:{ r, c:0 }, e:{ r, c:4 } })); ws['!cols'] = [20, 44, 20, 12, 24].map(w => ({ wch:w }));
-      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); download(wb, (job ? (job.customer || job.card) + ' ' : '') + 'census template.xlsx'); } catch(e){ toast('Could not make the template'); } };
     app.querySelectorAll('[data-cen]').forEach(b => b.onclick = () => censusOfJob(b.dataset.cen, b));
     app.querySelectorAll('[data-files]').forEach(b => b.onclick = () => { S.filesOpen = S.filesOpen || new Set(); const k = b.dataset.files; if (S.filesOpen.has(k)) S.filesOpen.delete(k); else S.filesOpen.add(k); render(); });
     app.querySelectorAll('[data-certs]').forEach(b => b.onclick = () => downloadJob(b.dataset.certs, 'certs', b));
@@ -2316,24 +2330,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     if (S.tab === 'jobs') loadProgress();
     wireInvAdd($);
     wirePrint($); wireMail($); wirePaper($); wireSupply($); wireAdmins($); wireTechs($); wireClients($);
-    const ij = $('ij'); if (ij) ij.onchange = () => { S.invJob = ij.value; render(); };
     wireUntil();
-    app.querySelectorAll('[data-nj]').forEach(el => { const upd = () => { S.nj[el.dataset.nj] = el.value; if (el.dataset.nj === 'date'){ delete S.nj.skipHol; syncUntil('nj'); } const b = $('iload'); if (b){ const j = newJob(); const n = (S.inv || []).filter(r => !r.errs.length).length; b.disabled = !(j.ready && !S.busy); b.textContent = schedLabel(j, n); } if (el.dataset.nj === 'task') render(); };
-      el.oninput = upd; el.onchange = upd; });
-    const fi = $('ifile'); if (fi) fi.onchange = async () => { const file = fi.files && fi.files[0]; fi.value = ''; if (!file) return;
-      try { const r = await readInv(file); const oldSite = S.invSite || '', oldN = S.invNotes || ''; S.book = { inv:r }; S.invFile = file.name; S.inv = r.rows; S.invSite = r.site; S.invCust = r.customer || ''; S.invSkip = r.skipped || [];
-        if (!S.inv.length) toast(r.noHead ? 'Could not find the headings (Serial nr / Item no, Description…)' : 'No items found in that file');
-        { const nrs = [...new Set(S.inv.map(x => String(x.job || '').trim()).filter(Boolean))]; if (nrs.length === 1 && !S.nj.card) S.nj.card = nrs[0]; if (S.invCust && !S.nj.customer) S.nj.customer = S.invCust; if (!S.nj.site || S.nj.site === oldSite) S.nj.site = S.invSite || ''; S.invNotes = r.notes || ''; if (!S.nj.todo || S.nj.todo === oldN) S.nj.todo = S.invNotes; }
-        render(); }
-      catch(e){ console.error(e); toast(e && e.userMsg ? e.userMsg : 'Could not read that file – check it is an Excel, Word (.docx) or PDF file with a table'); } };
-    const il = $('iload'); if (il) il.onclick = async () => {
-      { const v = await askHolidays(S.nj); if (v === 'cancel') return; if (v === true || v === false) S.nj.skipHol = v; }
-      const isNew = true; const job = newJob(); if (!job.ready) return; const ok = BC.taskHasInv(job.task) ? (S.inv || []).filter(r => !r.errs.length) : []; S.busy = true; render();
-      try { const now = new Date().toISOString(); const base = !isNew ? {} : Object.assign({ date:job.date, time:job.time, card:job.card, customer:job.customer, contact:job.contact, email:job.email, order:job.order || '', site:job.site || '', notes:job.notes, todo:job.todo || '', days:job.days || 1, task:job.task, freq:['Inspection', 'Load test'].includes(job.task) && Number(S.nj.freq) === 3 ? 3 : 6, sign:job.task === 'Inspection' && !!S.nj.sign, skipHol:job.skipHol === true || job.skipHol === false ? job.skipHol : null, tech:job.tech, loadedBy:window.Cloud.email() }, S.jobs.some(x => x.id === job.id) ? {} : { status:'planned', createdAt:now });
-        await window.Cloud.putJobs([Object.assign({ ...base, id:job.id, updatedAt:now }, ok.length ? { inv:ok.map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; }), invSite:S.invSite || '', invAt:now } : {})]);
-        toast(isNew ? 'Job scheduled for ' + (nameOf(job.tech) || job.tech) + (ok.length ? ' with ' + ok.length + ' items' : '') : ok.length + ' items loaded for ' + (job.customer || job.card)); if (isNew){ S.nj = { sign:'1' }; S.invJob = ''; S.tab = 'jobs'; } S.inv = null; S.invFile = ''; S.invSite = ''; S.invCust = ''; S.invSkip = []; await refreshJobs();
-      } catch(e){ console.error(e); toast('Loading failed' + (e && e.code ? ' (' + e.code + ')' : '') + ' – check the Firebase rules'); }
-      S.busy = false; render(); };
+    if (S.editJob) wireInvBox();
     const tf = $('tf'); if (tf) tf.onchange = () => { S.techFilter = tf.value; keepView(); render(); };
     const rf = $('refresh'); if (rf) rf.onclick = async () => { await refreshJobs(); progAt = 0; render(); toast('Updated'); };
     app.querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.edit); if (!j) return;
@@ -2342,21 +2340,18 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     { const ci = document.getElementById('edCard'); if (ci && S.ed){ const q = () => (app.querySelector('[data-jcq][aria-pressed="true"]') || {}).dataset?.jcq || 'N';
         ci.oninput = () => { S.ed.card = cardOf(ci.value, q()); if (/^c/i.test(ci.value)) ci.value = ci.value.replace(/^c\s*/i, ''); };
         app.querySelectorAll('[data-jcq]').forEach(b => b.onclick = () => { S.ed.card = cardOf(ci.value, b.dataset.jcq); S._jcq = b.dataset.jcq; render(); }); } }
-    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = (ev) => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date'){ delete S.ed.skipHol; syncUntil('ed'); } if (el.dataset.ed === 'task') render();
-      if (el.dataset.ed === 'customer' && ev && ev.type === 'change'){ const nm = el.value; cliLoad().then(() => { if (!S.ed || S.ed.customer !== nm) return; const ci = cliInfo(nm); if (!ci && !lastJobOf(nm)) return; const lj = cliFill(nm), got = [];
+    const isNewEd = () => S.editJob === '__new';
+    app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = (ev) => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date'){ delete S.ed.skipHol; syncUntil('ed'); } if (el.dataset.ed === 'task'){ if (isNewEd()) autoTodo(S.ed); render(); }
+      if (el.dataset.ed === 'customer' && ev && (ev.type === 'change' || ((!ev.inputType || ev.inputType === 'insertReplacementText') && custNames().includes(el.value)))){ const nm = el.value; if (S.rp && S.rp.ctx === 'nj') S.rp = null; cliLoad().then(() => { if (!S.ed || S.ed.customer !== nm) return; const ci = cliInfo(nm);
         if (ci && ci.name && ci.name !== nm){ S.ed.customer = ci.name; const x = document.getElementById('edCust'); if (x) x.value = ci.name; }
-        [['site', 'edSite', 'site'], ['contact', 'edCon', 'contact'], ['email', 'edEmail', 'email']].forEach(([f, id, w]) => { if (!String(S.ed[f] || '').trim() && lj[f]){ S.ed[f] = lj[f]; const x = document.getElementById(id); if (x) x.value = lj[f]; got.push(w); } });
-        if (got.length) toast('Filled ' + got.join(', ') + (ci && (ci.contact || ci.email) ? ' for ' : ' from the last job for ') + S.ed.customer); }); } }; });
+        const got = fillClient(); jfSync(); if (got.length) toast('Filled ' + got.join(', ') + ' for ' + S.ed.customer); }); } }; });
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
       m.querySelector('#soNo').onclick = () => m.remove(); m.querySelector('#soYes').onclick = async () => { BC.cacheProfile(null); try { await window.Cloud.signOut(); } catch(e){} location.href = '../'; }; };
-    const nb = $('newJob'); if (nb) nb.onclick = async () => { if (!S.users.length) await refreshUsers(); S.editJob = '__new'; S._jcq = null; S.ed = { date:keyOf(new Date()), time:'', tech:'', customer:'', card:'', contact:'', email:'', order:'', site:'', notes:'', sign:'1' }; render(); window.scrollTo(0, 0); };
+    const nb = $('newJob'); if (nb) nb.onclick = async () => { if (!S.users.length) await refreshUsers(); clearInv(); S._edFrom = null; S.editJob = '__new'; S._jcq = null; S.ed = Object.assign(blankEd(), { sign:'1' }); render(); window.scrollTo(0, 0); if (!S.reg && !S.regBusy) buildReg(true); };
     // closing the job form = a step back (so the phone's back button doesn't reopen it)
     const closeForm = () => { const h = history.state; if (NAV.canBack() && h && h.bcv && h.bcv.editJob) history.back(); else { S.editJob = null; render(); } };
     const edc = $('edCancel'); if (edc) edc.onclick = closeForm;
-    // New job → the client's file / Client inventories screen, with what was filled in so far
-    const etf = $('edToFile'); if (etf) etf.onclick = () => { const e = S.ed || {}; S.nj = Object.assign({ sign:'1' }, ...['date', 'task', 'tech', 'customer', 'card', 'contact', 'order', 'site', 'email', 'notes', 'todo', 'days', 'until', 'freq', 'sign'].filter(k => e[k] != null && e[k] !== '').map(k => ({ [k]:e[k] })));
-      S.editJob = null; S.tab = 'inv'; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(_){} render(); window.scrollTo(0, 0); };
     const es = $('edSave'); if (es) es.onclick = async () => {
       const isNew = S.editJob === '__new'; const j = isNew ? { status:'planned' } : S.jobs.find(x => x.id === S.editJob); if (!j) return; const e = S.ed;
       const tech = String(e.tech || '').trim().toLowerCase();
@@ -2371,8 +2366,9 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         const upd = { id:j.id, date:e.date, time:String(e.time || '').trim(), customer:String(e.customer || '').trim(), card:String(e.card || '').trim(), contact:String(e.contact || '').trim(), email:String(e.email || '').trim().toLowerCase(), order:String(e.order || '').trim(), site:String(e.site || '').trim(), notes:String(e.notes || '').trim(), todo:String(e.todo || '').trim(), days:Math.max(1, Number(e.days) || 1), task:e.task, freq:['Inspection', 'Load test'].includes(e.task) && Number(e.freq) === 3 ? 3 : 6, sign:e.task === 'Inspection' && !!e.sign, skipHol:e.skipHol === true || e.skipHol === false ? e.skipHol : null, updatedAt:now, changedBy:window.Cloud.email() };
         if (j.status !== 'busy') upd.tech = tech;
         if (isNew && !S.jobs.some(x => x.id === j.id)) Object.assign(upd, { status:'planned', createdAt:now, loadedBy:window.Cloud.email() });
-        await window.Cloud.putJobs([upd]); toast(isNew ? 'Job scheduled' : 'Job changed'); if (!S.allJobs && (isNew || upd.date !== j.date)) goWeek(weekOf(upd.date)); await refreshJobs(); S.busy = false;
-        { const h = history.state; if (NAV.canBack() && h && h.bcv && h.bcv.editJob){ history.back(); return; } } S.editJob = null;   // saved: a step back to the list
+        const its = isNew ? invOk() : []; if (its.length) Object.assign(upd, { inv:its.map(r => { const o = { serial:r.serial, desc:r.desc, make:r.make, swl:r.swl, loc:r.loc }; if (r.note) o.note = r.note; ['len', 'hol', 'size', 'nf'].forEach(f => { if (r[f]) o[f] = r[f]; }); return o; }), invSite:S.invSite || '', invAt:now });
+        await window.Cloud.putJobs([upd]); toast(isNew ? 'Job scheduled for ' + (nameOf(tech) || tech) + (its.length ? ' with ' + its.length + (its.length === 1 ? ' item' : ' items') : '') : 'Job changed'); if (isNew) clearInv(); if (!S.allJobs && (isNew || upd.date !== j.date)) goWeek(weekOf(upd.date)); await refreshJobs(); S.busy = false;
+        { const h = history.state; if (!(isNew && S._edFrom === 'clients') && NAV.canBack() && h && h.bcv && h.bcv.editJob){ history.back(); return; } } S.editJob = null;   // saved: a step back to the list
       } catch(err){ console.error(err); toast('Saving failed' + (err && err.code ? ' (' + err.code + ')' : '') + ' – check the Firebase rules'); }
       S.busy = false; render(); };
     app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeJobs([b.dataset.del]));
@@ -2611,8 +2607,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   async function censusFromUpload(btn){
     const bk = S.book && S.book.inv; if (bk && bk.sheets && bk.sheets.length > 1){ const cust = S.invCust || bk.customer || 'Customer';
       try { await xlsxReady(); download(censusSites(bk, cust), cust + ' census (' + bk.sheets.length + ' sites).xlsx'); } catch(e){ console.error(e); toast('Could not make the file'); } return; }
-    const job = S.jobs.find(j => j.id === S.invJob); const ok = (S.inv || []).filter(r => !r.errs.length); if (!ok.length) return;
-    const name = (job && job.customer) || S.invCust || (ok.find(r => r.customer) || {}).customer || 'Customer';
+    const ok = (S.inv || []).filter(r => !r.errs.length); if (!ok.length) return;
+    const name = String((S.ed || {}).customer || '').trim() || S.invCust || (ok.find(r => r.customer) || {}).customer || 'Customer';
     const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making…';
     try { await saveBook(await censusBook([{ name, month:monthText(today()), items:ok.map(r => ({ serial:r.serial, desc:r.desc, make:r.make && !/^unknown$/i.test(r.make) ? r.make : '', swl:tonText(r.swl), loc:r.loc, unsafe:false, reason:'' })) }]), name + ' census.xlsx'); }
     catch(e){ console.error(e); toast('Could not make the file'); }

@@ -37,13 +37,13 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
   await p.click('[data-tab="jobs"]'); await p.waitForTimeout(1200); await p.click('#newJob'); await p.waitForTimeout(600); await p.click('#edToFile'); await p.waitForTimeout(800);
   if (await p.$('#ifile')){ await p.setInputFiles('#ifile', { name:'TEST_CLIENT.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer:Buffer.from(buf) }); await p.waitForTimeout(1200);
     c = await chips(); check('new job from file: chips shown, first sheet chosen', c.length === 2 && /\*$/.test(c[0]), c.join(' | '));
-    check('new job from file: site filled from the sheet', await p.inputValue('#njSite') === 'NORTH PLANT', await p.inputValue('#njSite'));
+    check('new job from file: site filled from the sheet', await p.inputValue('#edSite') === 'NORTH PLANT', await p.inputValue('#edSite'));
     { const t = await p.innerText('main'); check('area in the description goes to ITEM LOCATION, a make in brackets stays', /BOILER HOUSE/.test(t) && /CRAWL BEAM - 2m/.test(t) && /WEB SLING - 2m - GIANT/.test(t) && /WINELANDS PORK/.test(t) && /HARNESS\(GUNNEBO\)/.test(t), t.slice(t.indexOf('NP-1'), t.indexOf('NP-1') + 400)); }
     { const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#icen')]); const f = require('os').tmpdir() + '/ms-census.xlsx'; await dl.saveAs(f);
       const names = await p.evaluate(async b64 => { const wb = XLSX.read(b64, { type:'base64' }); return wb.SheetNames.map(n => n + ':' + XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1 }).slice(0, 4).map(r => r[0]).join('/') + ':' + XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1 }).length); }, fs.readFileSync(f).toString('base64'));
       check('census layout download: one sheet per site in the census template, month from the file', names.length === 2 && /^NORTH PLANT:TEST CLIENT\/CENSUS OF LIFTING EQUIPMENT\/NOVEMBER 2026\/ITEM NO::/.test(names[0]) && /^SOUTH DEPOT - PAARL:/.test(names[1]), names.join(' | ')); }
     await p.click('[data-invsheet="inv:1"]'); await p.waitForTimeout(300);
-    check('new job from file: picking SOUTH changes the site and items', await p.inputValue('#njSite') === 'SOUTH DEPOT - PAARL' && /SD-1/.test(await p.innerText('main')) && !/NP-1/.test(await p.innerText('main')));
+    check('new job from file: picking SOUTH changes the site and items', await p.inputValue('#edSite') === 'SOUTH DEPOT - PAARL' && /SD-1/.test(await p.innerText('main')) && !/NP-1/.test(await p.innerText('main')));
   }
   else check('new job from file screen found', false);
   // 2b. a VEOLIA-style file: town + site lines, a real Excel date, (Gate Pin) → notes, a second site heading inside the sheet with the headings again
@@ -55,13 +55,13 @@ const fake = require(__dirname + '/fake-firebase/harness.js');
     await p.setInputFiles('#ifile', { name:'VEOLIA.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer:Buffer.from(b2) }); await p.waitForTimeout(1200);
     c = await chips(); const t = await p.innerText('main');
     check('sites inside a sheet: sheet chips, then a chip per site on the sheet', /STANFORD · 3\*/.test(c.join('|')) && /HERMANUS WS · 1/.test(c.join('|')) && /Stanford Waste Water Treatment Works · 2\*/.test(c.join('|')) && /Stanford · 1/.test(c.join('|')), c.join(' | '));
-    check('site from the title lines, (Gate Pin) to What to do, headings not read as an item', await p.inputValue('#njSite') === 'Stanford Waste Water Treatment Works' && await p.inputValue('#njTodo') === 'Gate Pin: 1289#' && !/ITEM NO:/.test(t.slice(t.indexOf('SERIAL NR'))), await p.inputValue('#njSite') + ' / ' + await p.inputValue('#njTodo'));
+    check('site from the title lines, (Gate Pin) to What to do, headings not read as an item', await p.inputValue('#edSite') === 'Stanford Waste Water Treatment Works' && await p.inputValue('#edTodo') === 'Gate Pin: 1289#' && !/ITEM NO:/.test(t.slice(t.indexOf('SERIAL NR'))), await p.inputValue('#edSite') + ' / ' + await p.inputValue('#edTodo'));
     // All sites on the sheet in one job: each item's site goes to ITEM LOCATION
     await p.click('[data-invsheet="inv:a0"]'); await p.waitForTimeout(400); c = await chips(); const ta = await p.innerText('main');
     check('All sites on STANFORD: one chip, chosen; 3 items; site = the sheet; each site in Item location', /All sites on STANFORD · 3\*/.test(c.join('|')) && /SF 1/.test(ta) && /3B/.test(ta)
-      && await p.inputValue('#njSite') === 'STANFORD' && /Stanford Waste Water Treatment Works – RASS PUMPS/i.test(ta) && /Stanford – KLEIN RIVIER PUMP STATION/i.test(ta), c.join(' | ') + ' / ' + await p.inputValue('#njSite'));
+      && await p.inputValue('#edSite') === 'STANFORD' && /Stanford Waste Water Treatment Works – RASS PUMPS/i.test(ta) && /Stanford – KLEIN RIVIER PUMP STATION/i.test(ta), c.join(' | ') + ' / ' + await p.inputValue('#edSite'));
     await p.click('[data-invsheet="inv:2"]'); await p.waitForTimeout(300);
-    check('town line goes in front of the site (Hermanus – Workshop)', await p.inputValue('#njSite') === 'Hermanus – Workshop', await p.inputValue('#njSite')); }
+    check('town line goes in front of the site (Hermanus – Workshop)', await p.inputValue('#edSite') === 'Hermanus – Workshop', await p.inputValue('#edSite')); }
   // 3. the client's real file (not kept in the repo)
   if (process.env.REAL && fs.existsSync(process.env.REAL)){
     await p.click('[data-tab="paper"]'); await p.waitForTimeout(800); if (await p.$('#pjNewClose')) { await p.click('#pjNewClose'); await p.waitForTimeout(300); } await p.click('#pjNewOpen'); await p.waitForTimeout(300);

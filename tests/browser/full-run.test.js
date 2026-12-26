@@ -23,11 +23,11 @@ if (require.main === module) (async () => { const b = await chromium.launch();
   
   const fromReg = async (task, no) => { await a.click('[data-tab="clients"]'); await a.waitForTimeout(800); const back = a.locator('text=← All clients'); if (await back.count()) { await back.first().click(); await a.waitForTimeout(500); }
     await a.locator('[data-regc]', { hasText:'E2E FOODS' }).click(); await a.waitForTimeout(1200); await a.click('#regNewJob'); await a.waitForTimeout(1200);
-    await a.fill('#njDate', K); await a.selectOption('#njTask', task); await a.selectOption('#njTech', { label:'Tiaan van Tonder – tiaan@bc.co.za' }); await a.fill('#njCardNo', no); await a.click('[data-q="N"]'); await a.fill('#njSite', 'Paarl'); await a.fill('#njEmail', 'piet@e2e.co.za');
-    await a.waitForTimeout(300);  await a.click('#iload'); await a.waitForTimeout(1500); };
+    await a.fill('#edDate', K); await a.selectOption('#edTask', task); await a.selectOption('#edTech', 'tiaan@bc.co.za'); await a.fill('#edCard', no); await a.click('[data-jcq="N"]'); await a.fill('#edSite', 'Paarl'); await a.fill('#edEmail', 'piet@e2e.co.za');
+    await a.waitForTimeout(300);  await a.click('#edSave'); await a.waitForTimeout(1500); };
   await fromReg('Inspection', '125501'); await fromReg('Load test', '125502');
   const plain = async (task, cust, no) => { await a.click('[data-tab="jobs"]'); await a.waitForTimeout(800); await a.click('#newJob'); await a.waitForTimeout(800);
-    await a.fill('#edCust', cust); await a.selectOption('#edTask', task); await a.selectOption('#edTech', { label:'Tiaan van Tonder – tiaan@bc.co.za' }).catch(e => console.log('tech?', e.message.slice(0, 80))); await a.fill('#edCard', no); await a.click('[data-jcq="N"]').catch(() => {});
+    await a.fill('#edCust', cust); await a.selectOption('#edTask', task); await a.selectOption('#edTech', 'tiaan@bc.co.za').catch(e => console.log('tech?', e.message.slice(0, 80))); await a.fill('#edCard', no); await a.click('[data-jcq="N"]').catch(() => {});
     await a.fill('#edDate', K).catch(() => {}); await a.fill('#edSite', 'Worcester').catch(() => {}); await a.fill('#edEmail', 'jan@' + cust.toLowerCase().replace(/\W/g, '') + '.co.za').catch(() => {}); await a.fill('#edTodo', task + ' on site').catch(() => {});
     await a.click('#edSave'); await a.waitForTimeout(1200); };
   await plain('Service', 'SERVICE CO', '125503'); await plain('Installation / repairs', 'REPAIR CO', '125504'); await plain('Breakdown', 'BREAK CO', '125505'); await plain('Delivery / supply', 'DELIVER CO', '125506');

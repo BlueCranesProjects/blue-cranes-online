@@ -18,7 +18,7 @@ const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[
   await a.clock.install({ time:at('07:00') });   // a normal working day, whatever today is (on a holiday the day is paid double)
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(800);
   await a.goto(B + 'admin/'); await a.waitForTimeout(3500); await a.click('[data-tab="jobs"]'); await a.waitForTimeout(800); await a.click('#newJob'); await a.waitForTimeout(800);
-  await a.fill('#edCust', 'MILL CO'); await a.selectOption('#edTask', 'Breakdown'); await a.selectOption('#edTech', { label:'Tiaan van Tonder – tiaan@bc.co.za' }); await a.fill('#edCard', '125600'); await a.click('[data-jcq="N"]').catch(() => {});
+  await a.fill('#edCust', 'MILL CO'); await a.selectOption('#edTask', 'Breakdown'); await a.selectOption('#edTech', 'tiaan@bc.co.za'); await a.fill('#edCard', '125600'); await a.click('[data-jcq="N"]').catch(() => {});
   await a.fill('#edDate', K).catch(() => {}); await a.fill('#edSite', 'Wellington'); await a.fill('#edEmail', 'jan@millco.co.za'); await a.fill('#edTodo', 'Overhead crane hoist not lifting'); await a.click('#edSave'); await a.waitForTimeout(1200);
   const jk = Object.keys(DB).find(k => /^jobs\//.test(k) && DB[k].card === 'C125600N'); ok('Admin: breakdown scheduled for Tiaan (C125600N, MILL CO)', !!jk && DB[jk].task === 'Breakdown' && DB[jk].tech === 'tiaan@bc.co.za', jk && JSON.stringify(DB[jk]).slice(0, 150));
   // ---- the technician's day, with real times ----
