@@ -25,7 +25,7 @@ const SH = process.env.SHOT_DIR;
   const ids = await a.$$eval('section.card input, section.card select, section.card textarea', els => els.map(e => e.id).filter(Boolean));
   check('job form: Customer is the first field', ids[0] === 'edCust', ids.join(','));
   const heads = await a.$$eval('.edh', h => h.map(x => x.textContent.trim()));
-  check('job form: 1 Client, 2 Job, 3 What to do', heads.join('|') === '1 · Client|2 · Job|3 · What to do', heads.join('|'));
+  check('job form: 1 Client, 2 Job, 3 What to do', heads.join('|') === '1 · Client|2 · Job|3 · What to do|4 · Client\'s inventory', heads.join('|'));
   check('job form: customer suggestions from earlier jobs', (await a.$$eval('#edCusts option', o => o.map(x => x.value))).includes('SPIER WINES'));
   await a.fill('#edCust', 'SPIER WINES'); await a.dispatchEvent('#edCust', 'change'); await a.waitForTimeout(300);
   check('picking a known client fills site, contact and email from its last job', await a.inputValue('#edSite') === 'Stellenbosch' && await a.inputValue('#edCon') === 'Johan' && await a.inputValue('#edEmail') === 'johan@spier.co.za');
