@@ -1,6 +1,14 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'26 Dec (D)', tech:[
+    '✓ Safe needs the SWL first – and a sling\'s length, an eye bolt\'s size or a fall arrestor\'s height of lift.',
+    '👷 No LMI number? Choose your understudy from the list – nothing to type.',
+    '👁 Email preview: tap a report to see its pages, nothing downloads.',
+    '📋 All reports have the same format. The forklift checklist folds up in groups.' ], office:[
+    '🔒 What you fill in on a job is fixed on the technician\'s phone. Another client email? Change it in Admin.',
+    '📄 Dates, remarks and technician are in the same place on every report.',
+    '📝 Work done no longer repeats what was inspected or load tested – the inventory shows it.' ] },
   { v:'26 Dec (C)', office:[
     '＋ New job is one form now: the client\'s inventory opens inside it, so nothing is filled in twice.',
     '📍 Choose the client and the site fills in too. More than one site: tap the right one under the box.',
