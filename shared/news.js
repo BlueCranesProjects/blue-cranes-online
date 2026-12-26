@@ -1,6 +1,10 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'26 Dec (C)', office:[
+    '＋ New job is one form now: the client\'s inventory opens inside it, so nothing is filled in twice.',
+    '📍 Choose the client and the site fills in too. More than one site: tap the right one under the box.',
+    '👷 The Technician list shows only technicians. The task you pick goes into What to do by itself.' ] },
   { v:'26 Dec (B)', office:[
     '✎ Client inventories → a client → Client details: change the name, contact person, phone, email, address, a note and the site names. Give two sites the same name to join them.',
     '📅 Planned jobs that are not started follow the change, and new jobs start with these details. Past jobs and certificates stay as they were.' ] },
