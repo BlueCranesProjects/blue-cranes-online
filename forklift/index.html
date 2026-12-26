@@ -189,6 +189,10 @@
   }
   /* small phones (rule: README "Small phones"): no logo in the report header, so the report's name fits */
   @media (max-width:380px){ #logoImg{display:none} .hrow{gap:8px;padding:10px 12px} }
+  @media (min-width:560px){.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}   /* previous, next inspection, next load test: one row on every report */
+  .secbody{padding:0 2px}
+  .secup{display:block;width:100%;margin:6px 0 2px;padding:10px;border:1.5px dashed #c9d2e3;border-radius:10px;background:#fff;color:var(--navy);font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+    .secw{break-inside:avoid;padding-bottom:2px}
 </style>
 </head>
 <body>
@@ -216,7 +220,7 @@
       <div><label for="date">Date</label><input id="date" type="date"></div>
       <div><label for="jobno">Job no</label><input id="jobno" inputmode="numeric"></div>
       <div class="full pair two"><div><label for="make">Manufacturer</label><input id="make" placeholder="e.g. Toyota"></div><div><label for="model">Model</label><input id="model" placeholder="e.g. 8FD25"></div></div>
-      <div><label for="serial">Serial no</label><input id="serial"></div>
+      <div class="full"><label for="serial">Serial no</label><input id="serial"></div>
       <div class="full pair"><div><label for="swl">SWL</label><div class="unit"><input id="swl" inputmode="numeric" placeholder="2500"><span>kg</span></div></div>
       <div><label for="lc">Load centre</label><div class="unit"><input id="lc" inputmode="numeric" placeholder="500"><span>mm</span></div></div>
       <div><label for="mh">Mast height</label><div class="unit"><input id="mh" inputmode="numeric" placeholder="3000"><span>mm</span></div></div></div>
@@ -224,8 +228,8 @@
         <div><label for="aserial" class="nalab">Serial no<button type="button" class="na" data-na="aserial">N/A</button></label><input id="aserial"></div>
         <div><label for="aswl" class="nalab">SWL<button type="button" class="na" data-na="aswl">N/A</button></label><div class="unit"><input id="aswl" inputmode="numeric" placeholder="1500"><span>kg</span></div></div>
         <div><label for="alc" class="nalab">Load centre<button type="button" class="na" data-na="alc">N/A</button></label><div class="unit"><input id="alc" inputmode="numeric" placeholder="600"><span>mm</span></div></div></div></div>
-      <div><label for="site">Site address <span style="font-weight:400">(town)</span></label><input id="site" placeholder="e.g. Ceres"></div>
       <div><label for="location">Location <span style="font-weight:400">(where it's used)</span></label><input id="location" placeholder="e.g. Yard"></div>
+      <div><label for="site">Site address <span style="font-weight:400">(town)</span></label><input id="site" placeholder="e.g. Ceres"></div>
       <div><label for="docno">Doc no <span style="font-weight:400">(automatic)</span></label><input id="docno" readonly tabindex="-1" placeholder="Fills in from job no" class="auto"></div>
       <div class="full"><button type="button" class="jdclose" data-jdclose>▴ Fold up job details</button></div>
     </div>
@@ -258,7 +262,7 @@
 
   <section class="card">
     <h2>Dates &amp; remarks</h2>
-    <div class="grid">
+    <div class="grid g3">
       <div><label for="prevLoad">Previous load test</label><select id="prevLoad" class="ysel"></select></div>
       <div><label for="nextInsp">Next inspection due <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
       <div><label for="nextLoad">Next load test due <span style="font-weight:400">(12 months)</span></label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
@@ -270,8 +274,8 @@
   <section class="card">
     <h2>Sign-off</h2>
     <div class="grid">
-      <div class="full"><div class="lblrow"><label for="engName">Engineer's name</label><button id="chgTech">Change technician</button></div><input id="engName" readonly class="auto" placeholder="From your profile"></div>
-      <div class="full"><label>Engineer's signature <span style="font-weight:400">(from your profile)</span></label><div class="sigwrap"><canvas id="sigEng"></canvas><button class="upl" type="button" id="engUpBtn">Upload</button><input type="file" accept="image/*" id="engUpload" class="vh"><button class="clr" data-c="sigEng">Clear</button><span class="ph">Sign here or upload</span></div><div class="pastebox" contenteditable="true" id="engPaste" inputmode="none">Or copy a signature picture, then long-press here and tap Paste</div></div>
+      <div class="full"><div class="lblrow"><label for="engName">Technician's name</label><button id="chgTech">Change technician</button></div><input id="engName" readonly class="auto" placeholder="From your profile"></div>
+      <div class="full"><label>Technician's signature <span style="font-weight:400">(from your profile)</span></label><div class="sigwrap"><canvas id="sigEng"></canvas><button class="upl" type="button" id="engUpBtn">Upload</button><input type="file" accept="image/*" id="engUpload" class="vh"><button class="clr" data-c="sigEng">Clear</button><span class="ph">Sign here or upload</span></div><div class="pastebox" contenteditable="true" id="engPaste" inputmode="none">Or copy a signature picture, then long-press here and tap Paste</div></div>
       <div class="full" id="utBox" style="display:none"><div style="font-size:12px;font-weight:700;color:var(--navy);margin:4px 0 8px">LOAD TEST CERTIFICATE — UNDERSTUDY TO</div><div class="pair two"><div><label for="utName">Name</label><input id="utName" placeholder="e.g. J. Van Huyssteen"></div><div><label for="utLmi">LMI no</label><input id="utLmi" inputmode="numeric"></div></div>
         <label style="margin-top:8px">Signature</label><div class="sigwrap"><canvas id="sigUt"></canvas><button class="upl" type="button" id="utUpBtn">Upload</button><input type="file" accept="image/*" id="utUpload" class="vh"><button class="clr" data-c="sigUt">Clear</button><span class="ph">Sign here or upload</span></div><div class="pastebox" contenteditable="true" id="utPaste" inputmode="none">Or copy a signature picture, then long-press here and tap Paste</div><div style="font-size:11px;color:#6b7280;margin-top:4px">Draw it, upload a photo of it, or paste it. Remembered for the next load test.</div></div>
       <div class="full" style="display:none"><label for="custName">Customer's name</label><input id="custName"></div>
@@ -339,6 +343,15 @@ function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
 
 const $=id=>document.getElementById(id);
 const itemsEl=$("items");
+// on the screen the checklist folds up in groups, as on the other reports; the numbers (and the printed report) stay as on the paper form
+const GRP=[["M","Markings",["Capacity displayed","Load chart","Warning symbols"]],["S","Frame & covers",["Overhead guard","Load back rest","Frame","Counterweight","Cover plates","Seat/seat belt"]],
+  ["F","Forks, mast & chains",["Fork thickness","Fork crack tested","Mast","Mast mounting/bushes","Lift cylinders","Chain","Tilt cylinders","Side shift"]],["H","Hydraulic",["Hoses & fittings","Hydraulic relieve valve"]],
+  ["B","Brakes, steering & wheels",["Parking brake","Foot brake","Pedal rubbers","Steering","Wheel studs","Tyres","Tiller arm / handle","Drive wheel","Load / stabiliser wheels"]],
+  ["C","Controls & lights",["Hooter / reverse buzzer","Lights","Switches","Hour meter","Strobe light","Emergency reverse (belly) button","Emergency stop","Key switch"]],
+  ["E","Engine & battery",["Lubrication","Engine type","Battery weight","Gas rack","Battery & connectors","Battery charger"]],["T","Load test & attachment",[]]];   // everything else: load test, type of loads, attachment
+const secOf=i=>(GRP.find(g=>g[2].includes(ITEMS[i]))||GRP[GRP.length-1])[0];
+let openSec=new Set();try{openSec=new Set(JSON.parse(sessionStorage.getItem("bc-forklift-open")||"[]"));}catch(e){}
+function keepOpen(){try{sessionStorage.setItem("bc-forklift-open",JSON.stringify([...openSec]));}catch(e){}}
 
 function build(){
   itemsEl.innerHTML="";
@@ -374,7 +387,10 @@ function build(){
     });
     itemsEl.appendChild(d);
   });
-  ORDER.forEach(i=>itemsEl.appendChild($("it"+(i+1))));   // stacker items sit between the forklift items they replace
+  GRP.forEach(([k,t])=>itemsEl.insertAdjacentHTML("beforeend",`<div class="secw" id="sw-${k}"><button type="button" class="sech" data-sec="${k}" aria-expanded="false"><span>${t.replace(/&/g,"&amp;")}</span><span class="sc" id="sc-${k}"></span><span class="chev">▾</span></button><div class="secbody" id="sb-${k}"><button type="button" class="secup" data-secup="${k}">▴ Fold up this section</button></div></div>`));
+  ORDER.forEach(i=>{const sb=$("sb-"+secOf(i));sb.insertBefore($("it"+(i+1)),sb.lastElementChild);});
+  itemsEl.querySelectorAll("[data-secup]").forEach(b=>b.onclick=()=>{const k=b.dataset.secup;openSec.delete(k);keepOpen();render();const hd=itemsEl.querySelector(`[data-sec="${k}"]`);if(hd)hd.scrollIntoView({behavior:"smooth",block:"start"});});
+  itemsEl.querySelectorAll("[data-sec]").forEach(b=>b.onclick=()=>{const k=b.dataset.sec;if(openSec.has(k))openSec.delete(k);else openSec.add(k);keepOpen();render();if(openSec.has(k))b.scrollIntoView({behavior:"smooth",block:"start"});});   // stacker items sit between the forklift items they replace
   wirePhotos(itemsEl);
   itemsEl.querySelectorAll("[data-val]").forEach(inp=>inp.oninput=inp.onchange=()=>{state.val[+inp.dataset.val]=inp.value;if(+inp.dataset.val===ATTACH-1)forkCalc(true);render();save();if(+inp.dataset.val===ATTACH-1&&inp.value&&!$("aserial").value)toast("Add the "+inp.value.toLowerCase()+" details under SWL");});
   $("crackSel").onchange=()=>{state.crack=$("crackSel").value;render();save();};
@@ -400,6 +416,8 @@ function render(){subBtn();
     const ni=d.querySelector("[data-note]"); if(ni.value!==state.note[i])ni.value=state.note[i];
     if(state.note[i])showNote(i,true);
   });
+  GRP.forEach(([k])=>{const l=vis().filter(i=>secOf(i)===k),d=l.filter(isDone).length,o=openSec.has(k),b=itemsEl.querySelector(`[data-sec="${k}"]`),sc=$("sc-"+k),full=!!l.length&&d===l.length;
+    $("sw-"+k).style.display=l.length?"":"none";sc.textContent=(full?"✓ ":"")+d+" / "+l.length;sc.classList.toggle("full",full);b.classList.toggle("open",o);b.setAttribute("aria-expanded",o);$("sb-"+k).style.display=o?"":"none";});
   itemsEl.querySelectorAll("[data-fork]").forEach(inp=>{const v=state.fork[inp.dataset.fork]||"";if(inp.value!==v)inp.value=v;});
   {const fs=forkSet(),on=fs.map(x=>x[0]);FORK_ALL.forEach(([k])=>{$("frow-"+k).style.display=on.includes(k)?"":"none";});fs.forEach(([k,t])=>{$("fl-"+k).textContent=t;});}
   const fc=forkCalc(false);forkSet().map(x=>x[0]).forEach(k=>{const e=$("wear-"+k),w=fc[k];e.className="wear"+(w?" "+w.g:"");e.textContent=w?w.p.toFixed(1)+"%":"–";});
@@ -481,7 +499,7 @@ document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{state.status=
 document.querySelectorAll("[data-wr]").forEach(c=>c.onchange=()=>{state.wr[c.dataset.wr]=c.checked;render();save();});
 $("date").addEventListener("change",()=>{const d=$("date").value;if(!d)return;$("nextInsp").value=addMonths(d,6);$("nextLoad").value=addMonths(d,12);save();});
 $("allOk").onclick=()=>{let c=0;state.res=state.res.map((r,i)=>{if(!r&&!selectOnly(i)&&visible(i)){c++;return"ok"}return r});render();save();toast(c?`${c} item${c>1?"s":""} marked ✓`:"All items already marked");};
-$("jumpNext").onclick=()=>{const i=vis().find(k=>!isDone(k));if(i===undefined){toast(`All ${vis().length} items marked`);return;}$("it"+(i+1)).scrollIntoView({behavior:"smooth",block:"center"});};
+$("jumpNext").onclick=()=>{const i=vis().find(k=>!isDone(k));if(i===undefined){toast(`All ${vis().length} items marked`);return;}const k=secOf(i);if(!openSec.has(k)){openSec.add(k);keepOpen();render();}$("it"+(i+1)).scrollIntoView({behavior:"smooth",block:"center"});};
 
 // signatures
 const pads={};
@@ -565,8 +583,8 @@ $("pdfBtn").onclick=()=>{
   const un=vis().filter(i=>!isDone(i)).map(dnum);
   if(un.length)miss.push(`${un.length} checklist item${un.length>1?"s":""} not marked (${un.slice(0,8).join(", ")}${un.length>8?"…":""})`);
   if(!state.status)miss.push("Safe / Unsafe for use");
-  if(!state.f.engName)miss.push("Engineer's name");
-  if(!state.sig.sigEng)miss.push("Engineer's signature");
+  if(!state.f.engName)miss.push("Technician's name");
+  if(!state.sig.sigEng)miss.push("Technician's signature");
   if(state.type==="LOAD TEST"){if(!state.f.site)miss.push("Site address (for the certificate)");if(!state.f.swl)miss.push("SWL");if(!state.f.lc)miss.push("Load centre");}
   if(state.status==="SAFE"&&!String(state.f.swl||"").trim()&&!miss.includes("SWL"))miss.push("SWL");
   const noSwl=state.status==="SAFE"&&!String(state.f.swl||"").trim();

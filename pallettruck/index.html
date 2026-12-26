@@ -238,6 +238,7 @@
   }
   /* small phones (rule: README "Small phones"): no logo in the report header, so the report's name fits */
   @media (max-width:380px){ #logoImg{display:none} .hrow{gap:8px;padding:10px 12px} }
+  @media (min-width:560px){.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}   /* previous, next inspection, next load test: one row on every report */
 </style>
 </head>
 <body>
@@ -254,8 +255,9 @@
 
 <main>
   <section class="card">
+    <h2>Report type</h2>
     <div class="rtype"><button data-t="INSPECTION">Inspection</button><button data-t="LOAD TEST">Load test</button></div>
-    <button type="button" class="sech jdh" id="jdHead" aria-expanded="false"><span>Job details</span><span class="sc" id="jdSc"></span><span class="chev">▾</span></button>
+    <button type="button" class="sech jdh" id="jdHead" aria-expanded="false" style="margin-top:16px"><span>Job details</span><span class="sc" id="jdSc"></span><span class="chev">▾</span></button>
     <div class="jdsum" id="jdSum"></div>
     <div class="grid" id="jdBody" style="margin-top:12px">
       <div class="full"><label for="customer">Customer</label><input id="customer" autocomplete="off"></div>
@@ -311,7 +313,7 @@
 
   <section class="card">
     <h2>Dates &amp; remarks</h2>
-    <div class="grid">
+    <div class="grid g3">
       <div><label for="prevLoad">Previous load test</label><select id="prevLoad" class="ysel"></select></div>
       <div><label for="nextInsp">Next inspection due <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
       <div id="nlBox"><label for="nextLoad">Next load test due <span style="font-weight:400">(12 months)</span></label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
@@ -446,12 +448,12 @@ function render(){jdRender();subBtn();
   document.querySelectorAll("[data-v2]").forEach(inp=>{const k=inp.dataset.v2,v=state.val[k]||"",na=/^n\/a$/i.test(v);if(inp.value!==v)inp.value=v;inp.readOnly=na;inp.classList.toggle("isna",na);inp.closest(".unit").classList.toggle("isna",na);document.querySelector(`[data-vna="${k}"]`).classList.toggle("on",na);});
   {const per={};ROWS.forEach(r=>{if(!rowVisible(r))return;const p=per[r.sec]||(per[r.sec]={d:0,t:0});p.t++;if(rowDone(r))p.d++;});
     itemsEl.querySelectorAll("[data-sec]").forEach(b=>{const k=b.dataset.sec,p=per[k]||{d:0,t:0},o=openSec.has(k),sc=$("sc-"+k);sc.textContent=p.t&&p.d===p.t?"✓ "+p.d+" / "+p.t:p.d+" / "+p.t;sc.classList.toggle("full",!!p.t&&p.d===p.t);
-      b.classList.toggle("open",o);b.setAttribute("aria-expanded",o);$("sb-"+k).style.display=o?"":"none";});}
+      b.classList.toggle("open",o);b.setAttribute("aria-expanded",o);$("sb-"+k).style.display=o?"":"none";b.closest(".secw").style.display=p.t?"":"none";});}
   autoStatus(tot>0&&done===tot,ROWS.some(r=>rowVisible(r)&&r.kind!=="meas"&&xOf(r,state)));
   $("prog").textContent=done+" / "+tot;$("bar").style.width=(tot?done/tot*100:0)+"%";
   document.querySelectorAll(".seg button").forEach(b=>b.classList.toggle("on",b.dataset.s===state.status));
   document.querySelectorAll(".rtype button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===state.type));
-  $("hSub").textContent=state.type==="LOAD TEST"?"Load test report":"Inspection report";$("nlBox").style.display=state.type==="LOAD TEST"?"":"none";
+  $("hSub").textContent=state.type==="LOAD TEST"?"Load test report":"Inspection report";
   [["insp","nextInsp"],["load","nextLoad"]].forEach(([k,id])=>{const uns=state.status==="UNSAFE",on=uns&&state.wr[k];
     $("wr-"+k).classList.toggle("show",uns);$("wr-"+k).querySelector("input").checked=on;$(id).style.display=on?"none":"";$("wrt-"+k).style.display=on?"block":"none";});
   const xs=ROWS.filter(r=>rowVisible(r)&&rowVals(r).includes("x")).map(r=>r.no),a=$("xAlert");

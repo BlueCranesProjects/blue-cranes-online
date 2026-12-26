@@ -238,6 +238,7 @@
   }
   /* small phones (rule: README "Small phones"): no logo in the report header, so the report's name fits */
   @media (max-width:380px){ #logoImg{display:none} .hrow{gap:8px;padding:10px 12px} }
+  @media (min-width:560px){.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}   /* previous, next inspection, next load test: one row on every report */
 </style>
 </head>
 <body>
@@ -254,8 +255,9 @@
 
 <main>
   <section class="card">
-    <div class="rtype" style="display:none"><button data-t="INSPECTION">Inspection</button></div>   <!-- man cages: inspection only (SANS 583) -->
-    <button type="button" class="sech jdh" id="jdHead" aria-expanded="false"><span>Job details</span><span class="sc" id="jdSc"></span><span class="chev">▾</span></button>
+    <h2>Report type</h2>
+    <div class="rtype"><button data-t="INSPECTION">Inspection</button></div>   <!-- man cages: inspection only (SANS 583) -->
+    <button type="button" class="sech jdh" id="jdHead" aria-expanded="false" style="margin-top:16px"><span>Job details</span><span class="sc" id="jdSc"></span><span class="chev">▾</span></button>
     <div class="jdsum" id="jdSum"></div>
     <div class="grid" id="jdBody" style="margin-top:12px">
       <div class="full"><label for="customer">Customer</label><input id="customer" autocomplete="off"></div>
@@ -310,7 +312,7 @@
 
   <section class="card">
     <h2>Dates &amp; remarks</h2>
-    <div class="grid">
+    <div class="grid g3">
       <div><label for="prevLoad">Previous inspection</label><select id="prevLoad" class="ysel"></select></div>
       <div><label for="nextInsp">Next inspection due <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
       <div><label for="nlNa">Next load test due</label><input id="nlNa" value="N/A" disabled style="background:#D0D4DC;color:#30363f"></div>
