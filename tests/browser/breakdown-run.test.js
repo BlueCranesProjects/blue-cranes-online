@@ -51,6 +51,7 @@ const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[
   ok('after the preview: back on the sign-off, still not signed', await p.locator('#soSign').isVisible() && !(await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('bco-equipment') || '{}')).some(l => l.signoff))));
   await p.fill('#soName', 'Jan Mill'); const pad = p.locator('#soPad'); await pad.scrollIntoViewIfNeeded(); const bb = await pad.boundingBox(); await p.mouse.move(bb.x + 20, bb.y + 30); await p.mouse.down(); await p.mouse.move(bb.x + 160, bb.y + 60, { steps:8 }); await p.mouse.up();
   await p.click('#soSign'); await p.waitForSelector('#ckSend', { timeout:30000 }).catch(() => {}); await dump(p, 'check');
+  await p.evaluate(() => { BC.viewPdf = (b, n) => BC.saveFile(b, n, 'application/pdf', n); });   // the page viewer is tested in tech-check; here the file itself is read
   const [cdl] = await Promise.all([p.waitForEvent('download', { timeout:20000 }).catch(() => null), p.click('[data-ckf="0"]').catch(() => null)]);
   let card = ''; if (cdl){ const o = require('os').tmpdir() + '/bd-card.pdf'; await cdl.saveAs(o); card = require('child_process').execSync('pdftotext -layout ' + o + ' -').toString(); }
   ok('phone: the time card PDF – BREAKDOWN, equipment, work done, materials, 2 + 3 + 1 = 6 h, client Jan Mill', /BREAKDOWN/.test(card) && /Demag/i.test(card) && /contactor K2/i.test(card) && /10 A fuses/i.test(card) && /6:00|6\.00|\b6\b/.test(card) && /JAN MILL|Jan Mill/i.test(card), card.replace(/\s+/g, ' ').slice(0, 700));

@@ -308,10 +308,10 @@
     <h2>Dates &amp; remarks</h2>
     <div class="grid">
       <div><label for="prevLoad">Previous load test</label><select id="prevLoad" class="ysel"></select></div>
-      <div><label for="nextInsp">Next inspection date <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
+      <div><label for="nextInsp">Next inspection due <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
       <div><label for="nextLoad">Next load test due <span style="font-weight:400">(12 months)</span></label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
       <div class="full"><label for="remarks">Remarks</label><textarea id="remarks" placeholder="Anything extra for the customer"></textarea>
-        <div style="font-size:11px;color:#6b7280;margin-top:4px">“This inspection is in accordance with SANS 10375” is printed on every report. Items marked W or X and item notes are added to the remarks automatically.</div></div>
+        <div style="font-size:11px;color:#6b7280;margin-top:4px">Items marked W or X and item notes are added to the remarks automatically.</div></div>
     </div>
   </section>
 
@@ -653,7 +653,8 @@ function photosNeeded(){return ROWS.filter(r=>rowVisible(r)&&r.kind!=="meas"&&xO
 // one photo place only: repair photos go in "For quote" (technician's report); no separate X photo is asked for
 $("pdfBtn").onclick=()=>{readFields();
   const miss=missing();
-  if(miss.length){modal(`<h3>Some things are missing</h3><ul>${miss.map(m=>"<li>"+esc(m)+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button><button class="primary" id="mYes">Submit anyway</button></div>`);$("mNo").onclick=closeModal;$("mYes").onclick=()=>{closeModal();makePdf();};}
+  const noSwl=state.status==="SAFE"&&!String(state.f.swl||"").trim();
+  if(miss.length){modal(`<h3>${noSwl?"Fill in the SWL first":"Some things are missing"}</h3>${noSwl?"<p>Without an SWL it can not be marked Safe.</p>":""}<ul>${miss.map(m=>"<li>"+esc(m)+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button>${noSwl?"":`<button class="primary" id="mYes">Submit anyway</button>`}</div>`);$("mNo").onclick=closeModal;if($("mYes"))$("mYes").onclick=()=>{closeModal();makePdf();};}
   else makePdf();};
 function afterSave(){const job=(state.f.jobno||"").trim();
   subBtn();if(!job){toast("✓ Report submitted");return;}
@@ -827,13 +828,12 @@ async function buildPdf(st,opts){
         if(r.kind==="meas"){const v=String(st.val[r.id]||"").trim();if(/^n\/a$/i.test(v))mark(doc,"na",rx+rw-9,yy+ih/2);else if(v){const t=mmT(v);doc.setFont("helvetica","bold");let fs=7.8;doc.setFontSize(fs);while(fs>5.5&&doc.getTextWidth(t)>16.5){fs-=0.3;doc.setFontSize(fs);}doc.setTextColor(10,20,90);doc.text(t,rx+rw-9,yy+ty,{align:"center"});}}
         else mark(doc,st.res[r.id],rx+rw-9,yy+ih/2);
         yy+=ih;});});
-    y=Math.max(leftEnd,yy)+2;
+    const chk=Math.max(leftEnd,yy)+2;y=Math.max(chk,BC.REP_BOTTOM);   // SANS line, dates and remarks at the same height and size on every report
     doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(30,34,51);doc.text("THIS INSPECTION IS IN ACCORDANCE WITH SANS 10375",L,y+3.5);y+=6;
     const uns=st.status==="UNSAFE";
     cell(L,y,W/3,"PREVIOUS LOAD TEST :",f.prevLoad||"");cell(L+W/3,y,W/3,"NEXT INSPECTION DUE :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+2*W/3,y,W/3,"NEXT LOAD TEST DUE :",uns&&st.wr.load?"WHEN REPAIRED":monthYear(f.nextLoad));y+=rh;
     const rem=remarkLines(st);doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
-    const maxL=5,over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
-    const remH=Math.max(17,4+lines.length*3.9);
+    const remH=BC.REP_REM,maxL=Math.floor((remH-4)/3.9),over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
     doc.setDrawColor(60,66,80);doc.rect(L,y,W,remH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text("REMARKS :",L+1.5,y+4.6);
     doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(10,20,60);doc.text(lines,L+20,y+4.8);y+=remH;
     const c2=W/2;
@@ -851,8 +851,8 @@ async function buildPdf(st,opts){
     doc.setFont("helvetica","normal");doc.setTextColor(60,66,80);doc.setFontSize(6.5);doc.text("L/T long travel · C/T cross travel · H hoist · A/H auxiliary hoist · grey = not applicable",L,y+6);
     if(over){doc.addPage();doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(...NAVY);doc.text("REMARKS (continued) — Doc No "+(f.docno||"")+"  "+U(f.customer),L,16);if(TECH){doc.setTextColor(190,30,30);doc.setFontSize(9);doc.text("TECHNICIAN'S REPORT – INTERNAL",R,16,{align:"right"});doc.setFontSize(12);doc.setTextColor(...NAVY);}doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.setTextColor(10,20,60);let all=[];rem.forEach(t=>all.push(...doc.splitTextToSize(t,W)));doc.text(all,L,24);}
     // (no photo page on the client's report: repair photos go on the technician's report only)
-    return {doc,end:y+6,ih};}
-  let p=draw();const n=ROWS.filter(r=>r.sec==="Safety"||r.sec==="Electrical").length+2;p=draw(Math.max(3.9,Math.min(4.7,p.ih+(288-p.end)/n)));
+    return {doc,chk,ih};}
+  const p=BC.repFit(draw);   // rows sized so the checklist ends just above the fixed bottom section
   const tech=!!(opts&&opts.tech);if(tech)quotePages(p.doc,st);
   const safe=s=>String(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");
   const name=`${tech?"TECHNICIAN_":""}Crane_Hoist_${st.type==="LOAD TEST"?"Load_Test":"Inspection"}_${f.docno?safe(f.docno.replace(".","-"))+"_":""}${safe(f.customer)||"Report"}${f.serial?"_"+safe(f.serial):""}_${f.date||today()}.pdf`;

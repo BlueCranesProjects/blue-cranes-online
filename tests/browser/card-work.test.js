@@ -25,16 +25,12 @@ const rows = [
   await p.goto(B + 'equipment/?signoff=1'); await p.waitForTimeout(2500);
   const work = await p.inputValue('#soWork').catch(() => '');
   console.log(work);
-  check('work done starts with the task heading, then the equipment done', /^3 monthly inspection of all lifting equipment\n(Lifting machinery: [36] monthly inspection – .*\n)?Equipment: \d+ items?: /.test(work));
-  check('work done: inspected 8, 5 safe, 3 unsafe, 3 not found', /^Inspected 8 items of lifting equipment: 5 safe, 3 unsafe, 3 not found\./m.test(work));
-  check('work done: unsafe by item type and quantity', /Unsafe – Shackles: 2, Chain blocks: 1\./.test(work));
-  check('work done: not found by item type and quantity', /Not found – Web slings: 2, Eye bolts: 1\./.test(work));
-  check('work done: no report numbers', !/CR7100|Reports?:|see the inventory/i.test(work));
+  check('work done: the task heading, and the inventory for the rest (user, 26 Dec)', work === '3 monthly inspection of all lifting equipment\nSee the inventory for the equipment and results.');
   const mats = async () => /Materials used/i.test(await p.innerText('main'));
   check('Inspection: no Materials used on the card', !(await mats()));
   await p.screenshot({ path:SHOTS + '/card-inspection.png', fullPage:true });
   await p.selectOption('#soType', 'Load test'); await p.waitForTimeout(300);
-  check('Load test: no Materials used either; text says Load tested', !(await mats()) && /^Annual load testing\nEquipment: .*\nLoad tested 8 items/.test(await p.inputValue('#soWork')));
+  check('Load test: no Materials used either; the task heading only', !(await mats()) && /^Annual load testing\nSee the inventory for the equipment and results\.$/.test(await p.inputValue('#soWork')));
   await p.selectOption('#soType', 'Installation / repairs'); await p.waitForTimeout(300);
   check('Installation / repairs: Materials used is there', await mats() && /^Installed \/ repaired 8 items/.test(await p.inputValue('#soWork')));
   await p.fill('[data-mat="0"]', '1 × hook latch kit');
@@ -48,7 +44,7 @@ const rows = [
         const f = await window.BCE.timeCard(l); const buf = new Uint8Array(await f.blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(s); }, [id, today, rows, type, mat, timeOn]);
       const fp = path.join(OUT, `card-${type.replace(/\W/g, '')}-${timeOn}.pdf`); fs.writeFileSync(fp, Buffer.from(b64, 'base64'));
       const t = execFileSync('pdftotext', ['-layout', fp, '-']).toString();
-      check(`PDF ${type}${timeOn ? ' with time record' : ' (quoted job)'}: Materials used ${want ? 'shown' : 'left off'}`, /MATERIALS USED/.test(t) === want && /QUOTED JOB/.test(t) === !timeOn && /Shackles: 2/i.test(t), '');
+      check(`PDF ${type}${timeOn ? ' with time record' : ' (quoted job)'}: Materials used ${want ? 'shown' : 'left off'}`, /MATERIALS USED/.test(t) === want && /QUOTED JOB/.test(t) === !timeOn && /Shackles: 2/i.test(t) === want, '');
       if (type !== 'Installation / repairs' && timeOn) execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'card-pdf-' + type.replace(/\W/g, ''))]);
       if (type === 'Installation / repairs' && timeOn) execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'card-pdf-Repairs')]);
     } }

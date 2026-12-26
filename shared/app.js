@@ -458,6 +458,27 @@
   BC.EB_SIZES = ['M6', 'M8', 'M10', 'M12', 'M14', 'M16', 'M18', 'M20', 'M22', 'M24', 'M27', 'M30', 'M33', 'M36', 'M42', 'M48', 'M56', 'M64'];
   // one job card number for matching (rule: README "Job card numbers"): "C 125110N", "c125110n" and "125110N" are the same job
   BC.cardCore = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^C(?=\d)/, '');
+  // the bottom section of every inspection report (rule: README "Report layout"): SANS line at REP_BOTTOM mm, then the dates, the remarks box of REP_REM mm, the technician and the key
+  BC.REP_BOTTOM = 219; BC.REP_REM = 24;
+  // the checklist's rows are made smaller or bigger until it ends just above that section
+  BC.repFit = draw => { const a = draw(4), b = draw(5), per = b.chk - a.chk; const ih = per > 0 ? Math.max(3.6, Math.min(7, 4 + (BC.REP_BOTTOM - a.chk) / per)) : 5; return draw(ih); };
+  // a job made by the office (rule: README "Job details from the office"): its details are changed in Admin only
+  BC.officeJob = card => { try { const c = BC.cardCore(card), ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); if (!c || !ts) return null; return Object.values(ts.schedule || {}).filter(x => x && x.assigned && BC.cardCore(x.card) === c).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; } catch(e){ return null; } };
+  // on a report opened from such a job: customer, job no and site can not be changed
+  BC.lockReport = () => { const g = id => document.getElementById(id), jn = g('jobno'); if (!jn || !g('docno') || /[?&]embed=1/.test(location.search)) return; const go = () => { const x = BC.officeJob(jn.value); [['customer', 'customer'], ['jobno', 'card'], ['site', 'site']].forEach(([id, k]) => { const e = g(id); if (!e) return; const on = !!(x && String(x[k] || '').trim() && e.value.trim()); if (e.readOnly !== on){ e.readOnly = on; e.classList.toggle('auto', on); e.title = on ? 'Set by the office' : ''; } }); };
+    document.addEventListener('focusin', go, true); [600, 1500, 3000, 6000].forEach(t => setTimeout(go, t)); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => BC.lockReport()); else BC.lockReport();
+  // look at a PDF inside the app, page by page – nothing is downloaded (rule: README "Look at a report")
+  let pdfJsP = null; const appRoot = (() => { const c = document.currentScript && document.currentScript.src; return c ? new URL('../', c).href : new URL('../', location.href).href; })();
+  BC.pdfJs = () => pdfJsP || (pdfJsP = import(appRoot + 'vendor/pdfjs/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = appRoot + 'vendor/pdfjs/pdf.worker.min.mjs'; return m; }).catch(e => { pdfJsP = null; throw e; }));
+  BC.viewPdf = async (blob, name) => { const o = document.createElement('div'); o.id = 'bcPdf'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', name || 'Report'); o.style.cssText = 'position:fixed;inset:0;z-index:400;background:#525A6B;display:flex;flex-direction:column';
+    o.innerHTML = '<div style="background:#0B3575;color:#fff;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px"><b style="flex:1;min-width:0;font:700 14px/1.3 system-ui,sans-serif;overflow-wrap:anywhere" id="bcPdfN"></b><button type="button" id="bcPdfX" style="height:44px;padding:0 16px;border:0;border-radius:10px;background:#FBD220;color:#0B3575;font:800 15px system-ui,sans-serif">✕ Close</button></div><div id="bcPdfP" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px;text-align:center;touch-action:pan-x pan-y pinch-zoom"><div style="color:#fff;font:600 15px system-ui,sans-serif;padding:30px" id="bcPdfW">Opening the pages…</div></div>';
+    document.body.appendChild(o); o.querySelector('#bcPdfN').textContent = name || ''; let shut = false, doc = null, cw = null; const close = () => { if (shut) return; shut = true; window.removeEventListener('keydown', key); o.remove(); try { if (cw) cw.destroy(); } catch(e){} try { if (doc) doc.destroy(); } catch(e){} }; const key = e => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', key); o.querySelector('#bcPdfX').onclick = close; try { if (window.CloseWatcher){ cw = new window.CloseWatcher(); cw.onclose = close; } } catch(e){}   // the phone's back button closes the pages, not the screen underneath
+    const box = o.querySelector('#bcPdfP');
+    try { const lib = await BC.pdfJs(); doc = await lib.getDocument({ data:new Uint8Array(await blob.arrayBuffer()) }).promise; const w = Math.min(box.clientWidth - 20, 900), dpr = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
+      for (let n = 1; n <= doc.numPages && !shut; n++){ const pg = await doc.getPage(n), v0 = pg.getViewport({ scale:1 }), vp = pg.getViewport({ scale:w / v0.width * dpr }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.cssText = 'display:block;margin:0 auto 12px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.4);width:' + Math.round(w) + 'px'; c.setAttribute('aria-label', 'Page ' + n + ' of ' + doc.numPages);
+        await pg.render({ canvasContext:c.getContext('2d'), viewport:vp }).promise; if (n === 1) o.querySelector('#bcPdfW').remove(); box.appendChild(c); pg.cleanup(); } }
+    catch(e){ console.error(e); if (!shut){ close(); BC.saveFile(blob, name, 'application/pdf', name); } } };   // the viewer can't open: the old way
   BC.isNoRepair = d => RFP.some(x => x.test(String(d || ''))) || RNOREPAIR.test(String(d || ''));
   BC.rpWords = d => BC.isNoRepair(d)
     ? { title:'🔁 After replacement', did:'Replaced', on:'Replaced on', job:'Replacement job no', by:'Replaced by', cert:'Replacement cert', date:'the date it was replaced', file:'replaced', after:'after replacement',
@@ -922,6 +943,15 @@ BC.DESC_DECIDED = {
   "GANTRY C/W CHAIN HOIST - HITATCHI":"GANTRY LOAD BEAM, CRAWL, CHAIN HOIST",
   "CHAIN HOIST C/W CRAWL ON LOAD BEAM - 2 FALL":"LOAD BEAM, CRAWL, CHAIN HOIST"
 };
+// every name a technician can choose (rule: README "Description search"): the office's standard names, own names, corrected names, legs and hoists, each with the words that find it
+BC.descNames = cfg => { cfg = BC.stdCfgFix(cfg || {}) || {}; const m = new Map(), std = cfg.std || {}, add = (n, w) => { n = String(n || '').trim().toUpperCase().replace(/\s+/g, ' '); if (!n) return; const s = m.get(n) || new Set(); (w || []).forEach(x => { x = String(x || '').toUpperCase().replace(/\*/g, ' ').replace(/\s+/g, ' ').trim(); if (x && x !== n) s.add(x); }); m.set(n, s); };
+  (cfg.custom || []).forEach(c => add(c.name, c.also));
+  BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const name = o.name || n, w = ((o.words && o.words.length) ? o.words : BC.stdWords(re)).concat((cfg.extra || {})[n] || [], o.name ? [n] : []); add(name, w);
+    if (BC.STD_LEGS.includes(n)) [1, 2, 3, 4].forEach(k => add(name + ' ' + k + ' LEG', w)); if (BC.STD_HOISTED.includes(n) && !/HOIST|BLOCK/.test(name)) ['CHAIN HOIST', 'CHAIN BLOCK', 'ROPE HOIST'].forEach(h => add(name + ', ' + h, w)); });
+  Object.entries(BC.DESC_DECIDED).concat(Object.entries(cfg.learned || {})).forEach(([from, to]) => add(to, from.length < 40 ? [from] : []));
+  return [...m].map(([name, w]) => ({ name, words:[...w].join(' | ') })).sort((x, y) => x.name.localeCompare(y.name)); };
+BC.descSearch = (list, q) => { q = String(q || '').trim().toUpperCase().replace(/\s+/g, ' '); if (!q) return []; const t = q.split(/[ ,]+/).filter(Boolean), has = s => t.every(x => s.includes(x));
+  const rank = d => d.name.startsWith(q) ? 0 : d.name.includes(q) ? 1 : has(d.name) ? 2 : has(d.name + ' ' + d.words) ? 3 : 9; return list.map(d => [rank(d), d.name]).filter(x => x[0] < 9 && x[1] !== q).sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])).map(x => x[1]).slice(0, 40); };
 BC.stdList = (cfg, seen) => { cfg = BC.stdCfgFix(cfg); const esc = w => String(w).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*').replace(/\\\*/g, '[\\s\\S]*');
   const words = list => (list || []).map(w => String(w || '').trim()).filter(Boolean).map(esc);
   const out = []; Object.entries(BC.DESC_DECIDED).concat(Object.entries((cfg && cfg.learned) || {})).forEach(([from, to]) => { const f = BC.descKey(from); if (f && to) out.push([String(to).toUpperCase(), '^\\W*' + f.split(' ').map(esc).join('\\W+') + '\\W*$', true, '', true]); }); ((cfg && cfg.custom) || []).forEach(c => { const n = String(c.name || '').trim().toUpperCase(); if (!n) return; const w = words([c.name].concat(c.also || [])); out.push([n, w.join('|'), true]); });

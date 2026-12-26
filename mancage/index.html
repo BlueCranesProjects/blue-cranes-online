@@ -312,10 +312,11 @@
     <h2>Dates &amp; remarks</h2>
     <div class="grid">
       <div><label for="prevLoad">Previous inspection</label><select id="prevLoad" class="ysel"></select></div>
-      <div><label for="nextInsp">Next inspection date <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
-      <div style="display:none"><label for="nextLoad">Next load test due</label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
+      <div><label for="nextInsp">Next inspection due <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
+      <div><label for="nlNa">Next load test due</label><input id="nlNa" value="N/A" disabled style="background:#D0D4DC;color:#30363f"></div>
+      <div style="display:none"><label for="nextLoad">Next load test due <span style="font-weight:400">(12 months)</span></label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
       <div class="full"><label for="remarks">Remarks</label><textarea id="remarks" placeholder="Anything extra for the customer"></textarea>
-        <div style="font-size:11px;color:#6b7280;margin-top:4px">“This inspection is in accordance with SANS 583:2015” is printed on every report. Items marked W or X and item notes are added to the remarks automatically.</div></div>
+        <div style="font-size:11px;color:#6b7280;margin-top:4px">Items marked W or X and item notes are added to the remarks automatically.</div></div>
     </div>
   </section>
 
@@ -661,7 +662,8 @@ function photosNeeded(){return ROWS.filter(r=>rowVisible(r)&&r.kind!=="meas"&&xO
 // one photo place only: repair photos go in "For quote" (technician's report); no separate X photo is asked for
 $("pdfBtn").onclick=()=>{readFields();
   const miss=missing();
-  if(miss.length){modal(`<h3>Some things are missing</h3><ul>${miss.map(m=>"<li>"+esc(m)+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button><button class="primary" id="mYes">Submit anyway</button></div>`);$("mNo").onclick=closeModal;$("mYes").onclick=()=>{closeModal();makePdf();};}
+  const noSwl=state.status==="SAFE"&&!String(state.f.swl||"").trim();
+  if(miss.length){modal(`<h3>${noSwl?"Fill in the SWL first":"Some things are missing"}</h3>${noSwl?"<p>Without an SWL it can not be marked Safe.</p>":""}<ul>${miss.map(m=>"<li>"+esc(m)+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button>${noSwl?"":`<button class="primary" id="mYes">Submit anyway</button>`}</div>`);$("mNo").onclick=closeModal;if($("mYes"))$("mYes").onclick=()=>{closeModal();makePdf();};}
   else makePdf();};
 function afterSave(){const job=(state.f.jobno||"").trim();
   subBtn();if(!job){toast("✓ Report submitted");return;}
@@ -787,7 +789,7 @@ async function buildPdf(st,opts){
   st=JSON.parse(JSON.stringify(st));st.parts=Object.assign(blank().parts,st.parts||{});st.val=Object.assign(blank().val,st.val||{});st.res=st.res||{};st.note=st.note||{};st.wr=Object.assign(blank().wr,st.wr||{});st.photo=st.photo||{};st.sig=Object.assign(blank().sig,st.sig||{});
   const {jsPDF}=window.jspdf,f=st.f;
   const CS=clientSign(st);const dims={};for(const im of [st.sig.sigEng,CS&&CS.sig])if(im)dims[im]=await imgDims(im);
-  function draw(IH,RX){const doc=new jsPDF({unit:"mm",format:"a4"});
+  function draw(IH){const doc=new jsPDF({unit:"mm",format:"a4"});
     const NAVY=[27,47,110],YEL=[245,196,0],GREY_T=[90,96,112],L=10,R=200,W=R-L;
     const HY=letterhead(doc,L,R)-43;   // the letterhead ends 35 mm from the top
     const dn=f.docno||"";doc.setFont("helvetica","bold");doc.setFontSize(11);const dnw=doc.getTextWidth(dn);doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(40,40,40);doc.text("Doc No:",R-dnw-2,48.5+HY,{align:"right"});doc.setTextColor(190,30,30);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text(dn,R,48.5+HY,{align:"right"});
@@ -820,13 +822,12 @@ async function buildPdf(st,opts){
           mark(doc,st.res[r.id],x+cwid-resW/2,yy+ih/2);yy+=ih;});});
       return yy;};
     const leftEnd=column(L,["A","B"]),rightEnd=column(L+cwid+2,["C","D"]);
-    y=Math.max(leftEnd,rightEnd)+2;
+    const chk=Math.max(leftEnd,rightEnd)+2;y=Math.max(chk,BC.REP_BOTTOM);   // SANS line, dates and remarks at the same height and size on every report
     doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(30,34,51);doc.text("THIS INSPECTION IS IN ACCORDANCE WITH SANS 583:2015",L,y+3.5);y+=6;
     const uns=st.status==="UNSAFE";
     cell(L,y,W/3,"PREVIOUS INSPECTION :",f.prevLoad||"");cell(L+W/3,y,W/3,"NEXT INSPECTION DUE :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+2*W/3,y,W/3,"NEXT LOAD TEST DUE :","N/A");y+=rh;
     const rem=remarkLines(st);doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
-    const remBox=17+(RX||0),maxL=Math.max(5,Math.floor((remBox-4)/3.9)),over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
-    const remH=Math.max(remBox,4+lines.length*3.9);
+    const remH=BC.REP_REM,maxL=Math.floor((remH-4)/3.9),over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
     doc.setDrawColor(60,66,80);doc.rect(L,y,W,remH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text("REMARKS :",L+1.5,y+4.6);
     doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(10,20,60);doc.text(lines,L+20,y+4.8);y+=remH;
     const c2=W/2;
@@ -855,8 +856,8 @@ async function buildPdf(st,opts){
         const sc=Math.min(cw/it.p.w,chh/it.p.h),w=it.p.w*sc,h=it.p.h*sc;doc.setFillColor(244,246,251);doc.rect(x,py+9,cw,chh,"F");
         try{doc.addImage(it.p.src,"JPEG",x+(cw-w)/2,py+9+(chh-h)/2,w,h,undefined,"FAST");}catch(e){}
         doc.setDrawColor(180,184,196);doc.setLineWidth(0.25);doc.rect(x,py+9,cw,chh);});}
-    return {doc,end:y+6,ih};}
-  let p=draw();p=draw(Math.max(5,Math.min(7,p.ih+(286-p.end)/15)));if(p.end<289)p=draw(p.ih,291-p.end);   // rows sized to fill the page; the remarks box takes any space left (same as the other reports)
+    return {doc,chk,ih};}
+  const p=BC.repFit(draw);   // rows sized so the checklist ends just above the fixed bottom section
   const tech=!!(opts&&opts.tech);if(tech)quotePages(p.doc,st);
   const safe=s=>String(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");
   const name=`${tech?"TECHNICIAN_":""}Man_Cage_Inspection_${f.docno?safe(f.docno.replace(".","-"))+"_":""}${safe(f.customer)||"Report"}${f.serial?"_"+safe(f.serial):""}_${f.date||today()}.pdf`;

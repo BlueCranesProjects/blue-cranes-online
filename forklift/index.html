@@ -259,11 +259,11 @@
   <section class="card">
     <h2>Dates &amp; remarks</h2>
     <div class="grid">
+      <div><label for="prevLoad">Previous load test</label><select id="prevLoad" class="ysel"></select></div>
       <div><label for="nextInsp">Next inspection due <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
-      <div><label for="prevLoad">Previous load test done</label><select id="prevLoad" class="ysel"></select></div>
       <div><label for="nextLoad">Next load test due <span style="font-weight:400">(12 months)</span></label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
       <div class="full"><label for="remarks">Remarks</label><textarea id="remarks" placeholder="Anything extra for the customer"></textarea>
-        <div style="font-size:11px;color:#6b7280;margin-top:4px">“This inspection is in accordance with SANS 10388” is printed on every report. Items marked W or X and item notes are added to the remarks automatically.</div></div>
+        <div style="font-size:11px;color:#6b7280;margin-top:4px">Items marked W or X and item notes are added to the remarks automatically.</div></div>
     </div>
   </section>
 
@@ -568,7 +568,9 @@ $("pdfBtn").onclick=()=>{
   if(!state.f.engName)miss.push("Engineer's name");
   if(!state.sig.sigEng)miss.push("Engineer's signature");
   if(state.type==="LOAD TEST"){if(!state.f.site)miss.push("Site address (for the certificate)");if(!state.f.swl)miss.push("SWL");if(!state.f.lc)miss.push("Load centre");}
-  if(miss.length){modal(`<h3>Some things are missing</h3><ul>${miss.map(m=>"<li>"+m+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button><button class="primary" id="mYes">Submit anyway</button></div>`);$("mNo").onclick=closeModal;$("mYes").onclick=()=>{closeModal();makePdf();};}
+  if(state.status==="SAFE"&&!String(state.f.swl||"").trim()&&!miss.includes("SWL"))miss.push("SWL");
+  const noSwl=state.status==="SAFE"&&!String(state.f.swl||"").trim();
+  if(miss.length){modal(`<h3>${noSwl?"Fill in the SWL first":"Some things are missing"}</h3>${noSwl?"<p>Without an SWL it can not be marked Safe.</p>":""}<ul>${miss.map(m=>"<li>"+m+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button>${noSwl?"":`<button class="primary" id="mYes">Submit anyway</button>`}</div>`);$("mNo").onclick=closeModal;if($("mYes"))$("mYes").onclick=()=>{closeModal();makePdf();};}
   else makePdf();
 };
 
@@ -652,11 +654,11 @@ async function buildPdf(st){const prev=state;state=st;try{
     }
   }
   doc.setDrawColor(60,66,80);
-  y+=5+per*ih+2;
+  const chk=y+5+per*ih+2;y=Math.max(chk,BC.REP_BOTTOM);   // SANS line, dates and remarks at the same height and size on every report
   // the bottom section is the same on every Blue Cranes report: SANS line, dates, remarks, technician name + signature, key
   doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(30,34,51);doc.text("THIS INSPECTION IS IN ACCORDANCE WITH SANS 10388",L,y+3.5);y+=6;
   {const uns=state.status==="UNSAFE",dw=W/3;
-   [["PREVIOUS LOAD TEST :",fmt(f.prevLoad)],["NEXT INSPECTION DUE :",uns&&state.wr.insp?"WHEN REPAIRED":fmt(f.nextInsp)],["NEXT LOAD TEST DUE :",uns&&state.wr.load?"WHEN REPAIRED":fmt(f.nextLoad)]].forEach(([l,v],k)=>{doc.setDrawColor(60,66,80);cell(L+k*dw,y,dw,l,v);});}
+   [["PREVIOUS LOAD TEST :",fmt(f.prevLoad)],["NEXT INSPECTION DUE :",uns&&state.wr.insp?"WHEN REPAIRED":monYear(f.nextInsp)],["NEXT LOAD TEST DUE :",uns&&state.wr.load?"WHEN REPAIRED":monYear(f.nextLoad)]].forEach(([l,v],k)=>{doc.setDrawColor(60,66,80);cell(L+k*dw,y,dw,l,v);});}
   y+=rh;
   // remarks
   // every item marked W or X gets a remark line by itself (with the technician's note, if any); notes on other items too
@@ -668,8 +670,7 @@ async function buildPdf(st){const prev=state;state=st;try{
   if(["w","x"].includes(state.res[14])){const cc=chainCalc(false),cp=[];[["l","Left"],["r","Right"]].forEach(([k,t])=>{if(cc[k])cp.push(`${t} chain original ${state.chain[k+"n"]} mm / measured ${state.chain[k+"m"]} mm = ${cc[k].p.toFixed(1)}% stretch`);});if(cp.length)rem.push("Chain: "+cp.join("; "));}
   rem.push(...notes);
   doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
-  const maxLines=5,over=lines.length>maxLines;if(over){lines=lines.slice(0,maxLines-1);lines.push("… (continued on page 2)");}
-  const remH=Math.max(17,4+lines.length*3.9);
+  const remH=BC.REP_REM,maxLines=Math.floor((remH-4)/3.9),over=lines.length>maxLines;if(over){lines=lines.slice(0,maxLines-1);lines.push("… (continued on page 2)");}
   doc.setDrawColor(60,66,80);doc.rect(L,y,W,remH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text("REMARKS :",L+1.5,y+4.6);
   doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(10,20,60);doc.text(lines,L+20,y+4.8);y+=remH;
   // sign-off: the technician's name with the signature underneath (left); the client's the same way on the right, once the client has signed off the job
@@ -690,9 +691,9 @@ async function buildPdf(st){const prev=state;state=st;try{
   if(over){let all=[];doc.addPage();doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(...NAVY);doc.text("REMARKS (continued) — Doc No "+(f.docno||"")+"  "+(f.customer||""),L,16);doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.setTextColor(10,20,60);rem.forEach(t=>all.push(...doc.splitTextToSize(t,W)));doc.text(all,L,24);}
 
   photoPages(doc,vis().filter(i=>state.res[i]==="x"&&state.photo&&state.photo[i]).map(i=>({label:"#"+dnum(i)+" "+itemName(i)+" – X"+(state.note[i]?": "+state.note[i]:""),p:state.photo[i]})),"PHOTOS — Doc No "+(f.docno||"")+"  "+(f.customer||"").toUpperCase());
-  return {doc,end:y+3,per,ih};}
+  return {doc,chk,ih};}
   // two passes: second pass stretches the checklist rows so the page ends exactly on the 10 mm bottom margin
-  let pass=draw();const ih2=Math.max(5,Math.min(7.2,pass.ih+(287-pass.end)/pass.per));pass=draw(ih2);const doc=pass.doc;const f=state.f;
+  const doc=BC.repFit(draw).doc;const f=state.f;
   const safe=s=>(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");
   const name=`${STK()?"Stacker":"Forklift"}_${state.type==="LOAD TEST"?"Load_Test":"Inspection"}_${f.docno?safe(f.docno.replace(".","-"))+"_":""}${safe(f.customer)||"Report"}${f.serial?"_"+safe(f.serial):""}_${f.date||today()}.pdf`;
   return {doc,name};}finally{state=prev;}}
@@ -928,6 +929,7 @@ function utSaved(){try{return JSON.parse(load(UTKEY)||"{}")}catch(e){return{}}}
 let utCloudT;function utStore(p){store(UTKEY,JSON.stringify(Object.assign(utSaved(),p)));clearTimeout(utCloudT);utCloudT=setTimeout(()=>{try{if(cloudOK()){const u=utSaved();window.Cloud.putItem("understudy",{kind:"understudy",name:u.name||"",lmi:u.lmi||"",sig:u.sig||"",updated:new Date().toISOString()});}}catch(e){}},1000);}
 // the certificate number is the item's own number on the client's inventory (f.cno); older reports: the report number
 function certNo(f){if(f&&f.certNoText)return f.certNoText;const d=parseDoc(f.docno);const C=j=>/^\d/.test(j)?"C"+j:j;/* a job without a card number (DUVON 01) keeps its own letters: DUVON01/1 */if(d&&f.cno)return `${C(d.job)}/${f.cno}`;return d?`${C(d.job)}/${d.n}`:(f.docno?"C"+String(f.docno).replace(".","/"):"");}
+const monYear=s=>{const t=monthYear(s),m=/^([A-Z]+) (\d{4})$/.exec(t);return m?m[1].slice(0,3)+" "+m[2]:t;};   // JUN 2027, as on the other reports
 function monthYear(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||""))return(s||"").toUpperCase();const [y,m]=s.split("-");return ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"][+m-1]+" "+y;}
 // certificates are printed on the company letterhead: the text starts 65 mm from the top, spacing tightened to fit
 const CERT_TOP=70,CERT_K=0.82;
