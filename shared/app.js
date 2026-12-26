@@ -437,7 +437,12 @@
     /static\s*rope|dynamic\s*rope|kernmantle|rope\s*protector|descender|ascender|back[\s-]*up\s*device|rope\s*clamp|pulley\s*system|rope[\s-]*adjust|rope[\s-]*access|rope\s*bag/i, /anchor/i];
   const RNOREPAIR = /shackle|\bbow\b|eye\s*-?\s*bolt|eye\s*-?\s*nut|round\s*sling|endless|web\s*-?\s*sling|webbing|flat\s*sling|wire\s*rope\s*sling|^(?!.*chain).*\bslings?\b|harness|lanyard|fall\s*arrest|inertia|retract|\bsrl\b|lifeline|rescue\s*(device|winch)/i;
   const rUp = s => String(s == null ? '' : s).trim().toUpperCase().replace(/\s+/g, ' ');
-  BC.custKey = s => rUp(s).replace(/[.,'’]/g, '').replace(/\s*\((PTY|EDMS)\)\s*/g, ' ').replace(/\b(PTY|LTD|EDMS|BPK|CC)\b/g, '').replace(/\s+/g, ' ').trim();
+  // a renamed client (Admin → Client inventories → ✎ Client details; rule: README "Client details"): the new name leads to the same client as the old one, in Admin and on
+  // the phones. { <key of the new name>: <the client's own key> }, kept on the device so it works from the first moment and without signal
+  let custAlias = {}; try { custAlias = JSON.parse(localStorage.getItem('bco-cust-alias') || '{}') || {}; } catch(e){}
+  BC.setCustAliases = clients => { const m = {}; (clients || []).forEach(c => (c.aka || []).forEach(k => { if (k && k !== c.key) m[k] = c.key; })); (clients || []).forEach(c => { delete m[c.key]; }); custAlias = m; try { localStorage.setItem('bco-cust-alias', JSON.stringify(m)); } catch(e){} };
+  BC.custKey = s => { const k = custKey0(s); return Object.prototype.hasOwnProperty.call(custAlias, k) ? custAlias[k] : k; };
+  const custKey0 = BC.custKeyPlain = s => rUp(s).replace(/[.,'’]/g, '').replace(/\s*\((PTY|EDMS)\)\s*/g, ' ').replace(/\b(PTY|LTD|EDMS|BPK|CC)\b/g, '').replace(/\s+/g, ' ').trim();
   BC.regItemKey = r => { const s = rUp(r.serial); return s ? 'S:' + s : 'D:' + [rUp(r.desc), rUp(r.loc), rUp(r.make), rUp(r.swl)].join('|'); };
   // same rule as the certificates: unsafe lifting tackle and fall protection can't be repaired → condemned
   BC.isCondemnedRow = r => !!r && r.status === 'UNSAFE' && (RFP.some(x => x.test(String(r.desc || ''))) || RNOREPAIR.test(String(r.desc || '')));
@@ -532,9 +537,10 @@
   BC.REG_EDIT_FIELDS = ['serial', 'desc', 'make', 'swl', 'loc', 'len', 'hol', 'site', 'size'];
   BC.applyRegEdits = (clients, docs) => {
     const by = new Map(clients.map(c => [c.key, c]));
-    (docs || []).forEach(doc => { const ck = (doc && (doc.key || BC.custKey(doc.customer))) || ''; const ents = Object.entries((doc && doc.items) || {}); if (!ck || !ents.length) return;
+    (docs || []).forEach(doc => { const ck = (doc && (doc.key || BC.custKey(doc.customer))) || ''; const ents = Object.entries((doc && doc.items) || {}), info = (doc && doc.client) || null; if (!ck || (!ents.length && !(info && by.get(ck)))) return;
       let c = by.get(ck); if (!c){ c = { key:ck, name:doc.customer || ck, last:'', sites:[], jobs:0, items:[] }; by.set(ck, c); clients.push(c); }
       c.removed = c.removed || [];
+      if (info){ if (info.name) c.name = info.name; c.info = info; c.aka = info.aka || []; }
       ents.sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).forEach(([k, e]) => {
         let i = c.items.findIndex(it => it.k === k), it = i >= 0 ? c.items[i] : null;
         if (it && String(it.date || '') > BC.dayOf(e.at)) return;   // a technician's job on a later day wins
@@ -551,6 +557,7 @@
       c.items.forEach(it => { const s = sk(it); if (!s) return; const o = best.get(s);
         if (!o || String(it.date || '') > String(o.date || '') || (String(it.date || '') === String(o.date || '') && ((it.edit && it.edit.at) || 0) > ((o.edit && o.edit.at) || 0))) best.set(s, it); });
       c.items = c.items.filter(it => !sk(it) || best.get(sk(it)) === it);
+      if (c.info && c.info.sites){ const now = s => c.info.sites[s] || s; c.items.concat(c.removed || []).forEach(it => { if (it.site) it.site = now(it.site); }); c.rawSites = c.sites || []; c.sites = c.rawSites.map(now); }   // renamed / joined sites
       c.sites = [...new Set([...(c.sites || []), ...c.items.map(it => it.site).filter(Boolean)])].sort(); });
     return clients.filter(c => c.items.length || (c.removed || []).length).sort((a, b) => a.name.localeCompare(b.name));
   };

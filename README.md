@@ -118,6 +118,15 @@ Everything for a person is under `users/{uid}/items/`:
 - A continued day never finishes the job (`syncSchedDone`, `linkSched` ignore `cont`); only **Finish job** on the last day does: client signs once, email, Admin "Done", print run. The time card's time record already lists every day of the job (same `sched`).
 - Office copy: the phone sends status (busy while paused), `sheetDate`, and in a separate update `cont` and `parts`, so the status still reaches the office with older rules (firestore.rules lets technicians change `cont` and `parts`). Another device takes the pause from the office copy (loadAssigned). Test: tests/browser/multi-day.test.js.
 
+## Client details (rule, 26 Dec 2026)
+
+- Admin → Client inventories → a client → **✎ Client details** (every admin): name, contact person, phone, email, address, a note for the office, and the names of the sites. Two sites with the same name become one. Saved with the client's corrections (`office/reg-edit-…`, field `client`), so every rebuild keeps it and it is in the backups. Past jobs, reports and certificates never change.
+- A renamed client keeps its own key; the new name's key is kept in `aka`. `BC.custKey` turns it into the client's own key (`BC.setCustAliases`, kept on the device; the phones get it with the shared register), so jobs under the old and the new name are one client – also for signing existing certificates. A name another client already has is refused.
+- Planned jobs that are not started get the new name and site, and the contact / email when theirs were empty or still the old ones.
+- A new job for the client (job form, "New job with this inventory", Next job) starts with these details, else with the latest job's.
+- Contact details stay in Admin: the shared register only gets the name, the sites and `aka`.
+- Test: tests/browser/client-details.test.js.
+
 ## Client inventories register (rule)
 
 - Admin → **Client inventories**: one master list per client, built (`BC.buildRegister` in shared/app.js) from every technician's saved inventories (`users/*/items`, kind equipment), the paper jobs (`office/eq-paper-…`) and the items the office loaded on jobs (`job.inv`). Client names are matched loosely (`BC.custKey`: capitals, punctuation and Pty / Ltd / CC ignored), so "SPIER WINES" and "Spier Wines (Pty) Ltd" are one client; the properly written name is shown.
@@ -419,7 +428,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Admin – job form and client page (rule)
 - The job form runs 1 · Client (Customer, Site, Contact, Client email, Order nr), 2 · Job (Task, Date, Runs until, Technician, Job card), 3 · What to do.
-- Customer suggests every client from earlier jobs and the client inventories. Picking a known client fills an empty Site, Contact and Client email from that client's latest job (never over what the office typed).
+- Customer suggests every client from earlier jobs and the client inventories. Picking a known client fills an empty Site, Contact and Client email from the client details, else that client's latest job (never over what the office typed).
 - A client's page (Client inventories → client): name and last update, then Current certificates and Census Excel; then "Schedule a job with this inventory"; then the Items (search, add, edit); then the client's settings (inventory list layout). Help texts sit behind ⓘ.
 
 ## Technician screens – quicker start of day (rule)

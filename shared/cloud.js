@@ -199,7 +199,7 @@ window.Cloud = api;
       catch (e) { from = 'cache'; api.registerStatus = { ok:false, code:(e && e.code) || 'error', from, at:Date.now() };
         try { s = await F.getDocsFromCache(col); } catch (_) { return []; } }
       const by = {};
-      s.docs.forEach(d => { const x = d.data(); if (!x || x.kind !== 'register' || !x.key) return; const c = by[x.key] = by[x.key] || { key:x.key, name:x.name, last:x.last || '', sites:x.sites || [], jobs:x.jobs || 0, builtAt:x.builtAt || 0, items:[], parts:{} };
+      s.docs.forEach(d => { const x = d.data(); if (!x || x.kind !== 'register' || !x.key) return; const c = by[x.key] = by[x.key] || { key:x.key, name:x.name, last:x.last || '', sites:x.sites || [], aka:x.aka || [], jobs:x.jobs || 0, builtAt:x.builtAt || 0, items:[], parts:{} };
         c.parts[x.part || 0] = x.items || []; if ((x.builtAt || 0) > c.builtAt) c.builtAt = x.builtAt; });
       return Object.values(by).map(c => { c.items = Object.keys(c.parts).sort((a, b) => a - b).reduce((a, k) => a.concat(c.parts[k]), []); delete c.parts; return c; });
     };
@@ -208,7 +208,7 @@ window.Cloud = api;
       const col = F.collection(fs, 'register'), at = Date.now(), keep = new Set(), writes = [];
       clients.forEach(c => { const id = window.BC.regDocId(c.key); const PART = 700;
         for (let p = 0, i = 0; i === 0 || i < c.items.length; p++, i += PART){ const did = p ? id + '~' + p : id; keep.add(did);
-          writes.push(['set', did, JSON.parse(JSON.stringify({ kind:'register', key:c.key, name:c.name, last:c.last, sites:c.sites, jobs:c.jobs, part:p, items:c.items.slice(i, i + PART), builtAt:at, builtBy:by || '' }))]); } });
+          writes.push(['set', did, JSON.parse(JSON.stringify({ kind:'register', key:c.key, name:c.name, last:c.last, sites:c.sites, aka:c.aka || [], jobs:c.jobs, part:p, items:c.items.slice(i, i + PART), builtAt:at, builtBy:by || '' }))]); } });
       let old = []; try { old = (await within(F.getDocsFromServer(col), 8000)).docs.map(d => d.id); } catch (e) {}
       old.filter(id => !keep.has(id)).forEach(id => writes.push(['del', id]));
       // batches of at most 200 writes and about 3 MB (Firestore's limits are 500 writes and 10 MB)
@@ -225,7 +225,7 @@ window.Cloud = api;
     api.putRegisterClient = async (c, by) => {
       const col = F.collection(fs, 'register'), at = Date.now(), keep = new Set(), writes = [], items = c.items || [], id = window.BC.regDocId(c.key), PART = 700;
       if (items.length) for (let p = 0, i = 0; i === 0 || i < items.length; p++, i += PART){ const did = p ? id + '~' + p : id; keep.add(did);
-        writes.push(['set', did, JSON.parse(JSON.stringify({ kind:'register', key:c.key, name:c.name, last:c.last, sites:c.sites, jobs:c.jobs, part:p, items:items.slice(i, i + PART), builtAt:at, builtBy:by || '' }))]); }
+        writes.push(['set', did, JSON.parse(JSON.stringify({ kind:'register', key:c.key, name:c.name, last:c.last, sites:c.sites, aka:c.aka || [], jobs:c.jobs, part:p, items:items.slice(i, i + PART), builtAt:at, builtBy:by || '' }))]); }
       let old = []; try { old = (await within(F.getDocsFromServer(F.query(col, F.where('key', '==', c.key))), 8000)).docs.map(d => d.id); } catch (e) {}
       old.filter(x => !keep.has(x)).forEach(x => writes.push(['del', x]));
       const b = F.writeBatch(fs); writes.forEach(([op, x, data]) => op === 'del' ? b.delete(F.doc(col, x)) : b.set(F.doc(col, x), data));

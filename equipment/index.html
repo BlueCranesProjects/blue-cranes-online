@@ -902,7 +902,7 @@
   }
   // the shared register is read when the client inventories are opened (and again after the app comes back to the front)
   async function loadReg(){ if (PAPER || !cloudOK() || !Cloud.listRegister) return; S.regTried = true;
-    try { const r = await Cloud.listRegister(); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer' || ((S.view === 'list' || S.view === 'signoff') && S.cur && inspOnly(S.cur))) render(); } catch(e){} }
+    try { const r = await Cloud.listRegister(); if (r.length && BC.setCustAliases) BC.setCustAliases(r); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer' || ((S.view === 'list' || S.view === 'signoff') && S.cur && inspOnly(S.cur))) render(); } catch(e){} }
   function refreshSuggestions(){
     const d = new Set(['Chain block','Lever hoist','Electric chain hoist','Wire rope hoist','Beam trolley','Beam clamp','Shackle','Web sling','Round sling','Chain sling','Wire rope sling','Spreader beam','Lifting clamp','Eye bolt','Gantry crane','Overhead crane','Jib crane','Pallet jack','Engine crane',
       /* lifting machinery (load test certificate) */ 'Mobile A-frame','A-frame','Pallet truck','Lift truck','Load beam','Truck-mounted crane','2-post car lift','4-post car lift','Mobile crane','MEWP','Scissor lift','Gantry','Mobile gantry','Engine lifter','Tail lift','Drum lifter','Drum handler','Shelving','Pallet racking','Racking',
