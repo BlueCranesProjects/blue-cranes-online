@@ -1,6 +1,12 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'26 Dec (A)', tech:[
+    '📄 Forklifts on an inspection: mark it Safe or Unsafe and the inspection line on its load test certificate fills in by itself. No certificate yet? It gets an inspection certificate.',
+    '＋ Unplanned inspections sign the existing certificates too.',
+    '✍ Reports emailed to the client carry the client\'s signature. Service and repairs no longer send an empty inventory page.' ], office:[
+    '📄 An Inspection job no longer makes new load test certificates: machinery that was only inspected gets an inspection certificate. A forklift\'s own load test report still gives one.',
+    '📄 Forklift certificates now show under Client inventories, with the inspections filled in.' ] },
   { v:'24 Dec (B)', office:[
     '⚙ Settings has a new order: Admins, Technicians, Email, Descriptions, Backup. Backup is the old Export page – everything is still there.',
     '🖨 Print run is hidden until the office computer prints by itself. The search bar is no longer on the Settings pages.' ] },
