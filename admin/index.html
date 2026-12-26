@@ -528,7 +528,7 @@
         (S.jobs || []).forEach(j => { if ((j.inv || []).length) src.push({ list:{ customer:j.customer, location:j.invSite || j.site || '', date:j.date, job:j.card, rows:j.inv }, src:'office' }); });
         // the admins' corrections go on top every time (rule: README "Client inventories – admin corrections")
         let edits = []; try { edits = await window.Cloud.listRegEdits(); } catch(e){ console.warn('client inventory corrections', e); }
-        S.regEditDocs = {}; edits.forEach(d => { if (d && d.key) S.regEditDocs[d.key] = d; });
+        S.regEditDocs = {}; edits.forEach(d => { if (d && d.key) S.regEditDocs[d.key] = d; }); cliAliases();
         // each item's certificate (number, kind, signing lines) and the lines signed on it since (rule: README "Inspection – sign existing certificates")
         try { const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.BCE.certInfos && w.BCE, true);
           try { src.forEach(x => { if (x.src !== 'office') x.certs = new Map(t.api.certInfos(x.list).map(ci => [ci.row, ci])); }); } finally { t.done(); } }
@@ -596,6 +596,48 @@
         catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); if (all) S.regShareAll = true; keys.forEach(k => S.regShareKeys.add(k)); } }
       S.regSharing = null; if (S.tab === 'clients' || S.tab === 'inv' || S.tab === 'descs' || S.invAdd) soft(); })();
     return S.regSharing; }
+  // ---- ✎ Client details (user, 26 Dec; rule: README "Client details"): the office's name, contact, phone, email, address, note and site names of a client. Kept with the client's
+  // corrections (office/reg-edit-…, field client), on top of what the jobs say: past jobs, reports and certificates don't change
+  const cliAliases = () => BC.setCustAliases(Object.values(S.regEditDocs || {}).filter(d => d.client).map(d => ({ key:d.key, aka:d.client.aka || [] })));
+  let cliP = null; const cliLoad = () => S.regEditDocs ? Promise.resolve() : (cliP = cliP || (async () => { try { const l = await window.Cloud.listRegEdits(); if (!S.regEditDocs){ S.regEditDocs = {}; l.forEach(d => { if (d && d.key) S.regEditDocs[d.key] = d; }); cliAliases(); } } catch(e){ cliP = null; } })());
+  const cliInfo = name => { const d = (S.regEditDocs || {})[BC.custKey(name || '')]; return (d && d.client) || null; };
+  // what a new job for this client starts with: the client details first, else the client's latest job
+  function cliFill(name){ const i = cliInfo(name) || {}, lj = lastJobOf(name) || {}, st = String(lj.site || '').trim(); return { site:(i.sites && i.sites[st]) || st, contact:i.contact || lj.contact || '', email:i.email || lj.email || '' }; }
+  const cliMails = s => String(s || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  const cliPlanned = c => (S.jobs || []).filter(j => !j.unplanned && !j.internal && !j.callout && j.status === 'planned' && BC.custKey(j.customer || '') === c.key);
+  function cliCard(c){ const e = S.cliEd, n = cliPlanned(c).length, cnt = s => c.items.filter(it => it.site === s).length;
+    const f = (k, label, x) => `<div class="field"><label for="cl_${k}">${label}</label><input id="cl_${k}" data-cli="${k}" value="${esc(e[k] || '')}" autocomplete="off" ${x || ''}></div>`;
+    return `<div class="card" id="cliCard" style="border-color:var(--navy);gap:10px;background:#F3F6FB"><b>✎ Client details</b>
+      <div class="row">${f('name', 'Client name')}${f('contact', 'Contact person')}${f('phone', 'Phone', 'type="tel"')}</div>
+      <div class="row">${f('email', 'Email <span style="font-weight:400">(signed reports go here)</span>', 'type="text" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za"')}${f('address', 'Address')}</div>
+      <div class="row">${f('note', 'Note for the office <span style="font-weight:400">(only Admin sees it)</span>')}</div>
+      ${c.sites.length ? `<b style="font-size:14px">Sites</b><span class="hint">Correct a site's name. Give two sites the same name to join them.</span><div class="row">${c.sites.map((s, i) => `<div class="field"><label for="cl_s${i}">${esc(s)} <span style="font-weight:400">(${cnt(s)} item${cnt(s) === 1 ? '' : 's'})</span></label><input id="cl_s${i}" data-clisite="${esc(s)}" value="${esc(e.sites[s] != null ? e.sites[s] : s)}" autocomplete="off"></div>`).join('')}</div>` : ''}
+      <span class="hint">${n ? `${n} planned job${n === 1 ? '' : 's'} of this client (not started) get${n === 1 ? 's' : ''} the changes too. ` : ''}Past jobs, reports and certificates stay as they were.</span>
+      <div class="row" style="gap:8px"><button class="btn primary" id="cliSave" style="width:auto" ${S.cliBusy ? 'disabled' : ''}>${S.cliBusy ? 'Saving…' : '✓ Save'}</button><button class="btn secondary" id="cliNo" style="width:auto" ${S.cliBusy ? 'disabled' : ''}>Cancel</button></div></div>`; }
+  function cliLine(c){ const i = c.info || {}; const L = [i.contact ? '👤 ' + esc(i.contact) : '', i.phone ? `📞 <a href="tel:${esc(String(i.phone).replace(/[^+\d]/g, ''))}">${esc(i.phone)}</a>` : '', i.email ? '✉ ' + esc(i.email) : '', i.address ? '📍 ' + esc(i.address) : '', i.note ? '📝 ' + esc(i.note) : ''].filter(Boolean);
+    return L.length ? `<div class="cliInfo" style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px">${L.map(x => `<span>${x}</span>`).join('')}</div>` : ''; }
+  function cliOpen(c){ const i = c.info || {}, lj = lastJobOf(c.name) || {}; S.cliEd = { key:c.key, name:c.name, contact:i.contact != null ? i.contact : lj.contact || '', phone:i.phone || '', email:i.email != null ? i.email : lj.email || '', address:i.address || '', note:i.note || '', sites:{} }; S.cliEd.was = { contact:S.cliEd.contact, email:S.cliEd.email }; render(); const el = document.getElementById('cl_name'); if (el) el.focus(); }
+  async function cliSave(c){ const e = S.cliEd, t = k => String(e[k] || '').replace(/\s+/g, ' ').trim(), name = t('name'); if (!name || !BC.custKeyPlain(name)) return toast('Type the client\'s name');
+    const bad = cliMails(e.email).find(m => !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m)); if (bad) return toast('Check the email address: ' + bad);
+    if (Object.values(e.sites).some(v => !String(v).trim())) return toast('A site needs a name');
+    const other = S.reg.clients.find(x => x.key !== c.key && x.key === BC.custKey(name)); if (other) return toast('There is already a client called ' + other.name + ' – use another name');
+    S.cliBusy = true; render();
+    try { const id = BC.regEditDocId(c.key), got = await window.Cloud.getItem(id).catch(() => null), doc = Object.assign({ items:{} }, got || S.regEditDocs[c.key] || {}), was = doc.client || {}, old = e.was || {};
+      // every site name ever used → what it is called now
+      const raw = new Set([...(c.rawSites || c.sites), ...c.sites, ...Object.keys(was.sites || {}), ...Object.values(doc.items || {}).map(x => x && x.set && x.set.site).filter(Boolean)]), sites = {};
+      raw.forEach(s => { const cur = (was.sites || {})[s] || s, to = e.sites[cur] != null ? String(e.sites[cur]).replace(/\s+/g, ' ').trim() : cur; if (to !== s) sites[s] = to; });
+      const nk = BC.custKeyPlain(name), aka = [...new Set([...(was.aka || []), nk])].filter(k => k && k !== c.key), email = cliMails(e.email).join(', ');
+      const info = { name, contact:t('contact'), phone:t('phone'), email, address:t('address'), note:t('note'), sites, aka, at:Date.now(), by:window.Cloud.email(), who:meName() };
+      Object.assign(doc, { kind:'regedit', key:c.key, customer:name, client:info, savedAt:Date.now() }); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
+      const jobs = cliPlanned(c); cliAliases();
+      // planned jobs: the name and site always; contact and email when empty or still the old ones
+      const now = new Date().toISOString(), upd = jobs.map(j => { const u = {}, st = String(j.site || '').trim(), is = String(j.invSite || '').trim(); if (j.customer !== name) u.customer = name; if (sites[st]) u.site = sites[st]; if (sites[is]) u.invSite = sites[is];
+        [['contact', info.contact], ['email', email]].forEach(([k, v]) => { const x = String(j[k] || '').trim(); if (v && x !== v && (!x || x === String(old[k] || '').trim())) u[k] = v; }); return Object.keys(u).length ? Object.assign({ id:j.id, updatedAt:now, changedBy:window.Cloud.email() }, u) : null; }).filter(Boolean);
+      let jobsOk = true; if (upd.length){ try { await window.Cloud.putJobs(upd); upd.forEach(u => { const j = S.jobs.find(x => x.id === u.id); if (j) Object.assign(j, u); }); } catch(err){ console.error(err); jobsOk = false; } }
+      S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); S.cliEd = null; S.regSite = ''; regShareLatest(c.key);
+      toast(jobsOk ? '✓ Client details saved' + (upd.length ? ' – also on ' + upd.length + ' planned job' + (upd.length === 1 ? '' : 's') : '') : 'Client details saved, but the planned jobs could not be changed – check the connection'); }
+    catch(err){ console.error(err); toast('Could not save – check the connection and try again'); }
+    S.cliBusy = false; render(); }
   const regFind = name => { const k = BC.custKey(name); return k && S.reg ? S.reg.clients.find(c => c.key === k) : null; };
   const regSort = (a, b) => String(a.site || '').localeCompare(String(b.site || '')) || String(a.loc || '').localeCompare(String(b.loc || '')) || String(a.desc || '').localeCompare(String(b.desc || '')) || String(a.serial || '').localeCompare(String(b.serial || ''), undefined, { numeric:true });
   // a client's items as rows for a new job: no results (this inspection starts blank), condemned items left out unless ticked
@@ -620,7 +662,8 @@
     const rows = regRows(c, site, cond), st = site || (c.sites.length === 1 ? c.sites[0] : '');
     if (ctx === 'ia'){ S.ia = { rows, file:regLabel(c), site:st, cust:c.name }; }
     else { S.inv = rows; S.invFile = regLabel(c); S.invCust = c.name; S.invSite = st; S.invSkip = []; S.invJob = '__new';
-      S.nj = Object.assign({}, S.nj); if (!S.nj.customer) S.nj.customer = c.name; if (!S.nj.site && st) S.nj.site = st; }
+      S.nj = Object.assign({}, S.nj); if (!S.nj.customer) S.nj.customer = c.name; if (!S.nj.site && st) S.nj.site = st;
+      { const f = cliFill(c.name); if (!S.nj.contact && f.contact) S.nj.contact = f.contact; if (!S.nj.email && f.email) S.nj.email = f.email; } }
     toast(rows.length + (rows.length === 1 ? ' item' : ' items') + ' from ' + c.name + ' – check them below'); }
   const dmyOf = k => { const [y, m, d] = String(k || '').split('-'); return d ? d + '/' + m + '/' + y : ''; };   // the register's NOT FOUND date (census Excel)
   const regRes = it => (it.nf ? `<span class="pill" style="background:#DCE8FB;color:#0B3575">Not found ${esc(niceDate(it.nf).replace(/^\w+, /, ''))}</span> ` : '') + regRes0(it);
@@ -954,7 +997,8 @@
     const len = it => it.len ? ' · ' + esc(it.len) + ' m' : it.hol ? ' · HOL ' + esc(it.hol) + ' m' : '';
     return `<main><div class="steps" style="grid-template-columns:1fr">${S.regTidy === c.key ? tidyCard(c) : ''}<section class="card wide">
       <button class="x" id="regBack" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)">← All clients</button>
-      <h2>${esc(c.name)}</h2>
+      <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">${esc(c.name)}</h2>${S.cliEd && S.cliEd.key === c.key ? '' : '<button class="btn secondary" id="cliEdit" style="width:auto">✎ Client details</button>'}</div>
+      ${S.cliEd && S.cliEd.key === c.key ? cliCard(c) : cliLine(c)}
       <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>${regUpd(c)}
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}${(() => { const n = new Set(items.map(it => repNoKey(it.report)).filter(no => no && repKind(no))).size; return n ? `<button class="btn secondary" id="regReps" style="width:auto">📋 Current reports (${n})</button>` : ''; })()}${''}<button class="btn secondary" id="regHist" style="width:auto">🕘 History</button><button class="btn primary" id="regEditList" style="width:auto">✎ Edit list${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regTidy" style="width:auto">🧹 Tidy descriptions</button><button class="btn secondary" id="regPdf" style="width:auto">🖨 Inventory PDF${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
@@ -1020,6 +1064,9 @@
     const cd = $('regCond'); if (cd) cd.onchange = () => { S.regCond = cd.checked; render(); };
     const c = S.reg && S.regCust && S.reg.clients.find(x => x.key === S.regCust); if (!c) return;
     const site = c.sites.includes(S.regSite) ? S.regSite : '';
+    { const b = $('cliEdit'); if (b) b.onclick = () => cliOpen(c);
+      app.querySelectorAll('[data-cli]').forEach(x => x.oninput = () => { S.cliEd[x.dataset.cli] = x.value; }); app.querySelectorAll('[data-clisite]').forEach(x => x.oninput = () => { S.cliEd.sites[x.dataset.clisite] = x.value; });
+      const s = $('cliSave'); if (s) s.onclick = () => cliSave(c); const n = $('cliNo'); if (n) n.onclick = () => { S.cliEd = null; render(); }; }
     const nj = $('regNewJob'); if (nj) nj.onclick = async () => { if (!S.users.length) await refreshUsers(); S.nj = { sign:'1' }; useReg('nj', c, site, S.regCond); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); };
     app.querySelectorAll('[data-regto]').forEach(b => b.onclick = () => { S.invAdd = b.dataset.regto; S.editJob = null; useReg('ia', c, site, S.regCond); S.rp = null; S.tab = 'jobs'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'jobs'); } catch(e){} render(); window.scrollTo(0, 0); });
     // the items' current certificates (rule: README "Client inventories – certificates")
@@ -1278,11 +1325,11 @@
     $n('nxNo').onclick = () => ov.remove();
     $n('nxGo').onclick = async () => { const date = $n('nxDate').value, task = $n('nxTask').value; if (!date) return toast('Pick a date'); ov.remove();
       if (!S.users.length) await refreshUsers();
-      const fill = { date, time:j.time || '', tech:j.tech || '', customer:j.customer || '', card:'', contact:j.contact || '', email:j.email || '', order:'', site:j.site || '', notes:'', todo:'Next ' + task.toLowerCase() + ' – the last one was job ' + (j.card || '') + ' on ' + shortDay(base) + '.', task, freq:j.freq || 6, sign:'1' };
+      await cliLoad(); const fill = { date, time:j.time || '', tech:j.tech || '', customer:(cliInfo(j.customer) || {}).name || j.customer || '', card:'', contact:j.contact || '', email:j.email || '', order:'', site:((cliInfo(j.customer) || {}).sites || {})[j.site] || j.site || '', notes:'', todo:'Next ' + task.toLowerCase() + ' – the last one was job ' + (j.card || '') + ' on ' + shortDay(base) + '.', task, freq:j.freq || 6, sign:'1' };
       // a task with the client's inventory: take it from Client inventories (like "Schedule a job with this inventory")
       if (BC.taskHasInv(task)){ try { if (!S.reg) await buildReg(true); } catch(e){}
         const c = S.reg && S.reg.clients.find(x => BC.custKey(x.name) === BC.custKey(j.customer || ''));
-        if (c){ S.nj = Object.assign({ sign:'1' }, fill); useReg('nj', c, j.site && c.sites.includes(j.site) ? j.site : '', false); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); return; } }
+        if (c){ S.nj = Object.assign({ sign:'1' }, fill); useReg('nj', c, fill.site && c.sites.includes(fill.site) ? fill.site : '', false); S.rp = null; S.tab = 'inv'; S.regCust = null; try { sessionStorage.setItem('bco-admin-tab', 'inv'); } catch(e){} render(); window.scrollTo(0, 0); return; } }
       S.tab = 'jobs'; S.editJob = '__new'; S._jcq = null; S.ed = fill; render(); window.scrollTo(0, 0); toast('Check the job and add its job card number'); }; }
   // jump to a job on the Jobs list: open its day (and older jobs when needed), scroll to it and flash it
   function goJob(id){ if (String(id).startsWith('co|')){ const cc = document.getElementById('coCard'); if (cc) cc.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
@@ -1838,7 +1885,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   }
   // the job form: clients already worked for (past jobs and the client inventories), and the details of their latest job
   const custNames = () => { const m = new Map(); (S.jobs || []).forEach(j => { if (j.internal) return; const k = BC.custKey(j.customer || ''); if (k && !m.has(k)) m.set(k, String(j.customer).trim()); });
-    ((S.reg && S.reg.clients) || []).forEach(c => { if (c.key && !m.has(c.key)) m.set(c.key, c.name); }); return [...m.values()].sort((a, b) => a.localeCompare(b)); };
+    ((S.reg && S.reg.clients) || []).forEach(c => { if (c.key && !m.has(c.key)) m.set(c.key, c.name); }); Object.values(S.regEditDocs || {}).forEach(d => { if (d.client && d.client.name && m.has(d.key)) m.set(d.key, d.client.name); });   // the office's name for it
+    return [...m.values()].sort((a, b) => a.localeCompare(b)); };
   const lastJobOf = name => { const k = BC.custKey(name || ''); if (!k) return null; return (S.jobs || []).filter(j => !j.unplanned && BC.custKey(j.customer || '') === k && j.id !== S.editJob).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; };
   // job card number (rule: README "Job card number"): always starts with C; N = not quoted, Q = quoted, at the end
   const cardParts = v => { const m = /^\s*C?\s*(.*?)\s*([NQ])?\s*$/i.exec(String(v || '')) || []; return { no:String(m[1] || '').toUpperCase().replace(/\s+/g, ''), q:String(m[2] || 'N').toUpperCase() }; };
@@ -2295,9 +2343,10 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         ci.oninput = () => { S.ed.card = cardOf(ci.value, q()); if (/^c/i.test(ci.value)) ci.value = ci.value.replace(/^c\s*/i, ''); };
         app.querySelectorAll('[data-jcq]').forEach(b => b.onclick = () => { S.ed.card = cardOf(ci.value, b.dataset.jcq); S._jcq = b.dataset.jcq; render(); }); } }
     app.querySelectorAll('[data-ed]').forEach(el => { el.oninput = el.onchange = (ev) => { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === 'date'){ delete S.ed.skipHol; syncUntil('ed'); } if (el.dataset.ed === 'task') render();
-      if (el.dataset.ed === 'customer' && ev && ev.type === 'change'){ const lj = lastJobOf(el.value); if (!lj) return; const got = [];
+      if (el.dataset.ed === 'customer' && ev && ev.type === 'change'){ const nm = el.value; cliLoad().then(() => { if (!S.ed || S.ed.customer !== nm) return; const ci = cliInfo(nm); if (!ci && !lastJobOf(nm)) return; const lj = cliFill(nm), got = [];
+        if (ci && ci.name && ci.name !== nm){ S.ed.customer = ci.name; const x = document.getElementById('edCust'); if (x) x.value = ci.name; }
         [['site', 'edSite', 'site'], ['contact', 'edCon', 'contact'], ['email', 'edEmail', 'email']].forEach(([f, id, w]) => { if (!String(S.ed[f] || '').trim() && lj[f]){ S.ed[f] = lj[f]; const x = document.getElementById(id); if (x) x.value = lj[f]; got.push(w); } });
-        if (got.length) toast('Filled ' + got.join(', ') + ' from the last job for ' + (lj.customer || 'this client')); } }; });
+        if (got.length) toast('Filled ' + got.join(', ') + (ci && (ci.contact || ci.email) ? ' for ' : ' from the last job for ') + S.ed.customer); }); } }; });
     const ao = $('admOut'); if (ao) ao.onclick = () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
       m.innerHTML = '<div class="card" style="max-width:380px;width:100%;gap:12px"><h2>Sign out?</h2><div class="row"><button class="btn primary" id="soYes" style="flex:1">Sign out</button><button class="btn secondary" id="soNo" style="flex:1">Cancel</button></div></div>'; document.body.appendChild(m);
       m.querySelector('#soNo').onclick = () => m.remove(); m.querySelector('#soYes').onclick = async () => { BC.cacheProfile(null); try { await window.Cloud.signOut(); } catch(e){} location.href = '../'; }; };
