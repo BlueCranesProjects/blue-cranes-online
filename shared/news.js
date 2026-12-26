@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'26 Dec (B)', office:[
+    '✎ Client inventories → a client → Client details: change the name, contact person, phone, email, address, a note and the site names. Give two sites the same name to join them.',
+    '📅 Planned jobs that are not started follow the change, and new jobs start with these details. Past jobs and certificates stay as they were.' ] },
   { v:'26 Dec (A)', tech:[
     '📄 Forklifts on an inspection: mark it Safe or Unsafe and the inspection line on its load test certificate fills in by itself. No certificate yet? It gets an inspection certificate.',
     '＋ Unplanned inspections sign the existing certificates too.',
