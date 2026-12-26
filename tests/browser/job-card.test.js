@@ -43,7 +43,7 @@ const D = '2026-12-08';
   check('breakdown card: hours from the time sheet', /TECHNICIANS REPORT/.test(t) && /NACO/.test(t) && !/QUOTED JOB/.test(t) && /MARCEL/i.test(t), t.slice(0, 1200));
   const fp = path.join(OUT, 'J-2.pdf'); if (fs.existsSync(fp)) execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', fp, path.join(SHOTS, 'jobcard-breakdown')]);
   t = await get('J-3');
-  check('inspection card: task heading and equipment', /3 monthly inspection of all lifting equipment/i.test(t) && /Inspected 1 item/i.test(t), t.slice(0, 1200));
+  check('inspection card: task heading and equipment', /3 monthly inspection of all lifting equipment/i.test(t) && /See the inventory for the equipment and results/i.test(t) && !/Inspected 1 item/i.test(t), t.slice(0, 1200));
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

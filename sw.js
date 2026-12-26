@@ -13,7 +13,7 @@ const SHELL = [
   './mstacker/', './mstacker/index.html',
   './equipment/', './equipment/index.html',
   './admin/', './admin/index.html', './vendor/xlsx.full.min.js',
-  './vendor/jspdf.umd.min.js', './vendor/pdf-lib.min.js', './vendor/jszip.min.js', './vendor/exceljs.min.js',
+  './vendor/jspdf.umd.min.js', './vendor/pdf-lib.min.js', './vendor/jszip.min.js', './vendor/exceljs.min.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
   './icons/logo.png', './icons/logo-wide.jpg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'
 ];
 

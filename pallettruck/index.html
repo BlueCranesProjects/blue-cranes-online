@@ -238,6 +238,7 @@
   }
   /* small phones (rule: README "Small phones"): no logo in the report header, so the report's name fits */
   @media (max-width:380px){ #logoImg{display:none} .hrow{gap:8px;padding:10px 12px} }
+  @media (min-width:560px){.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}   /* previous, next inspection, next load test: one row on every report */
 </style>
 </head>
 <body>
@@ -254,8 +255,9 @@
 
 <main>
   <section class="card">
+    <h2>Report type</h2>
     <div class="rtype"><button data-t="INSPECTION">Inspection</button><button data-t="LOAD TEST">Load test</button></div>
-    <button type="button" class="sech jdh" id="jdHead" aria-expanded="false"><span>Job details</span><span class="sc" id="jdSc"></span><span class="chev">▾</span></button>
+    <button type="button" class="sech jdh" id="jdHead" aria-expanded="false" style="margin-top:16px"><span>Job details</span><span class="sc" id="jdSc"></span><span class="chev">▾</span></button>
     <div class="jdsum" id="jdSum"></div>
     <div class="grid" id="jdBody" style="margin-top:12px">
       <div class="full"><label for="customer">Customer</label><input id="customer" autocomplete="off"></div>
@@ -311,10 +313,10 @@
 
   <section class="card">
     <h2>Dates &amp; remarks</h2>
-    <div class="grid">
+    <div class="grid g3">
       <div><label for="prevLoad">Previous load test</label><select id="prevLoad" class="ysel"></select></div>
-      <div><label for="nextInsp">Next inspection date <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
-      <div id="nlBox"><label for="nextLoad">Next load test due</label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
+      <div><label for="nextInsp">Next inspection due <span style="font-weight:400">(6 months)</span></label><input id="nextInsp" type="date"><div class="wrtext" id="wrt-insp">WHEN REPAIRED</div><label class="wr" id="wr-insp"><input type="checkbox" data-wr="insp">When repaired</label></div>
+      <div id="nlBox"><label for="nextLoad">Next load test due <span style="font-weight:400">(12 months)</span></label><input id="nextLoad" type="date"><div class="wrtext" id="wrt-load">WHEN REPAIRED</div><label class="wr" id="wr-load"><input type="checkbox" data-wr="load">When repaired</label></div>
       <div class="full"><label for="remarks">Remarks</label><textarea id="remarks" placeholder="Anything extra for the customer"></textarea>
         <div style="font-size:11px;color:#6b7280;margin-top:4px">Items marked W or X and item notes are added to the remarks automatically.</div></div>
     </div>
@@ -446,12 +448,12 @@ function render(){jdRender();subBtn();
   document.querySelectorAll("[data-v2]").forEach(inp=>{const k=inp.dataset.v2,v=state.val[k]||"",na=/^n\/a$/i.test(v);if(inp.value!==v)inp.value=v;inp.readOnly=na;inp.classList.toggle("isna",na);inp.closest(".unit").classList.toggle("isna",na);document.querySelector(`[data-vna="${k}"]`).classList.toggle("on",na);});
   {const per={};ROWS.forEach(r=>{if(!rowVisible(r))return;const p=per[r.sec]||(per[r.sec]={d:0,t:0});p.t++;if(rowDone(r))p.d++;});
     itemsEl.querySelectorAll("[data-sec]").forEach(b=>{const k=b.dataset.sec,p=per[k]||{d:0,t:0},o=openSec.has(k),sc=$("sc-"+k);sc.textContent=p.t&&p.d===p.t?"✓ "+p.d+" / "+p.t:p.d+" / "+p.t;sc.classList.toggle("full",!!p.t&&p.d===p.t);
-      b.classList.toggle("open",o);b.setAttribute("aria-expanded",o);$("sb-"+k).style.display=o?"":"none";});}
+      b.classList.toggle("open",o);b.setAttribute("aria-expanded",o);$("sb-"+k).style.display=o?"":"none";b.closest(".secw").style.display=p.t?"":"none";});}
   autoStatus(tot>0&&done===tot,ROWS.some(r=>rowVisible(r)&&r.kind!=="meas"&&xOf(r,state)));
   $("prog").textContent=done+" / "+tot;$("bar").style.width=(tot?done/tot*100:0)+"%";
   document.querySelectorAll(".seg button").forEach(b=>b.classList.toggle("on",b.dataset.s===state.status));
   document.querySelectorAll(".rtype button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===state.type));
-  $("hSub").textContent=state.type==="LOAD TEST"?"Load test report":"Inspection report";$("nlBox").style.display=state.type==="LOAD TEST"?"":"none";
+  $("hSub").textContent=state.type==="LOAD TEST"?"Load test report":"Inspection report";
   [["insp","nextInsp"],["load","nextLoad"]].forEach(([k,id])=>{const uns=state.status==="UNSAFE",on=uns&&state.wr[k];
     $("wr-"+k).classList.toggle("show",uns);$("wr-"+k).querySelector("input").checked=on;$(id).style.display=on?"none":"";$("wrt-"+k).style.display=on?"block":"none";});
   const xs=ROWS.filter(r=>rowVisible(r)&&rowVals(r).includes("x")).map(r=>r.no),a=$("xAlert");
@@ -664,7 +666,8 @@ function photosNeeded(){return ROWS.filter(r=>rowVisible(r)&&r.kind!=="meas"&&xO
 // one photo place only: repair photos go in "For quote" (technician's report); no separate X photo is asked for
 $("pdfBtn").onclick=()=>{readFields();
   const miss=missing();
-  if(miss.length){modal(`<h3>Some things are missing</h3><ul>${miss.map(m=>"<li>"+esc(m)+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button><button class="primary" id="mYes">Submit anyway</button></div>`);$("mNo").onclick=closeModal;$("mYes").onclick=()=>{closeModal();makePdf();};}
+  const noSwl=state.status==="SAFE"&&!String(state.f.swl||"").trim();
+  if(miss.length){modal(`<h3>${noSwl?"Fill in the SWL first":"Some things are missing"}</h3>${noSwl?"<p>Without an SWL it can not be marked Safe.</p>":""}<ul>${miss.map(m=>"<li>"+esc(m)+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button>${noSwl?"":`<button class="primary" id="mYes">Submit anyway</button>`}</div>`);$("mNo").onclick=closeModal;if($("mYes"))$("mYes").onclick=()=>{closeModal();makePdf();};}
   else makePdf();};
 function afterSave(){const job=(state.f.jobno||"").trim();
   subBtn();if(!job){toast("✓ Report submitted");return;}
@@ -790,7 +793,7 @@ async function buildPdf(st,opts){
   st=JSON.parse(JSON.stringify(st));st.parts=Object.assign(blank().parts,st.parts||{});st.val=Object.assign(blank().val,st.val||{});st.res=st.res||{};st.note=st.note||{};st.wr=Object.assign(blank().wr,st.wr||{});st.photo=st.photo||{};st.sig=Object.assign(blank().sig,st.sig||{});
   const {jsPDF}=window.jspdf,f=st.f;
   const CS=clientSign(st);const dims={};for(const im of [st.sig.sigEng,CS&&CS.sig])if(im)dims[im]=await imgDims(im);
-  function draw(IH,RX){const doc=new jsPDF({unit:"mm",format:"a4"});
+  function draw(IH){const doc=new jsPDF({unit:"mm",format:"a4"});
     const NAVY=[27,47,110],YEL=[245,196,0],GREY_T=[90,96,112],L=10,R=200,W=R-L;
     const HY=letterhead(doc,L,R)-43;   // the letterhead ends 35 mm from the top
     const dn=f.docno||"";doc.setFont("helvetica","bold");doc.setFontSize(11);const dnw=doc.getTextWidth(dn);doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(40,40,40);doc.text("Doc No:",R-dnw-2,48.5+HY,{align:"right"});doc.setTextColor(190,30,30);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text(dn,R,48.5+HY,{align:"right"});
@@ -822,13 +825,12 @@ async function buildPdf(st,opts){
           mark(doc,st.res[r.id],x+cwid-resW/2,yy+ih/2);yy+=ih;});});
       return yy;};
     const leftEnd=column(L,["A","B","C"]),rightEnd=column(L+cwid+2,st.type==="LOAD TEST"?["D","E"]:["D"]);
-    y=Math.max(leftEnd,rightEnd)+2;
+    const chk=Math.max(leftEnd,rightEnd)+2;y=Math.max(chk,BC.REP_BOTTOM);   // SANS line, dates and remarks at the same height and size on every report
     y+=6;   // the SANS line: no SANS standard for this equipment, so the line stays empty (same layout as the other reports)
     const uns=st.status==="UNSAFE";
     cell(L,y,W/3,"PREVIOUS LOAD TEST :",f.prevLoad||"");cell(L+W/3,y,W/3,"NEXT INSPECTION DUE :",uns&&st.wr.insp?"WHEN REPAIRED":monthYear(f.nextInsp));cell(L+2*W/3,y,W/3,"NEXT LOAD TEST DUE :",uns&&st.wr.load?"WHEN REPAIRED":monthYear(f.nextLoad));y+=rh;
     const rem=remarkLines(st);doc.setFont("helvetica","normal");doc.setFontSize(9);let lines=[];rem.forEach(t=>lines.push(...doc.splitTextToSize(t,W-24)));
-    const remBox=17+(RX||0),maxL=Math.max(5,Math.floor((remBox-4)/3.9)),over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
-    const remH=Math.max(remBox,4+lines.length*3.9);
+    const remH=BC.REP_REM,maxL=Math.floor((remH-4)/3.9),over=lines.length>maxL;if(over){lines=lines.slice(0,maxL-1);lines.push("… (continued on page 2)");}
     doc.setDrawColor(60,66,80);doc.rect(L,y,W,remH);doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(60,66,80);doc.text("REMARKS :",L+1.5,y+4.6);
     doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(10,20,60);doc.text(lines,L+20,y+4.8);y+=remH;
     const c2=W/2;
@@ -857,8 +859,8 @@ async function buildPdf(st,opts){
         const sc=Math.min(cw/it.p.w,chh/it.p.h),w=it.p.w*sc,h=it.p.h*sc;doc.setFillColor(244,246,251);doc.rect(x,py+9,cw,chh,"F");
         try{doc.addImage(it.p.src,"JPEG",x+(cw-w)/2,py+9+(chh-h)/2,w,h,undefined,"FAST");}catch(e){}
         doc.setDrawColor(180,184,196);doc.setLineWidth(0.25);doc.rect(x,py+9,cw,chh);});}
-    return {doc,end:y+6,ih};}
-  let p=draw();p=draw(Math.max(5,Math.min(7,p.ih+(286-p.end)/15)));if(p.end<289)p=draw(p.ih,291-p.end);   // rows sized to fill the page
+    return {doc,chk,ih};}
+  const p=BC.repFit(draw);   // rows sized so the checklist ends just above the fixed bottom section
   const tech=!!(opts&&opts.tech);if(tech)quotePages(p.doc,st);
   const safe=s=>String(s||"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_");
   const name=`${tech?"TECHNICIAN_":""}Pallet_Truck_${st.type==="LOAD TEST"?"Load_Test":"Inspection"}_${f.docno?safe(f.docno.replace(".","-"))+"_":""}${safe(f.customer)||"Report"}${f.serial?"_"+safe(f.serial):""}_${f.date||today()}.pdf`;

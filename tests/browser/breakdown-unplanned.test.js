@@ -50,7 +50,7 @@ const DB = { 'admins/a@bc.co.za':{ owner:true }, 'settings/technicians':{ list:[
   await p.click('[data-st="1"][data-v="SAFE"]'); await p.waitForTimeout(600);
   await p.click('a[data-back]'); await p.waitForTimeout(2500);
   await p.clock.setFixedTime(at('12:30')); await p.click('[data-jobfinish]'); await p.waitForTimeout(2500); await dump(p, 'job B signoff');
-  ok('job B (no job card): numbered PACK 01; sign-off Breakdown + Load test, the fault, the chain block, hours on', /PACK 01/.test(await p.innerText('body')) && await p.locator('[data-tm="0"][data-k="site"]').count() === 1 && await p.inputValue('#soType') === 'Breakdown + Load test' && /^Problem: Chain block slipping/.test(await p.inputValue('#soWork')) && /1 item/.test(await p.inputValue('#soWork')), [await p.inputValue('#soType'), await p.inputValue('#soWork')].join(' | '));
+  ok('job B (no job card): numbered PACK 01; sign-off Breakdown + Load test, the fault, the chain block, hours on', /PACK 01/.test(await p.innerText('body')) && await p.locator('[data-tm="0"][data-k="site"]').count() === 1 && await p.inputValue('#soType') === 'Breakdown + Load test' && /^Problem: Chain block slipping/.test(await p.inputValue('#soWork')) && /See the inventory/.test(await p.inputValue('#soWork')), [await p.inputValue('#soType'), await p.inputValue('#soWork')].join(' | '));
   await sign('Piet Pack'); await p.fill('#odo', '50120'); await p.click('[data-submit]'); await p.waitForTimeout(1500);
   // ---- end of day ----
   await p.clock.setFixedTime(at('15:30')); await p.click('[data-go="end"]'); await p.waitForTimeout(1200);

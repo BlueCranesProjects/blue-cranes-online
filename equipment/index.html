@@ -36,6 +36,7 @@
   .field select{height:48px;border-radius:10px;border:1.5px solid var(--field);background:#fff;padding:0 10px;font-size:16px;font-family:inherit;color:var(--ink);width:100%;min-width:0;font-weight:600}
   .field input{height:48px;border-radius:10px;border:1.5px solid var(--field);background:#fff;padding:0 12px;font-size:16px;font-family:inherit;color:var(--ink);width:100%;min-width:0}
   .field input[readonly]{background:#EEF2F7;border-style:dashed;color:var(--label)}
+  input.need,select.need{border-color:#B42318 !important;background:#FDECEA !important}
   .mkSug{display:none;position:absolute;left:0;right:0;top:100%;z-index:30;margin-top:4px;background:#fff;border:1.5px solid var(--field);border-radius:10px;box-shadow:0 8px 24px rgba(11,53,117,.18);max-height:300px;overflow:auto}.mkSug.on{display:block}
   .mkSug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #eef1f6;background:#fff;padding:12px 14px;font:inherit;font-size:16px;color:var(--label);cursor:pointer}.mkSug button:last-child{border-bottom:0}.mkSug button:active{background:#FFF7D1}.mkSug button.new{color:var(--navy);font-weight:700}
   .hint{font-size:12px;color:var(--muted)} .warn{font-size:12.5px;color:var(--bad);font-weight:600}
@@ -108,7 +109,7 @@
   .grp{border-top:1px solid var(--line)}
   .gtech{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--navyDeep)} .gtech select{height:36px;border-radius:8px;border:1.5px solid var(--line);font:inherit;font-size:13px;padding:0 6px;max-width:190px}
   .item.nfprev{border-left:5px solid #2F6FD6;background:#F1F6FE}
-  .socard .sog{display:grid;grid-template-columns:1fr 1fr;gap:10px}.socard input.ro{background:#F4F6FB;border-style:dashed;color:var(--ink)}
+  .socard .sog{display:grid;grid-template-columns:1fr 1fr;gap:10px}.socard select.ro{background:#F4F6FB;border-style:dashed;color:var(--ink);opacity:1;appearance:none}.socard input.ro{background:#F4F6FB;border-style:dashed;color:var(--ink)}
   .socard textarea{width:100%;border:1.5px solid var(--field, #c9d2e3);border-radius:10px;padding:10px;font:inherit;font-size:15px;line-height:1.45;resize:vertical}
   .socard select{height:46px;border-radius:10px;border:1.5px solid var(--field, #c9d2e3);background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%}
   .socard .yn{display:flex;gap:6px}.socard .yn button{flex:1;height:44px;border:1.5px solid #c9d2e3;border-radius:10px;background:#fff;font:800 15px Inter,Arial,sans-serif;color:#4a5370;cursor:pointer}
@@ -497,6 +498,16 @@
   const isSling = r => !isForklift(r) && !isManCage(r) && BC.itemKind(r.desc, groupAuto(r)).sling;
   // fall arrestors (inertia reels, self-retracting lifelines) get their height of lift in metres
   const isFallArrest = r => !isSling(r) && BC.FALL_RX.test(r.desc || '');
+  // Safe needs the item's SWL, a sling's length, a fall arrestor's height of lift and an eye bolt's size (rule: README "Safe needs SWL, length and size").
+  // No SWL on fall protection, ladders and platforms, pole straps. Paper jobs, supply and ✎ Edit list are the office's: not checked there.
+  const needRow = r => { if (!r || !(r.serial || r.desc)) return []; const g = groupAuto(r), out = [], num = v => parseFloat(String(v || '').replace(',', '.')) > 0, fp = BC.isFPDesc(r.desc || '') || /^FP-/.test(g);
+    if (!fp && !/Staircases/.test(g) && !/\b(ladder|staircase|pole ?s? ?t?rap)\b/i.test(r.desc || '') && !num(r.swl) && !/PERSON/i.test(r.swl || '')) out.push(['w', 'SWL']);
+    if (isSling(r) && !fp && !num(r.len)) out.push(['ln', 'length']); if (isFallArrest(r) && !/lifeline(?!s?\s*\()/i.test(String(r.desc || '').replace(/self.?retracting lifelines?/i, '')) && !num(r.hol)) out.push(['hol', 'height of lift']);
+    if (isEyeBolt(r) && !sizeOf(r) && !/\bM\s?\d/i.test(r.desc || '')) out.push(['sz', 'size']); return out; };
+  const needFor = (l, r) => REG || PAPER || isSup(l) ? [] : needRow(r);
+  // a value taken out again: the item is not Safe any more (not on a report's result – that one needs the SWL itself)
+  const unSafe = (l, r) => { const n = r && r.status === 'SAFE' && !r.cr && !r.fl && !r.mc && !r.pt && !r.tp && !r.ms ? needFor(l, r) : []; if (!n.length) return false; r.status = ''; delete r.at; r.t = Date.now(); S.needId = r.id; openRow(r.id); saveList(l); toast('Not Safe any more – fill in the ' + needText(n)); return true; };
+  const needText = n => n.map(x => x[1]).join(n.length === 2 ? ' and ' : ', ');
   const lenText = v => { const t = String(v == null ? '' : v).trim().replace('.', ','); return t ? t + ' M' : ''; };
   // [[group name, [[row, index]…]]…] in a fixed order: machinery, tackle, safety gear, then everything else A–Z
   // SWL in kg for sorting ("1000", "1 000 kg", "1,5 t" → 1500); no SWL → last
@@ -778,8 +789,12 @@
   function paperUtOf(l){ const m = paperUts(), u = m[putKey(l)] || m._last; return u && (u.name || u.sig) ? { name:u.name || '', lmi:u.lmi || '', sig:u.sig || '' } : null; }
   let putT; function paperUtKeep(l){ if (!l || !l.ut || !l.ut.name) return; const m = paperUts(), u = { name:l.ut.name, lmi:l.ut.lmi || '', sig:l.ut.sig || '', at:Date.now() }; m[putKey(l)] = u; m._last = u;
     try { localStorage.setItem(PUTK, JSON.stringify(m)); } catch(e){} clearTimeout(putT); putT = setTimeout(() => { try { if (cloudOK()) Cloud.putItem('paper-ut', { kind:'paperut', map:m }); } catch(e){} }, 1000); }
+  // the understudy is a technician with an LMI number on Admin → Technicians (rule: README "Understudy") – chosen, not typed
+  const lmiD = v => String(v || '').replace(/^LM[EI]\s*/i, '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+  const lmiTechs = () => ((window.BC && BC.techs ? BC.techs() : []) || []).filter(t => t && t.name && String(t.lmi || '').trim()).map(t => ({ name:t.name, lmi:String(t.lmi).trim(), sig:t.sig || '' })).sort((a, b) => a.name.localeCompare(b.name));
+  const sameUt = (t, u) => !!u && ((!!lmiD(u.lmi) && lmiD(u.lmi) === lmiD(t.lmi)) || (!!u.name && String(u.name).trim().toUpperCase() === String(t.name).trim().toUpperCase()));
   function utOf(l){ if (PAPER && l && !l.utCleared && (!l.ut || !(l.ut.name || l.ut.sig))){ const u = paperUtOf(l); if (u){ l.ut = u; try { saveList(l, false, true); } catch(e){} } }
-    if (!l.ut && !PAPER && !EMB){ const u = utLocal(); if (u.name || u.sig) l.ut = { name:u.name || '', lmi:u.lmi || '', sig:u.sig || '' }; } return l.ut || { name:'', lmi:'', sig:'' }; }
+    if (!l.ut && !PAPER && !EMB){ const u0 = utLocal(), T = lmiTechs(), u = T.length ? (T.find(t => sameUt(t, u0)) || {}) : u0; if (u.name || u.sig) l.ut = { name:u.name || '', lmi:u.lmi || '', sig:u.sig || '' }; } return l.ut || { name:'', lmi:'', sig:'' }; }
   // for the certificates: the job's understudy, with the signature / LMI number of the same person saved on this phone if the job has none
   function utFull(l){ const u = utOf(l); if (PAPER || EMB || !(u.name || u.sig)) return u; const sv = utLocal(), same = !u.name || !sv.name || String(sv.name).trim().toLowerCase() === String(u.name).trim().toLowerCase();
     return (same && (!u.sig || !u.lmi)) ? { name:u.name || sv.name || '', lmi:u.lmi || sv.lmi || '', sig:u.sig || sv.sig || '' } : u; }
@@ -798,7 +813,11 @@
       <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:center">${u.sig ? `<img src="${esc(u.sig)}" alt="Understudy's signature" style="width:96px;height:44px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:0 0 auto">` : ''}
         <div style="min-width:0"><div style="font-size:15px;font-weight:700">${esc(u.name)}</div><div class="hint">${u.lmi ? 'LMI ' + esc(String(u.lmi).replace(/^LMI\s*/i, '')) + ' · ' : ''}✓ signed</div></div></div>
       <span class="hint">On every lifting machinery load test certificate of this job – also the forklift load test certificates.</span>
-      <div class="row" style="gap:8px"><button class="btn secondary small" id="utEdit" style="flex:1">✎ Edit</button><button class="btn secondary small" id="utNew" style="flex:1">⇄ Change understudy</button></div></section>`;
+      <div class="row" style="gap:8px">${lmiTechs().length ? '' : '<button class="btn secondary small" id="utEdit" style="flex:1">✎ Edit</button>'}<button class="btn secondary small" id="utNew" style="flex:1">⇄ Change understudy</button></div></section>`;
+    const T = lmiTechs();
+    if (T.length) return `<section class="card" style="gap:10px" id="utCard"><h2>Understudy</h2><span class="hint">You have no LMI number, so choose the technician you work under. Name, LMI number and signature go on this job's load test certificates.</span>
+      ${T.map((t, n) => { const on = sameUt(t, u); return `<button type="button" class="btn secondary" data-uttech="${n}" aria-pressed="${on}" ${t.sig ? '' : 'disabled'} style="height:auto;min-height:56px;justify-content:flex-start;gap:12px;text-align:left;padding:8px 12px${on ? ';background:#E3EAF5' : ''}">${t.sig ? `<img src="${esc(t.sig)}" alt="" style="width:84px;height:38px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:0 0 auto">` : ''}<span style="min-width:0"><b>${on ? '✓ ' : ''}${esc(t.name)}</b><span class="hint" style="display:block">LMI ${esc(t.lmi.replace(/^LMI\s*/i, ''))}${t.sig ? '' : ' · no signature yet – ask the office'}</span></span></button>`; }).join('')}
+      ${u.name && u.sig ? '<button type="button" class="btn secondary small" id="utKeep">Keep ' + esc(u.name) + '</button>' : ''}</section>`;
     const known = utKnown(l);
     return `<section class="card" style="gap:10px"><h2>Understudy</h2><span class="hint">Name, LMI number and signature go on every lifting machinery load test certificate of this job (cranes, gantries, beams, hoists, chain blocks, forklifts…). Not on harness certificates. A change here updates all of this job's certificates.</span>
       ${known.length ? `<div class="field"><label>Pick an understudy used before</label><div class="chips">${known.map((k, n) => `<button type="button" class="lc" data-utpick="${n}">${esc(k.name)}${k.lmi ? '<small>' + esc(k.lmi) + '</small>' : ''}</button>`).join('')}</div></div>` : ''}
@@ -809,9 +828,11 @@
   }
   function wireUt(l){
     const $ = id => document.getElementById(id);
+    app.querySelectorAll('[data-uttech]').forEach(b => b.onclick = () => { const t = lmiTechs()[Number(b.dataset.uttech)]; if (!t) return; utSave(l, { name:t.name, lmi:t.lmi, sig:t.sig }); S.utOpen = false; render(); toast(t.name + ' is the understudy for this job'); });
+    const uk = $('utKeep'); if (uk) uk.onclick = () => { S.utOpen = false; render(); };
     const ed = $('utEdit'); if (ed) ed.onclick = () => { S.utOpen = true; render(); };
     // another person: empty name, LMI number and signature (the old signature must not stay with a new name)
-    const nw = $('utNew'); if (nw) nw.onclick = () => { l.ut = { name:'', lmi:'', sig:'' }; l.utCleared = true; saveList(l); S.utOpen = true; render(); setTimeout(() => { const n = $('utName'); if (n) n.focus(); }, 60); };
+    const nw = $('utNew'); if (nw) nw.onclick = () => { if (lmiTechs().length){ S.utOpen = true; render(); return; } l.ut = { name:'', lmi:'', sig:'' }; l.utCleared = true; saveList(l); S.utOpen = true; render(); setTimeout(() => { const n = $('utName'); if (n) n.focus(); }, 60); };
     const known = utKnown(l); app.querySelectorAll('[data-utpick]').forEach(b => b.onclick = () => { const k = known[Number(b.dataset.utpick)]; if (!k) return; utSave(l, { name:k.name, lmi:k.lmi, sig:k.sig }); S.utOpen = false; render(); toast(k.name + ' is the understudy for this job'); });
     const dn = $('utDone'); if (dn) dn.onclick = () => { const u = utOf(l); if (!u.name){ toast('Fill in the understudy\'s name'); return; } if (!u.sig){ toast('The understudy still has to sign'); return; } S.utOpen = false; render(); };
     const nm = $('utName'); if (!nm) return;
@@ -904,11 +925,14 @@
   async function loadReg(){ if (PAPER || !cloudOK() || !Cloud.listRegister) return; S.regTried = true;
     try { const r = await Cloud.listRegister(); if (r.length && BC.setCustAliases) BC.setCustAliases(r); S.reg = r; S.regAt = r.reduce((a, c) => Math.max(a, c.builtAt || 0), 0); if (S.view === 'inventory' || S.view === 'customer' || ((S.view === 'list' || S.view === 'signoff') && S.cur && inspOnly(S.cur))) render(); } catch(e){} }
   function refreshSuggestions(){
-    const d = new Set(['Chain block','Lever hoist','Electric chain hoist','Wire rope hoist','Beam trolley','Beam clamp','Shackle','Web sling','Round sling','Chain sling','Wire rope sling','Spreader beam','Lifting clamp','Eye bolt','Gantry crane','Overhead crane','Jib crane','Pallet jack','Engine crane',
+    const d0 = ['Chain block','Lever hoist','Electric chain hoist','Wire rope hoist','Beam trolley','Beam clamp','Shackle','Web sling','Round sling','Chain sling','Wire rope sling','Spreader beam','Lifting clamp','Eye bolt','Gantry crane','Overhead crane','Jib crane','Pallet jack','Engine crane',
       /* lifting machinery (load test certificate) */ 'Mobile A-frame','A-frame','Pallet truck','Lift truck','Load beam','Truck-mounted crane','2-post car lift','4-post car lift','Mobile crane','MEWP','Scissor lift','Gantry','Mobile gantry','Engine lifter','Tail lift','Drum lifter','Drum handler','Shelving','Pallet racking','Racking',
-      /* fall protection & working-at-height equipment (FP-01 … FP-08) */ 'Full-body fall-arrest harness','Work-positioning harness','Rescue harness','Confined-space harness','Rope-access harness','Sit harness','Work-positioning belt','Suspension trauma relief straps','Single-leg fall-arrest lanyard','Double-leg / twin lanyard','Shock-absorbing lanyard','Restraint lanyard','Adjustable work-positioning lanyard','Rope-adjustment lanyard','Webbing retractable block','Steel-wire retractable block','Leading-edge SRL','Twin-leg SRL','Rescue / retrieval SRL','Confined-space retrieval winch','Temporary webbing anchor sling','Permanent roof anchor','Anchor plate','Anchor eye / bolt','Temporary horizontal lifeline','Permanent horizontal cable lifeline','Horizontal rope lifeline','Vertical rope lifeline','Vertical cable lifeline','Rigid rail fall-arrest system','Guided-type fall arrester','Rope grab','Travelling cable anchor','Travelling beam anchor','Static rope','Semi-static rope','Dynamic rope','Rope protector','Descender','Ascender','Back-up device','Rope clamp','Pulley system','Rope adjustment device','Rope-access positioning device','Rope bag','Rescue tripod','Rescue davit arm','Retrieval winch','Rescue descender','Evacuation device','Rescue kit','Rescue rope','Rescue stretcher','Confined-space retrieval system','Casualty lifting and lowering equipment']);
+      /* fall protection & working-at-height equipment (FP-01 … FP-08) */ 'Full-body fall-arrest harness','Work-positioning harness','Rescue harness','Confined-space harness','Rope-access harness','Sit harness','Work-positioning belt','Suspension trauma relief straps','Single-leg fall-arrest lanyard','Double-leg / twin lanyard','Shock-absorbing lanyard','Restraint lanyard','Adjustable work-positioning lanyard','Rope-adjustment lanyard','Webbing retractable block','Steel-wire retractable block','Leading-edge SRL','Twin-leg SRL','Rescue / retrieval SRL','Confined-space retrieval winch','Temporary webbing anchor sling','Permanent roof anchor','Anchor plate','Anchor eye / bolt','Temporary horizontal lifeline','Permanent horizontal cable lifeline','Horizontal rope lifeline','Vertical rope lifeline','Vertical cable lifeline','Rigid rail fall-arrest system','Guided-type fall arrester','Rope grab','Travelling cable anchor','Travelling beam anchor','Static rope','Semi-static rope','Dynamic rope','Rope protector','Descender','Ascender','Back-up device','Rope clamp','Pulley system','Rope adjustment device','Rope-access positioning device','Rope bag','Rescue tripod','Rescue davit arm','Retrieval winch','Rescue descender','Evacuation device','Rescue kit','Rescue rope','Rescue stretcher','Confined-space retrieval system','Casualty lifting and lowering equipment'];
+    // the office's names first; a common name the office calls something else is found under the office's name; then what this phone used before
+    const m = new Map(), put = (n, w) => { const o = m.get(n); if (o) o.words += w ? ' | ' + w : ''; else m.set(n, { name:n, words:w || '' }); }, L = BC.stdList(DESC_CFG); BC.descNames(DESC_CFG).forEach(x => put(x.name, x.words));
+    d0.map(UP).forEach(x => { const t = BC.tidyDesc(x, '', L); if (t.known && m.has(t.desc)) put(t.desc, x); else put(x, ''); }); const d = new Set();
     Object.values(S.lists).forEach(l => (l.rows || []).forEach(r => { if (r.desc) d.add(r.desc); }));
-    S.descs = [...new Set([...d].map(UP).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    d.forEach(x => { x = UP(x); if (x && !m.has(x)) put(x, ''); }); S.descList = [...m.values()]; S.descs = [...m.keys()].sort((a, b) => a.localeCompare(b));
     document.getElementById('descList').innerHTML = S.descs.map(x => `<option value="${esc(x)}">`).join('');
 
   }
@@ -1034,7 +1058,7 @@
           <div class="field"><label for="fJob">Job nr</label><input id="fJob" value="${esc(l.job)}" readonly></div>
           <div class="field"><label for="fDate">Date</label><input id="fDate" value="${esc(niceDate(l.date))}" readonly></div>
         </div>
-        <div class="field"><label for="fLoc">Site</label><input id="fLoc" value="${esc(l.location)}" placeholder="e.g. Ceres factory"></div>
+        <div class="field"><label for="fLoc">Site</label><input id="fLoc" value="${esc(l.location)}" placeholder="e.g. Ceres factory" ${offSet(l, 'site') && l.location ? 'readonly' : ''}></div>
       </section>
       ${utCard(l)}
       </div>${REG ? '</div>' : ''}
@@ -1088,21 +1112,21 @@
           <div class="grid2">
             <div class="field" style="position:relative"><label for="m${i}">Manufacturer</label><input id="m${i}" data-mk="${i}" value="${esc(UP(r.make))}" placeholder="Start typing, e.g. YALE" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase" ${r.auto ? 'disabled' : ''}>
               <div class="mkSug" id="mks${i}" role="listbox" aria-label="Manufacturers"></div></div>
-            <div class="field"><label for="w${i}">SWL (kg)</label><div style="position:relative"><input id="w${i}" data-f="swl" value="${esc(r.swl)}" inputmode="decimal" placeholder="e.g. 2000" style="padding-right:40px" ${ro}><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">kg</span></div></div>
+            <div class="field"><label for="w${i}">SWL (kg)</label><div style="position:relative"><input id="w${i}" class="${S.needId === r.id && needFor(l, r).some(x => x[0] === 'w') ? 'need' : ''}" data-f="swl" value="${esc(r.swl)}" inputmode="decimal" placeholder="e.g. 2000" style="padding-right:40px" ${ro}><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">kg</span></div></div>
           </div>
           ${REG && (r.serial || r.desc) ? `<span class="hint">Group: <b>${esc(gname(l, groupAuto(r)))}</b> (from the description – ⚙ Settings → Descriptions)</span>` : ''}
           ${!REG && (r.serial || r.desc) ? (() => { const auto = groupAuto(r), keys = [...new Set((l.rows || []).filter(x => x.serial || x.desc).map(groupOf).concat(auto, (DESC_CFG && DESC_CFG.groups) || []))].sort((a, b) => gname(l, a).localeCompare(gname(l, b)));
             return `<div class="field"><label for="gs${i}">Group</label><select id="gs${i}" data-grpsel="${i}" style="height:46px;border-radius:10px;border:1.5px solid #c9d2e3;background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%">
               <option value="__auto" ${!r.grp ? 'selected' : ''}>Automatic – ${esc(gname(l, auto))}</option>${keys.filter(k => k !== auto).map(k => `<option value="${esc(k)}" ${r.grp === k ? 'selected' : ''}>${esc(gname(l, k))}</option>`).join('')}
               <option value="__new">+ New group…</option></select></div>`; })() : ''}
-          ${isFallArrest(r) ? `<div class="grid2"><div class="field"><label for="hol${i}">Height of lift (m)</label><div style="position:relative"><input id="hol${i}" data-f="hol" value="${esc(r.hol || '')}" inputmode="decimal" placeholder="e.g. 10" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
-          ${isSling(r) ? `<div class="grid2"><div class="field"><label for="ln${i}">Length (m)</label><div style="position:relative"><input id="ln${i}" data-f="len" value="${esc(r.len || '')}" inputmode="decimal" placeholder="e.g. 3" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
+          ${isFallArrest(r) ? `<div class="grid2"><div class="field"><label for="hol${i}">Height of lift (m)</label><div style="position:relative"><input id="hol${i}" class="${S.needId === r.id && !r.hol ? 'need' : ''}" data-f="hol" value="${esc(r.hol || '')}" inputmode="decimal" placeholder="e.g. 10" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
+          ${isSling(r) ? `<div class="grid2"><div class="field"><label for="ln${i}">Length (m)</label><div style="position:relative"><input id="ln${i}" class="${S.needId === r.id && !r.len ? 'need' : ''}" data-f="len" value="${esc(r.len || '')}" inputmode="decimal" placeholder="e.g. 3" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
           ${isBeam(r) ? deflBox(r, i) : ''}
           ${REG ? '' : isSignOnly(l) || (inspOnly(l) && flPlain(r)) ? signLine(l, r, i) : certLine(l, r, i)}
           <div class="field"><span style="font-size:12.5px;font-weight:600;color:var(--label)" id="stl${i}">Condition</span>
             <div class="row" role="group" aria-labelledby="stl${i}" style="gap:12px">
               <button type="button" class="st${r.status === 'SAFE' ? ' on-safe' : ''}" data-st="${i}" data-v="SAFE" aria-pressed="${r.status === 'SAFE'}">✓ Safe</button>
-              <button type="button" class="st${r.status === 'UNSAFE' ? ' on-unsafe' : ''}" data-st="${i}" data-v="UNSAFE" aria-pressed="${r.status === 'UNSAFE'}">✕ Unsafe</button></div></div>
+              <button type="button" class="st${r.status === 'UNSAFE' ? ' on-unsafe' : ''}" data-st="${i}" data-v="UNSAFE" aria-pressed="${r.status === 'UNSAFE'}">✕ Unsafe</button></div>${S.needId === r.id && needFor(l, r).length ? `<span class="warn" id="need${i}" style="color:var(--bad);font-weight:700;font-size:14px">Fill in the ${esc(needText(needFor(l, r)))} first – then it can be marked Safe.</span>` : ''}</div>
           ${r.status === 'REFURB' ? '<span class="hint" style="margin-top:-4px">Goes for refurbishment – no certificate (N/A). Mark it Safe after the refurbishment and test.</span>' : ''}
           ${r.status === 'UNSAFE' ? `<div class="field"><label for="u${i}" style="color:var(--bad)">Why is it unsafe? (required)</label><textarea id="u${i}" data-f="reason" rows="2" placeholder="e.g. Hook latch missing, chain stretched">${esc(r.reason)}</textarea></div>
             ${REG ? '' : `${r.photo ? `<img class="photo" id="ph${i}" data-pid="${esc(r.photo)}" alt="Photo of the defect on item ${i+1}">` : ''}
@@ -1219,6 +1243,8 @@
   const CARD_TYPES = ['Inspection', 'Service', 'Load test', 'Installation / repairs', 'Breakdown', 'Delivery / supply', 'Inspection + Load test', 'Service + Load test', 'Installation / repairs + Load test', 'Breakdown + Load test', 'N/A'];  // the job's task from Admin is filled in; N/A: other work
   const hm = h => { const t = Math.round((Number(h) || 0) * 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const hmIn = v => { const m = /^\s*(\d{1,2})(?:[:h.,](\d{1,2}))?\s*$/.exec(String(v || '')); if (!m) return null; const mm = Number(m[2] || 0); return Number(m[1]) + (m[2] && m[2].length === 1 && /[.,]/.test(v) ? mm / 10 : mm / 60); };
+  // set by the office on this job (rule: README "Job details from the office"): shown, not changed on the phone
+  const offSet = (l, f) => { if (PAPER || REG || !l || l.callout) return false; const x = schedOf(l); return !!(x && x.assigned && String(x[f] || '').trim()); };
   function schedOf(l){ try { const ts = JSON.parse(localStorage.getItem('dts-v1') || 'null'); const sid = l.sched || (S.active && S.active.sched); return (sid && ts && ts.schedule && ts.schedule[sid]) || null; } catch(e){ return null; } }
   // the job's days from the time sheet: travel to the job, time on site (the job still busy today: up to now, in 15-minute steps)
   // total of a time record line; older cards (no ws) had WORK = a copy of the site hours, so it was not added
@@ -1273,22 +1299,20 @@
   function cardWork(l, type){ const rows = (l.rows || []).filter(listed), nf = rows.filter(r => notFound(l, r)), done = rows.filter(r => !notFound(l, r));
     if (type === 'N/A') return '';
     // inspection, load test, service (rule: README "Job card – task and work done"): the task's heading first, then the equipment done
-    const hd = BC.taskParts(type).map(t => TASK_HEAD[t]).filter(Boolean).join(' + '), eq = rows.length ? cardEquip(l) : '';
+    const hd = BC.taskParts(type).map(t => TASK_HEAD[t]).filter(Boolean).join(' + ');
     if (!rows.length) return hd || '';
     const verb = BC.taskParts(type).map((t, k) => { const v = { Inspection:'Inspected', Service:'Serviced', 'Load test':'Load tested', Repairs:'Repaired', 'Installation / repairs':'Installed / repaired', Breakdown:'Attended to', 'Delivery / supply':'Delivered' }[t] || 'Inspected'; return k ? v.toLowerCase() : v; }).join(' and ') || 'Inspected';
     const n = st => done.filter(r => r.status === st).length, safe = n('SAFE'), uns = n('UNSAFE'), rf = n('REFURB');
     const byType = rs => { const m = new Map(); rs.forEach(r => { const g = gname(l, groupOf(r)); m.set(g, (m.get(g) || 0) + 1); }); return [...m].map(([g, k]) => g + ': ' + k).join(', '); };
-    const out = [verb + ' ' + done.length + (done.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf + nf.length ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : '', nf.length ? nf.length + ' not found' : ''].filter(Boolean).join(', ') + '.' : '.')];
-    if (uns) out.push('Unsafe – ' + byType(done.filter(r => r.status === 'UNSAFE')) + '.');
-    if (nf.length) out.push('Not found – ' + byType(nf) + '.');
+    // inspection, load test and service: what was done, safe or unsafe, is on the inventory that goes along – not repeated on the card (user, 26 Dec)
+    const out = hd ? ['See the inventory for the equipment and results.'] : [verb + ' ' + done.length + (done.length === 1 ? ' item' : ' items') + ' of lifting equipment' + (safe + uns + rf + nf.length ? ': ' + [safe ? safe + ' safe' : '', uns ? uns + ' unsafe' : '', rf ? rf + ' for refurbishment' : '', nf.length ? nf.length + ' not found' : ''].filter(Boolean).join(', ') + '.' : '.')];
+    if (uns && !hd) out.push('Unsafe – ' + byType(done.filter(r => r.status === 'UNSAFE')) + '.');
+    if (nf.length && !hd) out.push('Not found – ' + byType(nf) + '.');
     if (isSignOnly(l)){ const sg = done.filter(r => r.sign).length, nw = done.filter(r => certItemOf(l, r) && !r.noCert), lt = nw.filter(r => ltNeeded(l, r));
       if (sg) out.push(sg + (sg === 1 ? ' existing certificate' : ' existing certificates') + ' signed in the client\'s file.');
       out.push(nw.length ? 'New items: ' + nw.length + (nw.length === 1 ? ' new inspection certificate.' : ' new inspection certificates.') : 'No new certificates.');
       if (lt.length) out.push('To be load tested – ' + byType(lt) + ' (' + lt.map(r => r.serial || r.desc).join(', ') + ').'); }
-    // inspection: tackle, harnesses, spreaders etc. are always 3 monthly; lifting machinery follows the office's choice (job 6 or 3 monthly)
-    const mach = type === 'Inspection' ? done.filter(r => (!isInspCert(r) || isForklift(r)) && !isShelving(r) && !/spreader/i.test(r.desc || '')) : [];
-    const mline = mach.length ? 'Lifting machinery: ' + (Number(l.freq) === 3 ? '3' : '6') + ' monthly inspection – ' + byType(mach) : '';
-    return (hd ? [hd, mline, 'Equipment: ' + eq].filter(Boolean) : []).concat(out).join('\n'); }
+    return (hd ? [hd] : []).concat(out).join('\n'); }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
     if (!S.soDraft){ try { const k = localStorage.getItem('bco-so-draft:' + l.id) || sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
@@ -1307,6 +1331,8 @@
     if (!d.mat.length) d.mat.push('');
     const when = so.at ? new Date(so.at).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
     const ro = (lab, v) => `<div class="field"><label>${lab}</label><input value="${esc(v || '–')}" readonly class="ro" tabindex="-1"></div>`;
+    const lk = f => offSet(l, f) ? 'readonly class="ro" tabindex="-1"' : '';
+    [['order', 'order'], ['contact', 'reportTo'], ['email', 'email']].forEach(([f, k]) => { if (offSet(l, f)) d[k] = String(sx[f]).trim(); }); if (offSet(l, 'task') && CARD_TYPES.includes(taskOf(l)) && d.type !== taskOf(l)){ d.type = taskOf(l); if (d.workAuto) d.work = [todoLineOf(l, d.type), cardWork(l, d.type)].filter(Boolean).join('\n'); }
     const yn = (k, lab) => `<div class="field"><label>${lab}</label><div class="yn">${['yes', 'no'].map(v => `<button type="button" data-yn="${k}" data-v="${v}" class="${d[k] === v ? 'on' : ''}" aria-pressed="${d[k] === v}">${v === 'yes' ? 'Yes' : 'No'}</button>`).join('')}</div></div>`;
     const day = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short' });
     return head('Job ' + (l.job || '–') + ' · ' + niceDate(l.date), DN ? 'Delivery note' : "Technician's report & time card", `<a class="ib" href="../timesheet/" data-back="match" aria-label="Back">${ICON.back}</a>`) + `<main class="socard">
@@ -1314,11 +1340,11 @@
         <button type="button" class="btn secondary small" id="soPdf" style="margin-top:8px">⬇ ${DN ? 'Delivery note' : 'Report &amp; time card'} (PDF)</button></div>` : ''}
       <section class="card"><h2>Job</h2><div class="sog">
         ${ro('Customer', l.customer)}${ro('Job no', l.job)}${ro('Site', l.location || (S.active && S.active.site))}
-        <div class="field"><label for="soOrder">Order no</label><input id="soOrder" value="${esc(d.order)}" autocomplete="off"></div>
+        <div class="field"><label for="soOrder">Order no</label><input id="soOrder" value="${esc(d.order)}" autocomplete="off" ${lk('order')}></div>
         ${ro('Technician', (S.profile && S.profile.name) || l.tech)}
-        <div class="field"><label for="soTo">Report to</label><input id="soTo" value="${esc(d.reportTo)}" autocomplete="off"></div>
+        <div class="field"><label for="soTo">Report to</label><input id="soTo" value="${esc(d.reportTo)}" autocomplete="off" ${lk('contact')}></div>
         ${ro('Date', niceDate(l.date))}
-        <div class="field"><label for="soType">Type of work</label><select id="soType">${CARD_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+        <div class="field"><label for="soType">Type of work</label><select id="soType" ${offSet(l, 'task') ? 'disabled class="ro"' : ''}>${CARD_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
         ${TASK_HEAD[d.type] ? '' : `<div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div>`}</section>
       <section class="card"><h2>${DN ? 'Items delivered / supplied' : 'Work done'}</h2><textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">${DN ? 'List what was delivered, e.g. 2 × 5T shackles.' : 'Filled in for you – change or add anything.'}</span></section>
       ${BC.taskAllIn(d.type, NO_MATS) || DN ? '' : `<section class="card"><h2>Materials used</h2>
@@ -1338,8 +1364,8 @@
         <div class="field"><label>Customer's signature</label><div style="position:relative;border:1.5px dashed var(--line);border-radius:10px;background:#fff;height:150px"><canvas id="soPad" style="width:100%;height:100%;touch-action:none;display:block"></canvas>
           ${d.sig ? '' : '<span class="hint" id="soPh" style="position:absolute;left:12px;top:62px;pointer-events:none">Sign here</span>'}</div>
           <div class="row" style="gap:8px"><button type="button" class="btn secondary small" id="soClr">Clear</button></div></div>
-        <div class="field"><label for="soEmail">Email the ${DN ? 'delivery note' : 'reports'} to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}"><div class="hint">More than one person: put a comma between the addresses.</div>
-          <span class="hint">${DN ? 'The signed delivery note goes' : BC.taskAllIn(d.type, NO_CERT_TASKS) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. Admin can fill it in on the job.</span></div>
+        <div class="field"><label for="soEmail">Email the ${DN ? 'delivery note' : 'reports'} to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}" ${lk('email')}>${offSet(l, 'email') ? '<div class="hint">Set by the office.</div>' : '<div class="hint">More than one person: put a comma between the addresses.</div>'}
+          <span class="hint">${DN ? 'The signed delivery note goes' : BC.taskAllIn(d.type, NO_CERT_TASKS) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. ${offSet(l, 'email') ? '' : 'Admin can fill it in on the job.'}</span></div>
         <div class="hint" id="soReps"></div></section>
       <button class="btn secondary" id="soPrev" style="height:50px">👁 Preview the email and reports</button>
       <button class="btn primary" id="soSign" style="height:58px;font-size:18px">✓ ${SIGN_FIN ? 'Sign &amp; finish job' : 'Save sign-off'}</button>
@@ -1454,11 +1480,11 @@
     const m = modal(`<div style="font-size:17px;font-weight:800;color:var(--navyDeep)">${preview ? '👁 Preview – not signed yet' : 'Check the email before it goes'}</div>${preview ? '<div class="hint">This is what the client will get. Nothing is saved or sent – the card is signed and emailed after the client signs.</div>' : ''}
       <div class="hint" style="font-size:14px"><b>To:</b> ${esc(to)}<br><b>Subject:</b> ${esc(pre.m.subject)}</div>
       <div style="font-size:13px;white-space:pre-wrap;background:#F3F5F9;border-radius:10px;padding:10px;max-height:28vh;overflow:auto">${esc(pre.m.text)}</div>
-      <div style="font-size:14px;font-weight:700">Attachments (${pre.files.length}) – tap to open</div>
+      <div style="font-size:14px;font-weight:700">Attachments (${pre.files.length}) – tap to look at the pages</div>
       <div style="display:flex;flex-direction:column;gap:6px">${pre.files.map((f, i) => `<button class="btn secondary" data-ckf="${i}" style="text-align:left;font-size:13px;padding:8px 10px">📄 ${esc(f.name)}</button>`).join('') || '<span class="hint">No attachments</span>'}</div>
       ${preview ? '<button class="btn primary" id="ckBack">Close</button>' : '<button class="btn primary" id="ckSend">✉ Send email</button><button class="btn secondary" id="ckBack">← Back – change something</button>'}`);
     { const box = m.querySelector('.modal'); if (box){ box.style.maxHeight = '92vh'; box.style.overflow = 'auto'; } }
-    m.querySelectorAll('[data-ckf]').forEach(b => b.onclick = () => { const f = pre.files[Number(b.dataset.ckf)]; if (f) BC.saveFile(f.blob, f.name, 'application/pdf', f.name); });
+    m.querySelectorAll('[data-ckf]').forEach(b => b.onclick = () => { const f = pre.files[Number(b.dataset.ckf)]; if (f) BC.viewPdf(f.blob, f.name); });
     { const sd = m.querySelector('#ckSend'); if (sd) sd.onclick = () => { m.remove(); res(true); }; } m.querySelector('#ckBack').onclick = () => { m.remove(); res(false); }; }); }
   async function mailJob(l, say, pre){
     const so = l && l.signoff; if (!so || !so.email || so.mail === 'sent') return 'skip';
@@ -1661,8 +1687,9 @@
         if (inp.dataset.f === 'swl' || inp.dataset.f === 'len' || inp.dataset.f === 'hol'){ const c = v.replace(/[^\d.,]/g, '').replace(',', '.'); if (c !== v){ v = c; inp.value = c; } }
         l.rows[i][inp.dataset.f] = v; saveList(l); };
       // a description that makes it a sling (or no longer one) shows / hides the length box
+      if (['swl', 'len', 'hol'].includes(inp.dataset.f)) inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (unSafe(l, r) || S.needId === r.id) render(); };
       if (inp.dataset.f === 'fat') inp.onchange = () => render();
-      if (inp.dataset.f === 'desc') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (!!document.getElementById('ln' + i) !== isSling(r) || !!document.getElementById('hol' + i) !== isFallArrest(r) || !!document.getElementById('sz' + i) !== isEyeBolt(r)) render(); };
+      if (inp.dataset.f === 'desc') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (unSafe(l, r) || !!document.getElementById('ln' + i) !== isSling(r) || !!document.getElementById('hol' + i) !== isFallArrest(r) || !!document.getElementById('sz' + i) !== isEyeBolt(r)) render(); };
       if (inp.dataset.f === 'size') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i];
         if (inp.value === '__other'){ const v = String(prompt('Thread size, e.g. M12 or 5/8"', r.size || '') || '').trim().toUpperCase(); r.size = v.replace(/^(\d+)$/, 'M$1'); }
         else r.size = inp.value; r.t = Date.now(); saveList(l); render(); };
@@ -1714,7 +1741,7 @@
       addRow(r); };
     // description: the same type search as the manufacturer, from the standard descriptions and every description used before, in capitals
     app.querySelectorAll('[data-ds]').forEach(inp => { if (inp.readOnly) return; const i = Number(inp.dataset.ds), box = document.getElementById('dss' + i);
-      const show = () => { const q = UP(inp.value), all = S.descs || []; const hits = !q ? [] : all.filter(x => x.startsWith(q)).concat(all.filter(x => !x.startsWith(q) && x.includes(q))).filter(x => x !== q).slice(0, 8);
+      const show = () => { const q = UP(inp.value), hits = BC.descSearch(S.descList || [], q);
         box.innerHTML = hits.map(x => `<button type="button" role="option" data-dspick="${esc(x)}">${esc(x).replace(esc(q), '<b>' + esc(q) + '</b>')}</button>`).join(''); box.classList.toggle('on', !!box.innerHTML); };
       inp.addEventListener('focus', show); inp.addEventListener('input', show);
       inp.addEventListener('blur', () => setTimeout(() => box.classList.remove('on'), 180));
@@ -1739,9 +1766,9 @@
       saveList(l, true); render(); toast(id ? gname(l, g) + ' → certificates in the name of ' + ((l.techsx[id] || {}).name || '') : gname(l, g) + ' → back to ' + (l.tech || 'the job technician')); }; });
     const sd = $('selDone'); if (sd) sd.onclick = () => { S.sel = null; render(); };
     // ✓ Safe for the selected items – machinery, forklifts and man cages need their own report, so they are left as they are
-    const sf = $('selSafe'); if (sf) sf.onclick = () => { const pick = l.rows.filter(r => S.sel.has(r.id) && (r.serial || r.desc)), ok = pick.filter(r => !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc), skip = pick.length - ok.length;
-      if (!ok.length){ toast(skip ? 'These need their own report – open them one by one' : 'Nothing selected'); return; }
-      const m = modal(`<div style="font-size:16px;font-weight:700">Mark ${ok.length} ${ok.length === 1 ? 'item' : 'items'} Safe?</div><div class="hint" style="margin:6px 0 12px">${skip ? `${skip} machinery / forklift / man cage ${skip === 1 ? 'item is' : 'items are'} left as ${skip === 1 ? 'it is – it needs' : 'they are – they need'} a report. ` : ''}Only do this when you checked every one of them.</div>
+    const sf = $('selSafe'); if (sf) sf.onclick = () => { const pick = l.rows.filter(r => S.sel.has(r.id) && (r.serial || r.desc)), ok = pick.filter(r => !isForklift(r) && !isManCage(r) && !MACHINE.test(r.desc || '') && !r.cr && !r.fl && !r.mc && !needFor(l, r).length), miss = pick.filter(r => needFor(l, r).length).length, skip = pick.length - ok.length - miss;
+      if (!ok.length){ toast(miss ? 'Fill in the SWL, length or size first' : skip ? 'These need their own report – open them one by one' : 'Nothing selected'); return; }
+      const m = modal(`<div style="font-size:16px;font-weight:700">Mark ${ok.length} ${ok.length === 1 ? 'item' : 'items'} Safe?</div><div class="hint" style="margin:6px 0 12px">${skip ? `${skip} machinery / forklift / man cage ${skip === 1 ? 'item is' : 'items are'} left as ${skip === 1 ? 'it is – it needs' : 'they are – they need'} a report. ` : ''}${miss ? `<b>${miss} left out: SWL, length or size still to fill in.</b> ` : ''}Only do this when you checked every one of them.</div>
         <button class="btn primary" id="aYes" style="background:var(--ok);color:#fff">✓ Yes, mark ${ok.length} Safe</button><button class="btn secondary" id="aNo">Cancel</button>`);
       m.querySelector('#aNo').onclick = () => m.remove();
       m.querySelector('#aYes').onclick = () => { m.remove();
@@ -1752,8 +1779,9 @@
       l.rows.forEach(r => { if (S.sel.has(r.id)) r.loc = v; }); if (v) addLoc(l, v); S.sel = null; saveList(l, true); render(); toast(n + (n === 1 ? ' item' : ' items') + (v ? ' moved to ' + v : ' set to no location')); }); };
     if (S.sel) return;
     app.querySelectorAll('[data-allsafe]').forEach(b => b.onclick = () => { const g = b.dataset.allsafe;
-      const rows = (l.rows || []).filter(r => !itemDone(r) && canBulk(r) && groupOf(r) === g);
-      const m = modal(`<div style="font-size:16px;font-weight:700">Mark all ${rows.length} ${esc(gname(l, g).toLowerCase())} Safe?</div><div class="hint" style="margin:6px 0 12px">Only do this when you checked every one of them. You can still change a single item afterwards.</div>
+      const all1 = (l.rows || []).filter(r => !itemDone(r) && canBulk(r) && groupOf(r) === g), rows = all1.filter(r => !needFor(l, r).length), miss = all1.length - rows.length;
+      if (!rows.length){ toast('Fill in the SWL, length or size first'); return; }
+      const m = modal(`<div style="font-size:16px;font-weight:700">Mark all ${rows.length} ${esc(gname(l, g).toLowerCase())} Safe?</div><div class="hint" style="margin:6px 0 12px">${miss ? `<b>${miss} left out: SWL, length or size still to fill in.</b> ` : ''}Only do this when you checked every one of them. You can still change a single item afterwards.</div>
         <button class="btn primary" id="aYes" style="background:var(--ok);color:#fff">✓ Yes, mark all ${rows.length} Safe</button><button class="btn secondary" id="aNo">Cancel</button>`);
       m.querySelector('#aNo').onclick = () => m.remove();
       m.querySelector('#aYes').onclick = () => { const at = (S.active && S.active.date) || today(); rows.forEach(r => { r.status = 'SAFE'; r.at = at; }); saveList(l); m.remove(); render(); toast(rows.length + ' ' + gname(l, g).toLowerCase() + ' → Completed'); }; });
@@ -1782,6 +1810,7 @@
     app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const i = Number(b.dataset.st); const r = l.rows[i];
       if (REG){ if (r.status === b.dataset.v) return; r.status = b.dataset.v; if (r.status === 'SAFE') r.reason = ''; const o = regOrig(l, r); r.rp = r.rp || {}; if (o && o.status !== r.status && !r.rp.date) r.rp.date = today(); saveList(l); render();
         if (r.status === 'UNSAFE'){ const u = document.getElementById('u' + i); if (u){ u.scrollIntoView({ block:'center' }); if (!u.value) u.focus(); } } return; }
+      if (b.dataset.v === 'SAFE' && r.status !== 'SAFE'){ const n = needFor(l, r); if (n.length){ S.needId = r.id; render(); toast('Fill in the ' + needText(n) + ' first'); const f = document.getElementById(n[0][0] + i); if (f){ f.scrollIntoView({ block:'center' }); f.focus(); } return; } }
       r.status = r.status === b.dataset.v ? '' : b.dataset.v; if (r.status) r.at = (S.active && S.active.date) || today(); else delete r.at; if (itemDone(r)){ openSet().delete(r.id); keepOpen(); toast('Item ' + (i + 1) + ' → Completed'); } saveList(l); render();
       if (r.status === 'UNSAFE'){ const u = document.getElementById('u' + i); if (u){ u.scrollIntoView({ block:'center' }); if (!u.value) u.focus(); } } });
     app.querySelectorAll('[data-photo]').forEach(inp => inp.onchange = async () => { const i = Number(inp.dataset.photo); const f = inp.files && inp.files[0]; if (!f) return;
@@ -1929,7 +1958,7 @@
   // and switchable per job on the inventory page (l.layout: 'site' / 'type')
   const ckey = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
   // the office's description list: technicians may read it (settings/descNames); kept on this phone for offline
-  setTimeout(() => { try { if (cloudOK() && Cloud.getSetting) Cloud.getSetting('descNames').then(d => { if (d){ DESC_CFG = d; BC.setDescCached(d); } }).catch(() => {}); } catch(e){} }, 1500);
+  setTimeout(() => { try { if (cloudOK() && Cloud.getSetting) Cloud.getSetting('descNames').then(d => { if (d){ DESC_CFG = d; BC.setDescCached(d); refreshSuggestions(); } }).catch(() => {}); } catch(e){} }, 1500);
   let LAYOUTS = null; const layoutsP = () => LAYOUTS ? Promise.resolve(LAYOUTS) : (cloudOK() && Cloud.getSetting ? Cloud.getSetting('layouts').then(d => (LAYOUTS = (d && d.by) || {})).catch(() => (LAYOUTS = {})) : Promise.resolve(LAYOUTS = {}));
   const LAYS = ['type', 'loc', 'site'];   // by type (standard), by item location (by type inside each location), by site
   const layoutOf = l => { if (!l) return 'type'; if (LAYS.includes(l.layout)) return l.layout; let sx = null; try { sx = !l.paper && typeof schedOf === 'function' ? schedOf(l) : null; } catch(e){}
