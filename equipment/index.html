@@ -290,6 +290,8 @@
     if (PAPER && !auto) l.upd = { at:Date.now(), by:(cloudOK() && Cloud.email && Cloud.email()) || '', name:S.meName || '' }; if (PAPER && !S.meName) myName();
     if (!l.task && !l.paper){ const t = taskOf(l); if (t) l.task = t; }
     if (!l.freq && !l.paper){ const sx = schedOf(l); if (sx && Number(sx.freq) === 3) l.freq = 3; }
+    // + Unplanned job: 3 or 6 monthly as the technician chose at the start – the certificates follow it (rule: README "Unplanned jobs")
+    if (!l.paper && !l.sched && !l.signoff && upActive(l).freq) l.freq = Number(upActive(l).freq) === 3 ? 3 : 6;
     if (!l.sign && !l.paper){ const sx = schedOf(l); if (sx && sx.sign) l.sign = true; }
     // an inspection started on the phone (+ Unplanned job) signs the existing certificates too: only inspected is not load tested (user, 25 Dec)
     if (l.sign == null && !l.paper && !l.sched && !l.signoff && upActive(l).task === 'Inspection' && !(l.rows || []).some(r => r.status)) l.sign = true;
@@ -504,7 +506,9 @@
     if (!fp && !/Staircases/.test(g) && !/\b(ladder|staircase|pole ?s? ?t?rap)\b/i.test(r.desc || '') && !num(r.swl) && !/PERSON/i.test(r.swl || '')) out.push(['w', 'SWL']);
     if (isSling(r) && !fp && !num(r.len)) out.push(['ln', 'length']); if (isFallArrest(r) && !/lifeline(?!s?\s*\()/i.test(String(r.desc || '').replace(/self.?retracting lifelines?/i, '')) && !num(r.hol)) out.push(['hol', 'height of lift']);
     if (isEyeBolt(r) && !sizeOf(r) && !/\bM\s?\d/i.test(r.desc || '')) out.push(['sz', 'size']); return out; };
-  const needFor = (l, r) => REG || PAPER || isSup(l) ? [] : needRow(r);
+  const deflNeeded = (l, r) => !!l && !REG && !PAPER && !isSup(l) && BC.needsDefl(r.desc) && BC.taskParts(taskOf(l)).includes('Load test');
+  const needDefl = (l, r) => { if (!deflNeeded(l, r)) return []; const d = r.defl || {}, no = v => !/\d/.test(String(v || '')); return [...(no(d.span) ? [['dsp', 'span']] : []), ...(no(d.meas) ? [['dms', 'measured deflection']] : [])]; };
+  const needFor = (l, r) => REG || PAPER || isSup(l) ? [] : needRow(r).concat(needDefl(l, r));
   // a value taken out again: the item is not Safe any more (not on a report's result – that one needs the SWL itself)
   const unSafe = (l, r) => { const n = r && r.status === 'SAFE' && !r.cr && !r.fl && !r.mc && !r.pt && !r.tp && !r.ms ? needFor(l, r) : []; if (!n.length) return false; r.status = ''; delete r.at; r.t = Date.now(); S.needId = r.id; openRow(r.id); saveList(l); toast('Not Safe any more – fill in the ' + needText(n)); return true; };
   const needText = n => n.map(x => x[1]).join(n.length === 2 ? ' and ' : ', ');
@@ -561,7 +565,7 @@
   const isTipper = r => !!r.tp || (/tipper|tipping\s*(unit|frame|machine)/i.test(r.desc || '') && !/truck|trailer|lorry|bakkie/i.test(r.desc || ''));
   function openTipper(i, type){ return openReportPage(i, type, 'bco-tp-item', 'TP', '../tipper/', 'Hydraulic tipper'); }
   function openManStacker(i, type){ return openReportPage(i, type, 'bco-ms-item', 'MS', '../mstacker/', 'Manual stacker'); }
-  const isCrane = r => { const d = r.desc || ''; if (isForklift(r) || isManCage(r) || isPalletTruck(r) || isTipper(r) || isManStacker(r)) return false; if (r.cr) return true;
+  const isCrane = r => { const d = r.desc || ''; if (isForklift(r) || isManCage(r) || isPalletTruck(r) || isTipper(r) || isManStacker(r)) return false; if (r.cr) return true; if (BC.beamOnly(d)) return false;   // a load beam, also with a crawl: no report
     return /crane|hoist|winch|tirfor|gantry|monorail|runway|beam/i.test(d) && !/clamp|spreader|lifting\s*beam|sling|shackle|harness|lanyard|chain\s*block|lever\s*(hoist|block)|lever\b/i.test(d) && !(/trolley/i.test(d) && !/hoist|crane/i.test(d)); };
   function openCrane(i, type){
     const l = S.cur; const r = l && l.rows[i]; if (!r) return;
@@ -768,13 +772,13 @@
   function deflLine(d){ const x = deflResult(d); if (!x) return '<span class="hint">Fill in the span to see the allowed deflection.</span>';
     if (x.meas == null) return `<span class="hint">Allowed: <b>${fmtMm(x.max)} mm</b> (span ÷ ${x.ratio})</span>`;
     return x.ok ? `<span class="pill" style="background:#E3F1E8;color:var(--ok)">✓ ${fmtMm(x.meas)} mm – within ${fmtMm(x.max)} mm</span>` : `<span class="pill" style="background:#F8E1DE;color:var(--bad)">✕ ${fmtMm(x.meas)} mm – more than ${fmtMm(x.max)} mm allowed</span>`; }
-  function deflBox(r, i){
-    if (!r.defl) return `<button type="button" class="btn secondary small" data-defladd="${i}" style="width:100%">📏 Add deflection test</button>`;
-    const d = r.defl;
-    return `<div class="defl"><div class="row" style="justify-content:space-between"><b>📏 Deflection test</b><button type="button" class="linkbtn" data-deflrm="${i}">Remove</button></div>
-      <div class="grid2"><div class="field"><label for="dsp${i}">Span (mm)</label><input id="dsp${i}" data-df="span" data-di="${i}" inputmode="decimal" value="${esc(d.span || '')}" placeholder="e.g. 4000"></div>
+  function deflBox(r, i, l){ const must = deflNeeded(l, r), nd = k => S.needId === r.id && needDefl(l, r).some(x => x[0] === k) ? 'class="need"' : '';
+    if (!r.defl && !must) return `<button type="button" class="btn secondary small" data-defladd="${i}" style="width:100%">📏 Add deflection test</button>`;
+    const d = r.defl || { ratio:600 };
+    return `<div class="defl"><div class="row" style="justify-content:space-between"><b>📏 Deflection test</b>${must ? '<span class="hint">needed for Safe</span>' : `<button type="button" class="linkbtn" data-deflrm="${i}">Remove</button>`}</div>
+      <div class="grid2"><div class="field"><label for="dsp${i}">Span (mm)</label><input id="dsp${i}" ${nd('dsp')} data-df="span" data-di="${i}" inputmode="decimal" value="${esc(d.span || '')}" placeholder="e.g. 4000"></div>
         <div class="field"><label for="dld${i}">Test load (kg)</label><input id="dld${i}" data-df="load" data-di="${i}" inputmode="decimal" value="${esc(d.load || '')}" placeholder="e.g. 1250"></div></div>
-      <div class="grid2"><div class="field"><label for="dms${i}">Measured deflection (mm)</label><input id="dms${i}" data-df="meas" data-di="${i}" inputmode="decimal" value="${esc(d.meas || '')}" placeholder="e.g. 4,5"></div>
+      <div class="grid2"><div class="field"><label for="dms${i}">Measured deflection (mm)</label><input id="dms${i}" ${nd('dms')} data-df="meas" data-di="${i}" inputmode="decimal" value="${esc(d.meas || '')}" placeholder="e.g. 4,5"></div>
         <div class="field"><label for="drt${i}">Allowed</label><select id="drt${i}" data-df="ratio" data-di="${i}">${RATIOS.map(n => `<option value="${n}" ${Number(d.ratio || 600) === n ? 'selected' : ''}>Span ÷ ${n}</option>`).join('')}</select></div></div>
       <div id="dres${i}">${deflLine(d)}</div></div>`;
   }
@@ -1121,7 +1125,7 @@
               <option value="__new">+ New group…</option></select></div>`; })() : ''}
           ${isFallArrest(r) ? `<div class="grid2"><div class="field"><label for="hol${i}">Height of lift (m)</label><div style="position:relative"><input id="hol${i}" class="${S.needId === r.id && !r.hol ? 'need' : ''}" data-f="hol" value="${esc(r.hol || '')}" inputmode="decimal" placeholder="e.g. 10" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
           ${isSling(r) ? `<div class="grid2"><div class="field"><label for="ln${i}">Length (m)</label><div style="position:relative"><input id="ln${i}" class="${S.needId === r.id && !r.len ? 'need' : ''}" data-f="len" value="${esc(r.len || '')}" inputmode="decimal" placeholder="e.g. 3" style="padding-right:36px"><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:700;color:var(--muted);pointer-events:none">m</span></div></div><div></div></div>` : ''}
-          ${isBeam(r) ? deflBox(r, i) : ''}
+          ${isBeam(r) && !/beam\s*crawl/i.test(r.desc || '') ? deflBox(r, i, l) : ''}
           ${REG ? '' : isSignOnly(l) || (inspOnly(l) && flPlain(r)) ? signLine(l, r, i) : certLine(l, r, i)}
           <div class="field"><span style="font-size:12.5px;font-weight:600;color:var(--label)" id="stl${i}">Condition</span>
             <div class="row" role="group" aria-labelledby="stl${i}" style="gap:12px">
@@ -1461,7 +1465,7 @@
     for (const [src, key, link, what, label] of [['../crane/?embed=1', 'BCC', 'cr', 'Crane_hoist_reports', 'Crane / hoist reports…'], ['../mancage/?embed=1', 'BCM', 'mc', 'Man_cage_reports', 'Man cage reports…'], ['../pallettruck/?embed=1', 'BCP', 'pt', 'Pallet_truck_reports', 'Pallet truck reports…'], ['../tipper/?embed=1', 'BCT', 'tp', 'Hydraulic_tipper_reports', 'Hydraulic tipper reports…'], ['../mstacker/?embed=1', 'BCK', 'ms', 'Manual_stacker_reports', 'Manual stacker reports…']]){
       let t = null; try { say && say(label); t = await hiddenPage(src, w => w[key] && w.jspdf && w[key]); const ps = []; for (const r of mine(await t.reports(), link)) ps.push(pdfOf(await t.buildPdf(JSON.parse(JSON.stringify(r.state)))));
         if (ps.length) files.push(await onePdf(ps, `${what}_${safe(l.job) || 'job'}_${safe(l.customer)}_${l.date}.pdf`)); } catch(e){ console.error(e); } finally { if (t) t.done(); } }
-    return files;
+    return BC.oneReports(files, onePdf);   // one Reports file, not one per kind (rule: README "One reports file")
   }
   function mailText(l, files){
     const so = l.signoff || {}, c = so.card || {}, first = String(so.name || '').trim().split(/\s+/)[0] || '', tech = c.tech || l.tech || (S.profile && S.profile.name) || '';
@@ -1662,9 +1666,10 @@
       catch(e){ console.error(e); toast('Could not make the certificate'); } finally { b.disabled = false; b.textContent = old; } });
     app.querySelectorAll('[data-defladd]').forEach(b => b.onclick = () => { const r = l.rows[Number(b.dataset.defladd)]; r.defl = { span:'', load:'', meas:'', ratio:600 }; saveList(l); render(); const f = document.getElementById('dsp' + b.dataset.defladd); if (f) f.focus(); });
     app.querySelectorAll('[data-deflrm]').forEach(b => b.onclick = () => { delete l.rows[Number(b.dataset.deflrm)].defl; saveList(l); render(); });
-    app.querySelectorAll('[data-df]').forEach(inp => { inp.oninput = inp.onchange = () => { const i = Number(inp.dataset.di); const d = l.rows[i].defl || (l.rows[i].defl = {});
+    app.querySelectorAll('[data-df]').forEach(inp => { inp.oninput = inp.onchange = ev => { const i = Number(inp.dataset.di); const d = l.rows[i].defl || (l.rows[i].defl = { span:'', load:'', meas:'', ratio:600 });
       let v = inp.value; if (inp.dataset.df !== 'ratio'){ const c = v.replace(/[^\d.,]/g, ''); if (c !== v){ v = c; inp.value = c; } } else v = Number(v);
-      d[inp.dataset.df] = v; saveList(l); const o = document.getElementById('dres' + i); if (o) o.innerHTML = deflLine(d); }; });
+      d[inp.dataset.df] = v; saveList(l); const o = document.getElementById('dres' + i); if (o) o.innerHTML = deflLine(d);
+      if (ev && ev.type === 'change' && (unSafe(l, l.rows[i]) || (S.needId === l.rows[i].id && !needFor(l, l.rows[i]).length))) render(); }; });
     app.querySelectorAll('[data-cropen]').forEach(b => b.onclick = () => openCrane(Number(b.dataset.cropen), b.dataset.type));
     app.querySelectorAll('[data-mcopen]').forEach(b => b.onclick = () => openManCage(Number(b.dataset.mcopen)));
     app.querySelectorAll('[data-ptopen]').forEach(b => b.onclick = () => openPalletTruck(Number(b.dataset.ptopen), b.dataset.type));
@@ -1689,7 +1694,7 @@
       // a description that makes it a sling (or no longer one) shows / hides the length box
       if (['swl', 'len', 'hol'].includes(inp.dataset.f)) inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (unSafe(l, r) || S.needId === r.id) render(); };
       if (inp.dataset.f === 'fat') inp.onchange = () => render();
-      if (inp.dataset.f === 'desc') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (unSafe(l, r) || !!document.getElementById('ln' + i) !== isSling(r) || !!document.getElementById('hol' + i) !== isFallArrest(r) || !!document.getElementById('sz' + i) !== isEyeBolt(r)) render(); };
+      if (inp.dataset.f === 'desc') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i]; if (unSafe(l, r) || !!document.getElementById('ln' + i) !== isSling(r) || !!document.getElementById('hol' + i) !== isFallArrest(r) || !!document.getElementById('sz' + i) !== isEyeBolt(r) || (deflNeeded(l, r) && !document.getElementById('dms' + i)) || (!PAPER && !REG && !!app.querySelector(`[data-cropen="${i}"]`) !== isCrane(r))) render(); };
       if (inp.dataset.f === 'size') inp.onchange = () => { const i = Number(inp.closest('.item').dataset.i), r = l.rows[i];
         if (inp.value === '__other'){ const v = String(prompt('Thread size, e.g. M12 or 5/8"', r.size || '') || '').trim().toUpperCase(); r.size = v.replace(/^(\d+)$/, 'M$1'); }
         else r.size = inp.value; r.t = Date.now(); saveList(l); render(); };

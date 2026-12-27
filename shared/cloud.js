@@ -203,9 +203,12 @@ window.Cloud = api;
         c.parts[x.part || 0] = x.items || []; if ((x.builtAt || 0) > c.builtAt) c.builtAt = x.builtAt; });
       return Object.values(by).map(c => { c.items = Object.keys(c.parts).sort((a, b) => a - b).reduce((a, k) => a.concat(c.parts[k]), []); delete c.parts; return c; });
     };
+    // the clients' names, sites, contact, number and email for + Unplanned job on the phone (rule: README "Client details on the phone"): one document next to the register, written by Admin
+    api.getClients = async () => { const r = F.doc(fs, 'register', '~clients'); let d = null; try { d = await within(F.getDocFromServer(r), 8000); } catch (e) { try { d = await F.getDocFromCache(r); } catch (_) { return null; } } return d.exists() ? JSON.parse(JSON.stringify(d.data())) : { kind:'clients', list:[], at:0 }; };
+    api.putClients = async list => within(track(F.setDoc(F.doc(fs, 'register', '~clients'), { kind:'clients', list:JSON.parse(JSON.stringify(list)), at:Date.now() })), 30000);
     // replaces the shared copy with a new build: writes every client (in parts), removes documents no longer in it
     api.putRegister = async (clients, by) => {
-      const col = F.collection(fs, 'register'), at = Date.now(), keep = new Set(), writes = [];
+      const col = F.collection(fs, 'register'), at = Date.now(), keep = new Set(['~clients']), writes = [];
       clients.forEach(c => { const id = window.BC.regDocId(c.key); const PART = 700;
         for (let p = 0, i = 0; i === 0 || i < c.items.length; p++, i += PART){ const did = p ? id + '~' + p : id; keep.add(did);
           writes.push(['set', did, JSON.parse(JSON.stringify({ kind:'register', key:c.key, name:c.name, last:c.last, sites:c.sites, aka:c.aka || [], jobs:c.jobs, part:p, items:c.items.slice(i, i + PART), builtAt:at, builtBy:by || '' }))]); } });
@@ -218,7 +221,7 @@ window.Cloud = api;
       for (const grp of groups){ const b = F.writeBatch(fs);
         grp.forEach(([op, id, data]) => op === 'del' ? b.delete(F.doc(col, id)) : b.set(F.doc(col, id), data));
         await within(track(b.commit()), 30000); }
-      return { docs:keep.size, at };
+      return { docs:keep.size - 1, at };
     };
     // shares ONE client after a correction (rule: README "Client inventories – fast save"): writes only that client's parts and
     // removes its parts that are no longer needed – the other clients are not read or written again
