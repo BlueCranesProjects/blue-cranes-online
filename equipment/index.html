@@ -716,8 +716,10 @@
     if (it && it.cert && (!best || it.cert.date >= best.date) && !(best && best.list === it.cert.list && best.row === it.cert.row)) best = it.cert;
     if (it && it.cert && best && it.cert.list === best.list && it.cert.row === best.row) regSigns = (it.signs || []).filter(sg => sg.from !== l.id);
     if (!best) return { cert:null };
-    const used = new Set(regSigns.map(sg => sg.line)); let unsafe = regSigns.some(sg => sg.status === 'UNSAFE');
-    Object.values(S.lists).forEach(o => { if (!o || o.id === l.id) return; (o.rows || []).forEach(x => { if (x.sign && (x.sign.fl || isSignOnly(o)) && (x.status || x.sign.at === 'NF') && x.sign.list === best.list && x.sign.row === best.row){ used.add(x.sign.line); if (x.status === 'UNSAFE') unsafe = true; } }); });
+    // repaired or replaced since: an UNSAFE before that day no longer counts
+    const fixed = it && it.repair && it.repair.status !== 'UNSAFE' && it.repair.date ? String(it.repair.date) : '', old = d => !!fixed && String(d || '').slice(0, 10) <= fixed;
+    const used = new Set(regSigns.map(sg => sg.line)); let unsafe = regSigns.some(sg => sg.status === 'UNSAFE' && !old(sg.date));
+    Object.values(S.lists).forEach(o => { if (!o || o.id === l.id) return; (o.rows || []).forEach(x => { if (x.sign && (x.sign.fl || isSignOnly(o)) && (x.status || x.sign.at === 'NF') && x.sign.list === best.list && x.sign.row === best.row){ used.add(x.sign.line); if (x.status === 'UNSAFE' && !old(o.date)) unsafe = true; } }); });
     if (unsafe && best.kind === 'insp' && canCondemn(r)) return { cert:best, next:-1, full:false, none:true, condemned:true };
     const next = best.lines.findIndex((t, n) => !used.has(n));
     return { cert:best, next, full:best.lines.length > 0 && next < 0, none:!best.lines.length }; }
@@ -742,7 +744,9 @@
     if (f.full) return `<div class="certbar off"><span>⚠ All lines on certificate <b>${esc(f.cert.no)}</b> are signed – the next one is the load test</span></div>`;
     return `<div class="certbar"><span>✍ Sign <b>${esc(f.cert.lines[f.next])}</b> on certificate <b>${esc(f.cert.no)}</b> <span class="hint">(${f.cert.kind === 'lt' ? 'load test' : 'inspection'} ${esc(dmy(f.cert.date))})</span></span></div>`; }
   // signatures on a certificate's lines: from my own sign-existing jobs, or (in Admin) everybody's, given by Admin
-  function signsFor(l, r){ const out = {}; const k = l.id + '|' + r.id;
+  // a repair / replacement certificate starts clean (rule: README "Repair certificates say Safe"): only lines signed after the repair, on its first lines
+  function signsFor(l, r){ const all = signsFor0(l, r); if (!r.repaired) return all; const out = {}; Object.values(all).filter(sg => String(sg.date || '').slice(0, 10) > String(r.repaired).slice(0, 10)).sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach((sg, n) => { out[n] = Object.assign({}, sg, { line:n }); }); return out; }
+  function signsFor0(l, r){ const out = {}; const k = l.id + '|' + r.id;
     if (S.signExt) (S.signExt[k] || []).forEach(sg => { out[sg.line] = sg; });
     else Object.values(S.lists).forEach(o => { (o.rows || []).forEach(x => { if (x.sign && (x.sign.fl || isSignOnly(o)) && (x.status || x.sign.at === 'NF') && x.sign.list === l.id && x.sign.row === r.id)
       out[x.sign.line] = { line:x.sign.line, date:o.date, name:o.tech || (S.profile && S.profile.name) || '', sig:(S.profile && S.profile.signature) || '', job:o.job || '', status:x.status || 'NF', reason:x.reason || '' }; }); });

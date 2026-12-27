@@ -142,6 +142,12 @@
   .dafa{border:0;background:none;color:var(--navy);font:inherit;font-size:14px;font-weight:700;text-decoration:underline;cursor:pointer;padding:8px 0}
   .dax{border:0;background:none;color:var(--bad);font-size:17px;width:40px;height:40px;cursor:pointer;flex:none}
   .dad{border-top:1px solid var(--line);padding-top:10px}.dad summary{cursor:pointer;font-weight:700;color:var(--navyDeep);min-height:32px}.dad .dam{margin-top:6px}
+  /* the history timeline */
+  .tl{position:relative;padding-left:26px} .tl::before{content:'';position:absolute;left:8px;top:6px;bottom:10px;width:3px;border-radius:2px;background:#D5DCE9}
+  .tly{font-size:17px;font-weight:800;color:var(--navyDeep);margin:12px 0 2px} .tl>.tly:first-child{margin-top:0}
+  .tli{position:relative;padding:8px 0 14px} .tld{position:absolute;left:-25px;top:12px;width:12px;height:12px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1.5px #B9C3D6} .tlt{font-size:13.5px;font-weight:700;color:var(--navyDeep)} .tlb{margin-top:2px;min-width:0}
+  .tlx{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px} .tlc{margin-top:8px} .tlc summary{cursor:pointer;font-weight:700;color:var(--navyDeep);padding:8px 0;min-height:36px}
+  .tll{margin-top:4px} .tll>div{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line)} .tll>div>span:first-child{flex:1 1 200px;min-width:0} .tll .tlx{margin-top:0}
 </style>
 </head>
 <body>
@@ -590,6 +596,9 @@
   const rpCore = j => String(j || '').toUpperCase().replace(/\s+/g, '').replace(/^C(?=\d)/, ''), rpKey = rp => rpCore(rp.job) || 'D' + rp.date;
   const noTail = no => { const m = /\/(\d+)\s*$/.exec(String(no || '')); return m ? Number(m[1]) : 0; };
   function numberRepairs(doc, prev){ const max = {}, up1 = (k, n) => { if (k && n > (max[k] || 0)) max[k] = n; }, P = (prev && prev.items) || {};
+    // repaired again on another job and day: the earlier repair stays in the history (e.past); the same job or the same day is a correction and simply replaces it (rule: README "Client history – timeline")
+    Object.entries(doc.items || {}).forEach(([k, e]) => { const o = P[k]; if (!e || !o) return; const past = (o.past || []).slice(), a = o.repair, b = e.repair; if (a && a.date && b && b.date && b.date > a.date && rpCore(a.job) && rpCore(b.job) && rpCore(a.job) !== rpCore(b.job)) past.push(a); if (past.length) doc.items[k] = Object.assign({}, e, { past }); });
+    [doc, prev].concat(Object.values(S.regEditDocs || {}).filter(d => d && d.key !== doc.key)).forEach(d => Object.values((d && d.items) || {}).forEach(e => ((e && e.past) || []).forEach(r => { if (r.n) up1(r.nj, r.n); })));
     const ents = Object.entries(doc.items || {}).filter(([, e]) => e && e.repair && e.repair.date && !e.del), when = ([k, e]) => (P[k] && P[k].repair && P[k].at) || e.at || 0;
     const put = (k, e, x) => { doc.items[k] = Object.assign({}, e, { repair:Object.assign({}, e.repair, x) }); up1(x.nj, x.n); };
     ents.forEach(([k, e]) => { const o = P[k] && P[k].repair, kk = rpKey(e.repair); if (e.repair.n && e.repair.nj === kk) up1(kk, e.repair.n); else if (o && o.n && o.nj === kk) put(k, e, { n:o.n, nj:kk }); });
@@ -724,16 +733,19 @@
         const h = S._repc[key].filter(r => repNoKey(r.state.f.docno) === no).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0]; if (h){ found.set(no, { rk, state:h.state }); break; } } } };
     await look(); if (found.size < nos.length){ const kinds = new Set(nos.filter(no => !found.has(no)).map(no => repKind(no)[1])); Object.keys(S._repc).forEach(k => { if (kinds.has(k.split(':')[1])) delete S._repc[k]; }); await look(); }   // fetched earlier: look again for newly sent reports
     return found; }
-  async function regReport(it, btn){ const rk = repKind(it.report); if (!rk) return; const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
+  async function regReport(it, btn, view){ const rk = repKind(it.report); if (!rk) return; const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
     try { const want = repNoKey(it.report), hit = (await findReports([it.report])).get(want);
       if (!hit){ toast('Report ' + it.report + ' was not found – the technician\'s phone may not have sent it yet'); return; }
       const t = await hiddenTool(rk[2], w => w[rk[3]] && w.jspdf && w[rk[3]]);
       try { const a = await t.api.buildPdf(JSON.parse(JSON.stringify(hit.state))); const blob = new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' });
+        if (view) return viewFile({ blob, name:a.name || (rk[4] + '_' + want + '.pdf'), type:'application/pdf' });
         BC.saveFile(blob, a.name || (rk[4] + '_' + want + '.pdf'), 'application/pdf'); toast('Report ' + it.report + ' downloaded'); } finally { t.done(); } }
     catch(e){ console.error(e); toast('Could not make the report' + (e && e.message ? ' (' + e.message + ')' : '')); }
     finally { if (btn){ btn.disabled = false; btn.textContent = old; } } }
   // a client's items (c given): a repaired / replaced item that is now Safe gets its repair certificate (rule: README "Client inventories – after repairs")
-  async function currentCerts(items, title, btn, c){ const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
+  // a file opened in the app, page by page, with ⬇ Save
+  const viewFile = file => BC.viewPdf(file.blob, file.name, { save:() => { if (isPhone()) phoneFiles([file]); else { dlFile(file); toast('Saved to Downloads'); } } });
+  async function currentCerts(items, title, btn, c, view){ const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
     try { if (!S.regSrc) await buildReg(true);
       const groups = new Map(); let missing = 0; const rps = c ? items.filter(it => it.repair && it.repair.date && it.status === 'SAFE') : [];
       items.forEach(it => { if (!it.cert || rps.includes(it)) return; const x = S.regSrc && S.regSrc.get(it.cert.list); if (!x){ missing++; return; } if (!groups.has(x)) groups.set(x, []); groups.get(x).push(it.cert.row); });
@@ -753,7 +765,7 @@
         all.sort((a, b) => String(a.no).localeCompare(String(b.no), 'en', { numeric:true }));
         const f = await t.api.mergeCerts(first, all); if (!f) return;
         const file = { name:`Certificates_${String(title).replace(/[^\w.-]+/g, '_')}.pdf`, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), type:'application/pdf' };
-        if (isPhone()) return phoneFiles([file]); dlFile(file); toast(all.length + (all.length === 1 ? ' certificate' : ' certificates') + (missing ? ` (${missing} not found – press ↻ Refresh)` : ''));
+        if (view) return viewFile(file); if (isPhone()) return phoneFiles([file]); dlFile(file); toast(all.length + (all.length === 1 ? ' certificate' : ' certificates') + (missing ? ` (${missing} not found – press ↻ Refresh)` : ''));
       } finally { t.done(); if (fk) fk.done(); } }
     catch(e){ console.error(e); toast('Could not make the certificates: ' + (e && e.message || e)); }
     finally { if (btn){ btn.disabled = false; btn.textContent = old; } } }
@@ -785,19 +797,35 @@
   const histRes = st => st === 'SAFE' ? '<span class="pill ok">Safe</span>' : st === 'UNSAFE' ? '<span class="pill bad">Unsafe</span>' : st === 'REFURB' ? '<span class="pill">Refurbish</span>' : '<span class="pill" style="background:#EEF2F7;color:var(--navy)">Not found</span>';
   async function histReady(btn){ if (S.regSrc) return true; const old = btn ? btn.textContent : ''; if (btn){ btn.disabled = true; btn.textContent = 'Working…'; }
     try { await buildReg(true); } finally { if (btn){ btn.disabled = false; btn.textContent = old; } } if (!S.regSrc){ toast('Could not collect the jobs – try again'); return false; } return true; }
-  async function itemHist(c, it, btn){ if (!(await histReady(btn))) return;
-    const keys = new Set([it.k]); [it.serial, it.repair && it.repair.oldNo].forEach(sn => { if (String(sn || '').trim()) keys.add('S:' + up(sn)); });
-    const rows = [];
-    histJobs(c).forEach(x => { const r = (x.list.rows || []).find(y => y && (y.serial || y.desc) && keys.has(BC.regItemKey(y))); if (!r) return;
+  // the item on a job; the same number on two kinds of item: the one of its own kind
+  const histRow = (list, it, keys) => { const m = (list.rows || []).filter(y => y && (y.serial || y.desc) && keys.has(BC.regItemKey(y))); return m.length > 1 ? m.find(y => BC.stdGroupOf(y.desc || '', S.descCfg || BC.descCached()) === BC.stdGroupOf(it.desc || '', S.descCfg || BC.descCached())) || m[0] : m[0]; };
+  // every repair / replacement of a client, also the earlier ones: { k, it, rp, no = the item no after it, cert = the item's certificate at that time }
+  function histRepairs(c, only){ const out = [], jobs = histJobs(c), items = ((S.regEditDocs || {})[c.key] || {}).items || {};
+    c.items.forEach(it => { if (only && it !== only) return; const e = items[it.k], l = ((e && e.past) || []).concat(e && e.repair && e.repair.date && !e.del ? [e.repair] : []); if (!l.length) return;
+      const keys = histKeys(c, it); l.forEach((rp, n) => { const no = n < l.length - 1 ? (l.slice(n + 1).find(x => x.oldNo) || {}).oldNo || it.serial : it.serial; let cert = null;
+        for (const x of jobs){ if (String(x.list.date || '') > rp.date || !x.certs) continue; const r = histRow(x.list, it, keys), ci = r && x.certs.get(r.id); if (ci){ cert = ci; break; } }
+        out.push({ k:it.k, it, rp, no, cert }); }); }); return out; }
+  const histKeys = (c, it) => { const e = (((S.regEditDocs || {})[c.key] || {}).items || {})[it.k] || {}, keys = new Set([it.k, it.k.replace(/~\d+$/, '')]); [it.serial].concat((e.past || []).concat(e.repair || []).map(r => r.oldNo)).forEach(sn => { if (String(sn || '').trim()) keys.add('S:' + up(sn)); }); return keys; };
+  // the timeline (rule: README "Client history – timeline"): newest first, a dot per event, the year above its first event
+  const TLC = { ok:'var(--ok)', bad:'var(--bad)', rp:'#C98A00', no:'#8A94A8' };
+  function timeline(rows){ let yr = ''; return '<div class="tl">' + rows.map(r => { const y = String(r.date || '').slice(0, 4), h = y !== yr ? `<div class="tly">${esc(y || '–')}</div>` : ''; yr = y; return h + `<div class="tli"><span class="tld" style="background:${TLC[r.dot] || TLC.no}"></span><div class="tlt">${esc(niceDate(r.date))}</div><div class="tlb">${r.html}</div></div>`; }).join('') + '</div>'; }
+  const tlBtn = (attr, label) => `<button class="x" ${attr} style="border-color:var(--navy);color:var(--navyDeep)">${label}</button>`, dotOf = st => st === 'SAFE' ? 'ok' : st === 'UNSAFE' ? 'bad' : 'no';
+  const rpLine = h => { const W = BC.rpWords(h.it.desc); return `<b>${BC.isNoRepair(h.it.desc) ? '🔁' : '🔧'} ${W.did}</b>${h.rp.oldNo ? ' – was item no ' + esc(h.rp.oldNo) : ''}${h.rp.job ? ' · job ' + esc(h.rp.job) : ''}${h.rp.byName ? ' · ' + esc(h.rp.byName) : ''}`; };
+  function wireHist(m, c, H){ m.querySelectorAll('[data-hrpc]').forEach(b => b.onclick = () => { const h = H[Number(b.dataset.hrpc)]; if (h) repairCert(c, h.it, b, h); });
+    m.querySelectorAll('[data-h1]').forEach(b => b.onclick = () => { const [list, row] = b.dataset.h1.split('|'), x = S.regSrc.get(list), ci = x && x.certs && [...x.certs.values()].find(y => String(y.row) === row); if (!ci) return toast('This certificate was not found – press ↻ Refresh and try again'); currentCerts([{ cert:ci }], c.name + '_' + String(ci.no).replace('/', '-'), b, null, true); });
+    m.querySelectorAll('[data-h1r]').forEach(b => b.onclick = () => regReport({ report:b.dataset.h1r }, b, true)); }
+  const certBtn = ci => tlBtn(`data-h1="${esc(ci.list + '|' + ci.row)}"`, `📄 ${esc(ci.no)} <span class="hint">${ci.kind === 'lt' ? 'load test' : 'inspection'}</span>`);
+  async function itemHist(c, it, btn){ if (!(await histReady(btn))) return; const keys = histKeys(c, it), rows = [], H = histRepairs(c, it);
+    histJobs(c).forEach(x => { const r = histRow(x.list, it, keys); if (!r) return;
       if (!r.status && !histDone(x)) return;   // on a job still busy, without a result yet
-      const ci = x.certs && x.certs.get(r.id);
-      rows.push({ date:String(x.list.date || ''), html:`${histRes(r.status)} <b>${esc(histTask(x))}</b>${x.list.job ? ' · job ' + esc(x.list.job) : ''}${x.tech ? ' · ' + esc(x.tech) : ''}
-        ${r.status === 'UNSAFE' && r.reason ? `<div class="rbad">${esc(r.reason)}</div>` : ''}<div class="hint">${[r.report && r.report.no ? 'Report ' + esc(r.report.no) : '', ci ? '📄 Certificate ' + esc(ci.no) + (ci.kind === 'lt' ? ' (load test)' : ' (inspection)') : '', r.sign && r.sign.label ? '✍ ' + esc(r.sign.label) + (r.sign.no ? ' on ' + esc(r.sign.no) : '') : '', up(r.serial) && up(r.serial) !== up(it.serial) ? 'as item no ' + esc(r.serial) : ''].filter(Boolean).join(' · ')}</div>` }); });
-    const e = ((S.regEditDocs[c.key] || {}).items || {})[it.k];
-    if (e && e.repair && e.repair.date){ const W = BC.rpWords(it.desc); rows.push({ date:e.repair.date, html:`${histRes(e.repair.status)} <b>${W.title.split(' ')[0]} ${W.did}</b>${e.repair.oldNo ? ' ' + esc(e.repair.oldNo) : ''}${e.repair.oldMake ? ' (was ' + esc(e.repair.oldMake) + ')' : ''}${e.repair.job ? ' · job ' + esc(e.repair.job) : ''}${e.repair.byName ? ' · ' + esc(e.repair.byName) : ''}${e.repair.status === 'UNSAFE' && e.repair.reason ? `<div class="rbad">${esc(e.repair.reason)}</div>` : ''}<div class="hint">Set by ${esc(e.name || 'the office')}</div>` }); }
-    if (e && (e.add || Object.keys(e.set || {}).length)) rows.push({ date:BC.dayOf(e.at), html:`<b>${e.add ? '＋ Added to the list' : '✎ Corrected'}</b> by ${esc(e.name || 'the office')}${!e.add ? `<div class="hint">${Object.entries(e.set || {}).map(([f, v]) => esc(({ serial:'Item no', desc:'Description', make:'Manufacturer', swl:'SWL', loc:'Location', len:'Length', hol:'Height of lift', site:'Site', size:'Size' })[f] || f) + ': ' + esc(v || '–')).join(' · ')}</div>` : ''}` });
-    rows.sort((a, b) => b.date.localeCompare(a.date));
-    histBox('🕘 ' + esc(it.serial || '–') + ' · ' + esc(it.desc), rows.length ? `<div class="hint" style="margin-bottom:6px">Newest first – every job of ${esc(c.name)} that listed this item, and the office's changes.</div>` + rows.map(r => `<div style="display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)"><b style="flex:0 0 108px;color:var(--navyDeep)">${esc(niceDate(r.date))}</b><div style="flex:1;min-width:0">${r.html}</div></div>`).join('') : '<div class="hint">No jobs with this item yet.</div>'); }
+      const ci = x.certs && x.certs.get(r.id), sx = r.sign && S.regSrc.get(r.sign.list), si = sx && sx.certs && sx.certs.get(r.sign.row);   // an inspection signed on an existing certificate: that certificate
+      const bt = [ci ? certBtn(ci) : si ? certBtn(si) : '', r.report && r.report.no && repKind(r.report.no) ? tlBtn(`data-h1r="${esc(r.report.no)}"`, '📋 Report ' + esc(r.report.no)) : ''].filter(Boolean).join('');
+      rows.push({ date:String(x.list.date || ''), dot:dotOf(r.status), html:`${histRes(r.status)} <b>${esc(histTask(x))}</b>${x.list.job ? ' · job ' + esc(x.list.job) : ''}${x.tech ? ' · ' + esc(x.tech) : ''}
+        ${r.status === 'UNSAFE' && r.reason ? `<div class="rbad">${esc(r.reason)}</div>` : ''}${r.sign && r.sign.label ? `<div class="hint">✍ ${esc(r.sign.label)}${r.sign.no ? ' signed on ' + esc(r.sign.no) : ''}</div>` : ''}${bt ? `<div class="tlx">${bt}</div>` : ''}` }); });
+    H.forEach((h, n) => rows.push({ date:h.rp.date, rp:1, dot:h.rp.status === 'UNSAFE' ? 'bad' : 'rp', html:`${histRes(h.rp.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE')} ${rpLine(h)}${h.rp.status === 'UNSAFE' && h.rp.reason ? `<div class="rbad">${esc(h.rp.reason)}</div>` : ''}${h.rp.status !== 'UNSAFE' ? `<div class="tlx">${tlBtn(`data-hrpc="${n}"`, '📄 ' + BC.rpWords(it.desc).cert)}</div>` : ''}` }));
+    const e = ((S.regEditDocs[c.key] || {}).items || {})[it.k]; if (e && e.add && !rows.length) rows.push({ date:BC.dayOf(e.at), dot:'no', html:'<b>＋ Added to the list</b>' });   // the office's corrections are not history (user, 27 Dec)
+    rows.sort((a, b) => b.date.localeCompare(a.date) || (b.rp || 0) - (a.rp || 0));
+    const m = histBox('🕘 ' + esc(it.serial || '–') + ' · ' + esc(it.desc), rows.length ? '<div class="hint" style="margin-bottom:6px">Newest first. Tap a certificate or report to open it.</div>' + timeline(rows) : '<div class="hint">No jobs with this item yet.</div>'); wireHist(m, c, H); }
   // 🖨 the client's list as it is now (rule: README "Client inventories – updated inventory PDF")
   async function regInvPdf(c, site, ip){ const old = ip.innerHTML; ip.disabled = true; ip.textContent = 'Making PDF…';
       try { const rows = c.items.filter(it => (!site || it.site === site) && !it.nf).slice().sort(regSort).map((it, i) => { const rp = it.repair && it.repair.date && it.status !== 'UNSAFE' ? it.repair : null;
@@ -813,18 +841,21 @@
       finally { ip.disabled = false; ip.innerHTML = old; } }
   async function clientHist(c, site, btn){ if (!(await histReady(btn))) return;
     const jobs = histJobs(c).filter(x => !site || String(x.list.location || x.list.site || '') === site);
-    // repairs and replacements done after a job (rule: README "Client inventories – current reports and history"): one line per repair date and job, among the jobs by date
-    const rps = new Map(); c.items.filter(it => it.repair && it.repair.date && (!site || it.site === site)).forEach(it => { const k = it.repair.date + '|' + (it.repair.job || ''); if (!rps.has(k)) rps.set(k, { date:it.repair.date, job:it.repair.job || '', by:it.repair.byName || '', items:[] }); rps.get(k).items.push(it); });
-    const rpHtml = g => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;gap:12px;flex-wrap:wrap"><b style="flex:0 0 108px;color:var(--navyDeep)">${esc(niceDate(g.date))}</b><div style="flex:1;min-width:200px"><b>🔧 Repairs</b>${g.job ? ' · job ' + esc(g.job) : ''}${g.by ? ' · ' + esc(g.by) : ''}
-        <div class="hint">${g.items.length} item${g.items.length === 1 ? '' : 's'}: ${g.items.map(it => esc((it.serial || it.desc || '') + ' ' + BC.rpWords(it.desc).did.toLowerCase() + (it.status === 'UNSAFE' ? ' – still unsafe' : ''))).join(' · ')}</div></div></div>
-        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;padding-left:120px"><button class="x" data-hupd="1" style="border-color:var(--navy);color:var(--navyDeep)">🖨 Updated inventory</button>${g.items.filter(it => it.status === 'SAFE').map(it => `<button class="x" data-hrpc="${esc(it.k)}" style="border-color:var(--navy);color:var(--navyDeep)">📄 ${BC.isNoRepair(it.desc) ? 'Replacement' : 'Repair'} cert ${esc(it.serial || '')}</button>`).join('')}</div></div>`;
-    const all = jobs.map(x => ({ d:x.list.date || '', x })).concat([...rps.values()].map(g => ({ d:g.date, g, rp:1 }))).sort((a, b) => String(b.d).localeCompare(String(a.d)) || (b.rp || 0) - (a.rp || 0));
-    const body = all.length ? `<div class="hint" style="margin-bottom:6px">Newest first – every job saved for ${esc(c.name)}${site ? ' at ' + esc(site) : ''}, and the repairs done since. The files are made again from the saved job.</div>` + all.map(({ x, g }) => { if (g) return rpHtml(g); const l = x.list, rs = (l.rows || []).filter(r => r && (r.serial || r.desc));
-        const n = s => rs.filter(r => r.status === s).length, nf = histDone(x) ? rs.filter(r => !r.status).length : 0, nc = x.certs ? rs.filter(r => x.certs.get(r.id)).length : 0, nr = rs.filter(r => r.report && r.report.no && repKind(r.report.no)).length;
-        return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;gap:12px;flex-wrap:wrap"><b style="flex:0 0 108px;color:var(--navyDeep)">${esc(niceDate(l.date))}</b><div style="flex:1;min-width:200px"><b>${esc(histTask(x))}</b>${l.job ? ' · job ' + esc(l.job) : ''}${x.tech ? ' · ' + esc(x.tech) : ''}${l.location ? ' · ' + esc(l.location) : ''}
-          <div class="hint">${rs.length} items: ${n('SAFE')} Safe · ${n('UNSAFE')} Unsafe${nf ? ' · ' + nf + ' Not found' : ''}${!histDone(x) ? ' · <b>not signed off yet</b>' : ''}</div></div></div>
-          <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;padding-left:120px"><button class="x" data-hinv="${esc(l.id)}" style="border-color:var(--navy);color:var(--navyDeep)">⬇ Inventory</button>${nc ? `<button class="x" data-hcert="${esc(l.id)}" style="border-color:var(--navy);color:var(--navyDeep)">📄 Certificates (${nc})</button>` : ''}${nr ? `<button class="x" data-hrep="${esc(l.id)}" style="border-color:var(--navy);color:var(--navyDeep)">📋 Reports (${nr})</button>` : ''}</div></div>`; }).join('')
-      : '<div class="hint">No saved jobs for this client yet.</div>';
+    // repairs and replacements done after a job: one event per repair date and job, among the jobs by date
+    const H = histRepairs(c).filter(h => !site || h.it.site === site), rps = new Map(); H.forEach((h, n) => { const k = h.rp.date + '|' + (h.rp.job || ''); if (!rps.has(k)) rps.set(k, { date:h.rp.date, job:h.rp.job || '', by:h.rp.byName || '', l:[] }); rps.get(k).l.push([h, n]); });
+    const lines = l => `<div class="tll">${l.map(([a, b]) => `<div><span>${a}</span><span class="tlx">${b}</span></div>`).join('')}</div>`;
+    const rpHtml = g => `<b>🔧 Repairs</b>${g.job ? ' · job ' + esc(g.job) : ''}${g.by ? ' · ' + esc(g.by) : ''}<div class="tlx">${tlBtn('data-hupd="1"', '🖨 Updated inventory')}</div>
+        ${lines(g.l.map(([h, n]) => [`${histRes(h.rp.status === 'UNSAFE' ? 'UNSAFE' : 'SAFE')} <b>${esc(h.no || h.it.desc)}</b> ${BC.rpWords(h.it.desc).did.toLowerCase()} <span class="hint">${esc(h.no ? h.it.desc : '')}${h.rp.oldNo ? ' · was ' + esc(h.rp.oldNo) : ''}</span>`, h.rp.status === 'UNSAFE' ? '' : tlBtn(`data-hrpc="${n}"`, `📄 ${BC.isNoRepair(h.it.desc) ? 'Replacement' : 'Repair'} cert ${esc(h.no || '')}`)]))}`;
+    const all = jobs.map(x => ({ date:x.list.date || '', x })).concat([...rps.values()].map(g => ({ date:g.date, g, rp:1 }))).sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.rp || 0) - (a.rp || 0));
+    all.forEach(o => { if (o.g){ o.dot = 'rp'; o.html = rpHtml(o.g); return; } const x = o.x, l = x.list, rs = (l.rows || []).filter(r => r && (r.serial || r.desc));
+      const n = s => rs.filter(r => r.status === s).length, nf = histDone(x) ? rs.filter(r => !r.status).length : 0, own = r => x.certs && x.certs.get(r.id), nc = rs.filter(own).length,
+        signed = r => { const sx = r.sign && S.regSrc.get(r.sign.list); return sx && sx.certs && sx.certs.get(r.sign.row); }, wc = rs.map(r => [r, own(r) || signed(r)]).filter(y => y[1]), nr = rs.filter(r => r.report && r.report.no && repKind(r.report.no)).length;
+      o.dot = !histDone(x) ? 'no' : n('UNSAFE') ? 'bad' : 'ok';
+      o.html = `<b>${esc(histTask(x))}</b>${l.job ? ' · job ' + esc(l.job) : ''}${x.tech ? ' · ' + esc(x.tech) : ''}${l.location ? ' · ' + esc(l.location) : ''}
+          <div class="hint">${rs.length} items: ${n('SAFE')} Safe · ${n('UNSAFE')} Unsafe${nf ? ' · ' + nf + ' Not found' : ''}${!histDone(x) ? ' · <b>not signed off yet</b>' : ''}</div>
+          <div class="tlx">${tlBtn(`data-hinv="${esc(l.id)}"`, '⬇ Inventory')}${nc ? tlBtn(`data-hcert="${esc(l.id)}"`, `⬇ All certificates (${nc})`) : ''}${nr ? tlBtn(`data-hrep="${esc(l.id)}"`, `📋 Reports (${nr})`) : ''}</div>
+          ${wc.length ? `<details class="tlc"><summary>Each certificate (${wc.length})</summary>${lines(wc.map(([r, ci]) => [`${histRes(r.status)} <b>${esc(r.serial || '–')}</b> <span class="hint">${esc(r.desc || '')}</span>`, certBtn(ci)]))}</details>` : ''}`; });
+    const body = all.length ? `<div class="hint" style="margin-bottom:6px">Newest first – every job of ${esc(c.name)}${site ? ' at ' + esc(site) : ''}, and the repairs done since. Open a job to see each certificate.</div>` + timeline(all) : '<div class="hint">No saved jobs for this client yet.</div>';
     const m = histBox('🕘 History – ' + esc(c.name), body);
     const xOf = id => S.regSrc.get(id), nameOf_ = x => c.name + '_' + (x.list.job || x.list.date || '');
     m.querySelectorAll('[data-hinv]').forEach(b => b.onclick = async () => { const x = xOf(b.dataset.hinv); if (!x) return; const old = b.textContent; b.disabled = true; b.textContent = 'Working…';
@@ -832,7 +863,7 @@
           const file = { name:f.name, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:f.type || 'application/pdf' }), type:f.type || 'application/pdf' }; if (isPhone()) phoneFiles([file]); else dlFile(file); } finally { t.done(); } }
       catch(e){ console.error(e); toast('Could not make the inventory'); } finally { b.disabled = false; b.textContent = old; } });
     m.querySelectorAll('[data-hupd]').forEach(b => b.onclick = () => regInvPdf(c, site, b));
-    m.querySelectorAll('[data-hrpc]').forEach(b => b.onclick = () => { const it = c.items.find(i => i.k === b.dataset.hrpc); if (it) repairCert(c, it, b); });
+    wireHist(m, c, H);
     m.querySelectorAll('[data-hcert]').forEach(b => b.onclick = () => { const x = xOf(b.dataset.hcert); if (!x) return; currentCerts((x.list.rows || []).map(r => ({ cert:x.certs && x.certs.get(r.id) })).filter(it => it.cert), nameOf_(x), b); });
     m.querySelectorAll('[data-hrep]').forEach(b => b.onclick = () => { const x = xOf(b.dataset.hrep); if (!x) return; currentReports((x.list.rows || []).map(r => ({ report:(r.report && r.report.no) || '' })), nameOf_(x), b); }); }
   function regCert(it){ const c = it.cert, i = it.insp; let h = '';
@@ -935,12 +966,12 @@
         <div class="field" style="flex:1;min-width:170px"><label for="rpBy">${W.by}</label><select id="rpBy"><option value="">–</option>${techs.map(u => `<option value="${esc(u.uid)}" ${r.by === u.uid ? 'selected' : ''}>${esc(u.name)}${u.lmi ? ' – LMI ' + esc(u.lmi) : ''}${u.sig ? '' : ' – no signature saved'}</option>`).join('')}</select></div></div></div>`; }
   // the repaired item's certificate: from the item's last certificate (or the item itself), dated the repair date, in the repairer's name
   // the repaired / replaced item's certificate source: its last certificate's job (or the item alone), one row SAFE on the repair date, in the repairer's name
-  async function repairSrc(c, it){ const rp = it.repair; if (!S.regSrc) await buildReg(true);
+  async function repairSrc(c, it0, rp0, cert0){ const it = rp0 ? Object.assign({}, it0, { repair:rp0, cert:cert0 || null }) : it0; const rp = it.repair; if (!S.regSrc) await buildReg(true);
       const x = it.cert && S.regSrc && S.regSrc.get(it.cert.list); let l, row;
       if (x){ l = stampJob(JSON.parse(JSON.stringify(x.list))); row = JSON.parse(JSON.stringify((l.rows || []).find(r => r.id === it.cert.row) || (l.rows || [])[it.cert.row] || {})); }
       else { l = { customer:c.name, location:it.site || '', rows:[] }; row = {}; }
       ['serial', 'desc', 'make', 'swl', 'len', 'hol', 'loc', 'size'].forEach(f => { if (it[f] != null && it[f] !== '') row[f] = it[f]; });
-      ['cr', 'mc', 'fl', 'pt', 'tp', 'ms', 'report', 'nf', 'noCert', 'refurb'].forEach(f => delete row[f]);
+      ['cr', 'mc', 'fl', 'pt', 'tp', 'ms', 'report', 'nf', 'noCert', 'refurb', 'sign', 'hasCert', 'cno'].forEach(f => delete row[f]);
       Object.assign(row, { id:row.id || 'rp1', status:'SAFE', reason:'', at:rp.date, t:Date.now(), repaired:rp.date });
       if (!row.prevTest && it.cert && it.cert.kind === 'lt' && it.cert.date){ const [yy, mm, dd] = it.cert.date.split('-'); row.prevTest = dd + '/' + mm + '/' + yy; }   // the test before the repair
       { let n = rp.n && rp.nj === rpKey(rp) ? rp.n : 0;   // repaired before the numbers were kept: the order they were saved in
@@ -953,13 +984,13 @@
       const tech = { name:(rec && rec.name) || (prof && prof.name) || rp.byName || (u && u.name) || '', signature:(rec && rec.sig) || (prof && prof.signature) || (own && own.sig) || '', lmi:rec ? String(rec.lmi || '').trim() : u ? lmiFor(u.email) : '' }; l.tech = tech.name; l.techLmi = tech.lmi;
       const ut = u ? await utFor(u.uid, l, null) : null;
       return { l, row, tech, ut }; }
-  async function repairCert(c, it, btn){ const rp = it.repair; if (!rp || it.status !== 'SAFE') return; const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
-    try { const { l, row, tech, ut } = await repairSrc(c, it);
+  async function repairCert(c, it, btn, h){ const rp = h ? h.rp : it.repair; if (!rp || (h ? rp.status === 'UNSAFE' : it.status !== 'SAFE')) return; const old = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
+    try { const { l, row, tech, ut } = h ? await repairSrc(c, Object.assign({}, it, { serial:h.no || it.serial }), rp, h.cert) : await repairSrc(c, it);
       const t = await hiddenTool('../equipment/?embed=1', w => w.BCE && w.jspdf && w.BCE);
       try { const parts = await t.api.itemCertParts(l, tech, ut, [row.id]); if (!parts || !parts.length){ toast('This item has no certificate'); return; }
         const f = await t.api.mergeCerts(l, parts); if (!f) return;
         const file = { name:`Certificate_${String(c.name + '_' + (it.serial || it.desc || 'item') + '_' + BC.rpWords(it.desc).file + '_' + rp.date).replace(/[^\w.-]+/g, '_')}.pdf`, blob:new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:'application/pdf' }), type:'application/pdf' };
-        if (isPhone()) return phoneFiles([file]); dlFile(file); toast('Certificate ' + BC.rpWords(it.desc).after + (tech.name && !tech.signature ? ' – ' + tech.name + ' has no signature saved' : '')); } finally { t.done(); } }
+        if (h) return viewFile(file); if (isPhone()) return phoneFiles([file]); dlFile(file); toast('Certificate ' + BC.rpWords(it.desc).after + (tech.name && !tech.signature ? ' – ' + tech.name + ' has no signature saved' : '')); } finally { t.done(); } }
     catch(e){ console.error(e); toast('Could not make the certificate: ' + (e && e.message || e)); }
     finally { btn.disabled = false; btn.textContent = old; } }
   // 🧹 Tidy descriptions (rule: README "Standard descriptions"): before → after for every item that is not standard yet; the office ticks what to change
@@ -1051,7 +1082,7 @@
       ${items.map(it => `<tr${S.regEd && S.regEd.k === it.k ? ' style="background:#E8EFFA"' : ''}${it.status === 'UNSAFE' ? ' style="color:var(--bad)"' : ''}><td style="font-weight:800;white-space:nowrap">${esc(it.serial) || '–'}</td><td>${esc(it.desc)}${it.size ? ' ' + esc(it.size) : ''}<div class="hint">${esc([it.loc, c.sites.length > 1 ? it.site : ''].filter(Boolean).join(' · '))}${len(it)}</div>${it.edit ? `<div class="hint" style="color:var(--navy)">${it.edit.add ? '＋ Added' : '✎ Corrected'} by ${esc(it.edit.name || 'the office')} · ${esc(niceDate(BC.dayOf(it.edit.at)))}</div>` : ''}</td><td>${esc(it.make)}</td>
         <td style="white-space:nowrap">${esc(tonText(it.swl))}</td><td>${regRes(it)}${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}${it.report ? `<div class="hint">Report ${esc(it.report)}</div>` : ''}${regCert(it)}</td>
         <td>${it.job ? esc(it.job) : it.src === 'office' ? '<span class="hint">From the office</span>' : it.src === 'admin' ? '<span class="hint">Added by the office</span>' : '–'}${it.date ? `<div class="hint">${esc(niceDate(it.date))}${it.tech ? ' · ' + esc(it.tech) : ''}</div>` : ''}</td>
-        <td><div style="display:flex;flex-direction:column;gap:6px"><button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)" ${S.regEd ? 'disabled' : ''}>✎ Edit</button><button class="x" data-reghist="${esc(it.k)}" aria-label="History of ${esc(it.serial || it.desc)}" style="border-color:var(--line);color:var(--navyDeep)">🕘 History</button>${it.repair && it.repair.date && it.status === 'SAFE' ? `<button class="x" data-regrpcert="${esc(it.k)}" aria-label="Certificate ${BC.rpWords(it.desc).after} of ${esc(it.serial || it.desc)}" style="border-color:var(--ok);color:var(--ok);white-space:nowrap;font-size:12.5px">📄 ${BC.rpWords(it.desc).cert}</button>` : ''}${it.cert ? `<button class="x" data-regcert="${esc(it.k)}" aria-label="Certificate of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">📄 Cert</button>` : ''}${repKind(it.report) ? `<button class="x" data-regrep="${esc(it.k)}" aria-label="Report of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">⬇ Report</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="7" class="hint">Nothing matches.</td></tr>'}
+        <td><div style="display:flex;flex-direction:column;gap:6px"><button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)" ${S.regEd ? 'disabled' : ''}>✎ Edit</button><button class="x" data-reghist="${esc(it.k)}" aria-label="History of ${esc(it.serial || it.desc)}" style="border-color:var(--line);color:var(--navyDeep)">🕘 History</button>${it.repair && it.repair.date && it.status === 'SAFE' ? `<button class="x" data-regrpcert="${esc(it.k)}" aria-label="Certificate ${BC.rpWords(it.desc).after} of ${esc(it.serial || it.desc)}" style="border-color:var(--ok);color:var(--ok);white-space:nowrap;font-size:12.5px">📄 ${BC.rpWords(it.desc).cert}</button>` : ''}${it.cert && !(it.repair && it.repair.date && it.status === 'SAFE') ? `<button class="x" data-regcert="${esc(it.k)}" aria-label="Certificate of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">📄 Cert</button>` : ''}${repKind(it.report) ? `<button class="x" data-regrep="${esc(it.k)}" aria-label="Report of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">⬇ Report</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="7" class="hint">Nothing matches.</td></tr>'}
       </tbody></table></div>
       <div class="regCards">${items.map(it => `<div class="rcard${it.status === 'UNSAFE' ? ' bad' : ''}"${S.regEd && S.regEd.k === it.k ? ' style="border-color:var(--navy);background:#E8EFFA"' : ''}>
           <div class="rtop"><b style="font-size:16px${it.status === 'UNSAFE' ? ';color:var(--bad)' : ''}">${esc(it.serial) || '–'}</b><span>${regRes(it)}</span></div>
@@ -1060,7 +1091,7 @@
           ${it.status === 'UNSAFE' && it.reason ? `<div class="rbad">${esc(it.reason)}</div>` : ''}${regCert(it)}
           ${it.edit ? `<div class="hint" style="color:var(--navy)">${it.edit.add ? '＋ Added' : '✎ Corrected'} by ${esc(it.edit.name || 'the office')} · ${esc(niceDate(BC.dayOf(it.edit.at)))}</div>` : ''}
           <div class="rbtm"><span class="hint">${it.job ? 'Job ' + esc(it.job) + (it.date ? ' · ' + esc(niceDate(it.date)) : '') + (it.tech ? ' · ' + esc(it.tech) : '') : it.src === 'admin' ? 'Added by the office' : it.src === 'office' ? 'From the office' : ''}${it.report ? ' · Report ' + esc(it.report) : ''}</span>
-            <span style="display:flex;gap:6px;flex:0 0 auto"><button class="x" data-reghist="${esc(it.k)}" aria-label="History of ${esc(it.serial || it.desc)}" style="border-color:var(--line);color:var(--navyDeep)">🕘</button>${it.repair && it.repair.date && it.status === 'SAFE' ? `<button class="x" data-regrpcert="${esc(it.k)}" aria-label="Certificate ${BC.rpWords(it.desc).after} of ${esc(it.serial || it.desc)}" style="border-color:var(--ok);color:var(--ok);white-space:nowrap;font-size:12.5px">📄 ${BC.rpWords(it.desc).cert}</button>` : ''}${it.cert ? `<button class="x" data-regcert="${esc(it.k)}" aria-label="Certificate of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">📄 Cert</button>` : ''}${repKind(it.report) ? `<button class="x" data-regrep="${esc(it.k)}" aria-label="Report of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">⬇ Report</button>` : ''}<button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep);flex:0 0 auto" ${S.regEd ? 'disabled' : ''}>✎ Edit</button></span></div></div>`).join('') || '<span class="hint">Nothing matches.</span>'}</div>
+            <span style="display:flex;gap:6px;flex:0 0 auto"><button class="x" data-reghist="${esc(it.k)}" aria-label="History of ${esc(it.serial || it.desc)}" style="border-color:var(--line);color:var(--navyDeep)">🕘</button>${it.repair && it.repair.date && it.status === 'SAFE' ? `<button class="x" data-regrpcert="${esc(it.k)}" aria-label="Certificate ${BC.rpWords(it.desc).after} of ${esc(it.serial || it.desc)}" style="border-color:var(--ok);color:var(--ok);white-space:nowrap;font-size:12.5px">📄 ${BC.rpWords(it.desc).cert}</button>` : ''}${it.cert && !(it.repair && it.repair.date && it.status === 'SAFE') ? `<button class="x" data-regcert="${esc(it.k)}" aria-label="Certificate of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">📄 Cert</button>` : ''}${repKind(it.report) ? `<button class="x" data-regrep="${esc(it.k)}" aria-label="Report of ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep)">⬇ Report</button>` : ''}<button class="x" data-regedit="${esc(it.k)}" aria-label="Edit ${esc(it.serial || it.desc)}" style="border-color:var(--navy);color:var(--navyDeep);flex:0 0 auto" ${S.regEd ? 'disabled' : ''}>✎ Edit</button></span></div></div>`).join('') || '<span class="hint">Nothing matches.</span>'}</div>
       ${(c.removed || []).length ? `<details${S.regRmOpen ? ' open' : ''} id="regRm"><summary style="cursor:pointer;font-weight:700;color:var(--navyDeep)">Removed from the list by the office (${c.removed.length})</summary>
         ${c.removed.map(it => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(it.serial || '–')}</b> ${esc(it.desc)}${it.swl ? ' · ' + esc(tonText(it.swl)) : ''}<div class="hint">Removed by ${esc(it.removedBy || 'the office')} · ${esc(niceDate(BC.dayOf(it.removedAt)))}${it.why ? ' · ' + esc(it.why) : ''}</div></span>
           <button class="x" data-regback="${esc(it.k)}" style="border-color:var(--navy);color:var(--navyDeep)">↩ Put back</button></div>`).join('')}</details>` : ''}
