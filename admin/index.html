@@ -140,6 +140,7 @@
   .das > summary::before{content:'▸';color:var(--navy);width:12px;flex:none}.das[open] > summary::before{content:'▾'}.das > summary > b{overflow-wrap:anywhere;min-width:0}
   .dasg{columns:300px;column-gap:12px}.dasg .das{break-inside:avoid;margin-bottom:10px}.dasg .dal{grid-template-columns:1fr}.dasg .dar{min-height:44px}
   .dafa{border:0;background:none;color:var(--navy);font:inherit;font-size:14px;font-weight:700;text-decoration:underline;cursor:pointer;padding:8px 0}
+  .dage{border:1.5px solid var(--navy);border-radius:9px;background:#fff;color:var(--navy);font-size:17px;width:40px;height:36px;cursor:pointer;flex:none}
   .dax{border:0;background:none;color:var(--bad);font-size:17px;width:40px;height:40px;cursor:pointer;flex:none}
   .dad{border-top:1px solid var(--line);padding-top:10px}.dad summary{cursor:pointer;font-weight:700;color:var(--navyDeep);min-height:32px}.dad .dam{margin-top:6px}
   /* the history timeline */
@@ -3204,7 +3205,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
             <div style="flex:1 1 240px;min-width:0"><b style="overflow-wrap:anywhere">${esc(g.from)}</b><div class="hint">${g.items.length} item${g.items.length === 1 ? '' : 's'} · ${esc([...g.clients].slice(0, 3).join(', ') + (g.clients.size > 3 ? ' +' + (g.clients.size - 3) : ''))}</div></div>
             <span class="row" style="gap:8px;flex:1 1 260px;min-width:0;flex-wrap:nowrap">${nameSel('dcSel' + i, '')}<button class="btn primary small" data-dcok="${i}" style="width:auto" aria-label="Save ${esc(g.from)}">✓</button></span></div>`).join('')}</div>
           ${L.length > show.length ? `<button class="x" id="dcMore">Show all ${L.length}</button>` : ''}`}</section>
-      ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <span class="hint">Names, groups &amp; certificates, manufacturers. Only you see this.</span></section>` : ''}`;
+      ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <span class="hint">Groups, certificates, manufacturers. Only you see this.</span></section>` : ''}`;
     return `<main><div class="steps" style="grid-template-columns:1fr">${simple}${S.owner && S.descAdv ? vDescsAdv() : ''}</div></main>`; }
   // one wording → one name: the items on every client change, the wording is remembered (learned, checked first); "keep" takes it off To check
   async function descFix(from, to, items, btn){ if (btn) btn.disabled = true;
@@ -3229,7 +3230,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     app.querySelectorAll('[data-dcok]').forEach(b => b.onclick = () => { const g = L[Number(b.dataset.dcok)], v = ($('dcSel' + b.dataset.dcok) || {}).value; if (!g) return; if (!v) return toast('Pick a name first'); descFix(g.from, v, g.items, b); });
     const m = $('dcMore'); if (m) m.onclick = () => { S.dcMore = true; render(); };
     const adv = $('dcAdv'); if (adv) adv.onclick = () => { S.descAdv = !S.descAdv; try { localStorage.setItem('bco-desc-adv', S.descAdv ? '1' : ''); } catch(e){} render(); }; }
-  // ⚙ Advanced made simple (user, 22 Dec): three plain lists – 🏷 Names, 📁 Groups & certificates, 🏭 Manufacturers. Tap a row → a small box; every change saves at once
+  // ⚙ Advanced made simple (user, 22 Dec): three plain lists – 📁 Groups (names under their group), 📄 Certificates, 🏭 Manufacturers. Tap a row → a small box; every change saves at once
   // (rule: README "Descriptions – Advanced"). Nothing that was set up is dropped: own + standard names are one list, a group and its certificate are one row.
   const CERT_TXT = { lt:'Load test', insp:'Inspection', '':'App decides' };
   const cfgNow = c => { const e = JSON.parse(JSON.stringify(Object.assign({}, BC.stdCfgFix(c || {})))); delete e._fixed; return e; };
@@ -3240,7 +3241,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   const advFold = () => { try { return JSON.parse(localStorage.getItem('bco-desc-fold2') || '{}') || {}; } catch(err){ return {}; } };
   const advGroups = e => BC.groupList(e).map(g => ({ g, name:BC.groupName(g, e), cert:(e.certKind || {})[g] || '', auto:!BC.GROUP_LIST.includes(g) && !(e.groups || []).includes(g) })).sort((a, b) => a.name.localeCompare(b.name));
   function vDescsAdv(){ const e = cfgNow(S.descCfg), tab = S.daTab || 'names', names = advNames(e), groups = advGroups(e), makes = BC.makeList(e).slice().sort((a, b) => a.name.localeCompare(b.name));
-    const T = [['names', '🏷 Names', names.length], ['groups', '📁 Groups & certificates', groups.length], ['makes', '🏭 Manufacturers', makes.length]];
+    const T = [['names', '📁 Groups', groups.filter(g => names.some(n => String(n.group).toLowerCase() === g.g.toLowerCase())).length], ['groups', '📄 Certificates', groups.length], ['makes', '🏭 Manufacturers', makes.length]];
     const row = (attr, key, find, a, b, pill) => `<button type="button" class="dar" ${attr}="${esc(key)}" data-find="${esc(find.toUpperCase())}"><span style="flex:1;min-width:0"><b>${esc(a)}</b>${b ? `<span class="hint">${esc(b)}</span>` : ''}</span>${pill || ''}<span aria-hidden="true" style="color:var(--navy);font-weight:800">›</span></button>`;
     const back = (list, attr, lab) => list.length ? `<details class="dad"><summary>Removed (${list.length}) – tap one to bring it back</summary><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${list.map(k => `<button class="btn secondary small" ${attr}="${esc(k)}" style="width:auto">↺ ${esc(lab ? lab(k) : k)}</button>`).join('')}</div></details>` : '';
     const certPill = k => `<span class="pill" style="white-space:nowrap;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;background:${k === 'lt' ? '#E3ECFA' : k === 'insp' ? '#E4F3E8' : '#EEF2F7'};color:${k === 'lt' ? 'var(--navyDeep)' : k === 'insp' ? '#1F6B36' : '#4A5568'}">${CERT_TXT[k]}</span>`;
@@ -3249,10 +3250,10 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const foldBtns = '<div class="row" style="gap:14px"><button type="button" class="dafa" data-dafa="1">Open all</button><button type="button" class="dafa" data-dafa="0">Fold all</button></div>';
     const learned = Object.entries(e.learned || {}).sort((a, b) => a[0].localeCompare(b[0])), keep = e.keep || [];
     const offNames = BC.STD_NAMES.map(x => x[0]).filter(n => { const o = (e.std || {})[n] || {}; return o.removed || o.off; });
-    const body = tab === 'names' ? `<span class="hint" style="font-size:14px">What an item is <b>called</b> on the lists. Tap one to change it.</span>
-        <div class="row dabar"><input id="daQ" type="search" placeholder="Find a name…" autocomplete="off"><button class="btn small" id="daAdd" style="width:auto">＋ Add a name</button></div>
+    const body = tab === 'names' ? `<span class="hint" style="font-size:14px">The groups on the inventory, with the names of the items under each. Tap <b>✎</b> to change a group's name, or tap an item's name to change that.</span>
+        <div class="row dabar"><input id="daQ" type="search" placeholder="Find a group or a name…" autocomplete="off"><button class="btn small" id="daAdd" style="width:auto">＋ Add a name</button></div>
         ${foldBtns}<div class="dasg">${(() => { const by = new Map(); names.forEach(n => { const g = groups.find(x => x.g.toLowerCase() === String(n.group).toLowerCase()), k = g ? g.g : ''; if (!by.has(k)) by.set(k, { g, L:[] }); by.get(k).L.push(n); });
-          return [...by.entries()].sort((a, b) => !a[0] - !b[0] || a[1].g.name.localeCompare(b[1].g.name)).map(([k, { g, L }]) => sec('n:' + k, g ? g.name : 'No group (its group was removed)', L.length, L.map(n => row('data-dan', (n.own ? 'o:' : 's:') + n.key, n.name + ' ' + n.words + ' ' + (g ? g.name : ''), n.name, '')).join(''))).join(''); })()}</div>
+          return [...by.entries()].sort((a, b) => !a[0] - !b[0] || a[1].g.name.localeCompare(b[1].g.name)).map(([k, { g, L }]) => sec('n:' + k, g ? g.name : 'No group (its group was removed)', L.length, L.map(n => row('data-dan', (n.own ? 'o:' : 's:') + n.key, n.name + ' ' + n.words + ' ' + (g ? g.name : ''), n.name, '')).join(''), g ? `<button type="button" class="dage" data-dagn="${esc(g.g)}" aria-label="Change the name of the group ${esc(g.name)}">✎</button>` : '')).join(''); })()}</div>
         ${back(offNames, 'data-dasb')}
         ${learned.length || keep.length ? `<details class="dad"><summary>Remembered wordings (${learned.length + keep.length})</summary><span class="hint">Picked in To check, or fixed by hand on a client's inventory. ✕ forgets one.</span>
           ${learned.map(([f, t]) => `<div class="dam"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(f)} → <b>${esc(t)}</b></span><button class="dax" data-dalf="${esc(f)}" aria-label="Forget ${esc(f)}">✕</button></div>`).join('')}
@@ -3302,12 +3303,13 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       if (q('#dbReset')) q('#dbReset').onclick = async () => { if (await advSave(c => { if (c.std) delete c.std[n.key]; if (c.extra) delete c.extra[n.key]; }, n.key + ' is back to the standard', q('#dbReset'))) close(); };
       if (q('#dbRm')) q('#dbRm').onclick = async () => { if (!confirm('Remove ' + n.name + '? Items already called this keep their name – the app just stops using it for new ones.' + (n.own ? '' : ' You can bring it back under Removed.'))) return;
         if (await advSave(c => { if (n.own) c.custom = (c.custom || []).filter(x => x.name !== n.key); else { c.std = c.std || {}; (c.std[n.key] = c.std[n.key] || {}).removed = true; } }, n.name + ' removed', q('#dbRm'))) close(); }; }); }
-  function advGroup(key){ const e = cfgNow(S.descCfg), g = key ? advGroups(e).find(x => x.g === key) : { g:'', name:'', cert:'', isNew:true }; if (!g) return;
+  // nameOnly: ✎ beside a heading under 📁 Groups – only its name; the certificate and Remove are under 📄 Certificates
+  function advGroup(key, nameOnly){ const e = cfgNow(S.descCfg), g = key ? advGroups(e).find(x => x.g === key) : { g:'', name:'', cert:'', isNew:true }; if (!g) return;
     const inIt = key ? advNames(e).filter(x => String(x.group).toLowerCase() === key.toLowerCase()).map(x => x.name) : [], plain = String(g.g).replace(/^FP-\d+\s+/, '');
     advBox(g.isNew ? 'Add a group' : g.name, `<div class="field"><label for="dbName">Heading on the lists</label><input id="dbName" value="${esc(g.name)}" autocomplete="off"></div>
-      <div class="field"><label for="dbCert">Certificate these items get</label>${certSel(g.cert)}</div>
-      ${inIt.length ? `<span class="hint"><b>In this group:</b> ${esc(inIt.join(', '))}</span>` : ''}${advBtns(g.isNew || g.auto ? '' : 'Remove this group', '')}`, (ov, close) => { const q = s => ov.querySelector(s);
-      q('#dbOk').onclick = async () => { const nm = q('#dbName').value.trim().replace(/\s+/g, ' '), k = q('#dbCert').value; if (!nm) return toast('Type the group\'s name first');
+      ${nameOnly ? '' : `<div class="field"><label for="dbCert">Certificate these items get</label>${certSel(g.cert)}</div>`}
+      ${inIt.length ? `<span class="hint"><b>In this group:</b> ${esc(inIt.join(', '))}</span>` : ''}${advBtns(nameOnly || g.isNew || g.auto ? '' : 'Remove this group', '')}`, (ov, close) => { const q = s => ov.querySelector(s);
+      q('#dbOk').onclick = async () => { const nm = q('#dbName').value.trim().replace(/\s+/g, ' '), k = nameOnly ? g.cert : q('#dbCert').value; if (!nm) return toast('Type the group\'s name first');
         if (nm.toLowerCase() !== g.name.toLowerCase() && advGroups(cfgNow(S.descCfg)).some(x => x.name.toLowerCase() === nm.toLowerCase())) return toast(nm + ' is already on the list');
         if (await advSave(c => { const id = g.isNew ? addGroupTo(c, nm) : g.g; if (!g.isNew){ c.groupNames = c.groupNames || {}; if (nm !== plain) c.groupNames[id] = nm; else delete c.groupNames[id]; } c.certKind = c.certKind || {}; if (k) c.certKind[id] = k; else delete c.certKind[id]; }, nm + (!g.isNew && k !== g.cert ? ' moved to ' + ({ lt:'Load test certificate', insp:'Inspection certificate' }[k] || 'App decides') : ' saved'), q('#dbOk'))) close(); };
       if (q('#dbRm')) q('#dbRm').onclick = async () => { const std = BC.GROUP_LIST.includes(g.g); if (!confirm('Remove the group “' + g.name + '”? Its items find their group the normal way.' + (std ? ' You can bring it back under Removed.' : ''))) return;
@@ -3317,7 +3319,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       q('#dbOk').onclick = async () => { const v = BC.makeFix(q('#dbName').value); if (!v) return toast('Type the make first'); if (await advSave(c => { c.makesOff = (c.makesOff || []).filter(m => m !== v); if (!BC.makeList(c).some(m => m.name === v)) c.makes = (c.makes || []).concat(v); }, v + ' added', q('#dbOk'))) close(); }; }); }
   function wireDescs($){ if (S.tab !== 'descs' || !$('daCard')) return; const all = (a, fn) => app.querySelectorAll('[' + a + ']').forEach(b => b.onclick = () => fn(b.getAttribute(a), b));
     all('data-datab', k => { const y = window.scrollY; S.daTab = k; render(); window.scrollTo(0, y); });
-    all('data-dan', k => advName(k)); all('data-dag', k => advGroup(k)); $('daAdd').onclick = () => ({ names:() => advName(''), groups:() => advGroup(''), makes:advMake })[S.daTab || 'names']();
+    all('data-dan', k => advName(k)); all('data-dag', k => advGroup(k)); app.querySelectorAll('[data-dagn]').forEach(b => b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); advGroup(b.dataset.dagn, true); }); $('daAdd').onclick = () => ({ names:() => advName(''), groups:() => advGroup(''), makes:advMake })[S.daTab || 'names']();
     const setFold = (id, shut) => { const F = advFold(); if (shut) F[id] = 1; else delete F[id]; try { localStorage.setItem('bco-desc-fold2', JSON.stringify(F)); } catch(err){} };
     const secs = [...app.querySelectorAll('#daCard .das')]; secs.forEach(d => { d.querySelector('summary').onclick = () => { if (!$('daQ').value.trim()) setFold(d.dataset.das, d.open); }; });
     all('data-dafa', v => secs.forEach(d => { d.open = v === '1'; setFold(d.dataset.das, v !== '1'); }));
