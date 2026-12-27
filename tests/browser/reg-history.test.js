@@ -18,7 +18,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   // item history
   await p.evaluate(() => { const b = [...document.querySelectorAll('[data-reghist="S:CB1"]')].find(x => x.offsetParent); b.click(); }); await p.waitForTimeout(1500);
   { const t = await p.innerText('.hbox'); const i1 = t.indexOf('10 Dec 2026'), i2 = t.search(/10 Sept? 2026/);
-    check('item history: both jobs, newest first – Safe (Inspection, C125001N), then Unsafe Hook worn (Load test, C120001N)', i1 > 0 && i2 > i1 && /C125001N/.test(t) && /Hook worn/.test(t) && /Load test/.test(t) && /Certificate/.test(t), t.replace(/\s+/g, ' ').slice(0, 300));
+    check('item history: both jobs, newest first – Safe (Inspection, C125001N), then Unsafe Hook worn (Load test, C120001N)', i1 > 0 && i2 > i1 && /C125001N/.test(t) && /Hook worn/.test(t) && /Load test/.test(t) && /📄 C120001N\/1/.test(t), t.replace(/\s+/g, ' ').slice(0, 300));
     if (SH) await p.locator('.hbox [role=dialog]').screenshot({ path:SH + '/hist-item.png' }); }
   await p.click('#hClose'); await p.waitForTimeout(300);
   await p.evaluate(() => { const b = [...document.querySelectorAll('[data-reghist="S:SH1"]')].find(x => x.offsetParent); b.click(); }); await p.waitForTimeout(800);
