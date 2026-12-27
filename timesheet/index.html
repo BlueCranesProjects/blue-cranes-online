@@ -179,6 +179,9 @@
   .repfold .rfs{font-weight:600;font-size:13px;letter-spacing:0;color:var(--label)}
   .repfold .ch{font-size:18px;color:var(--navy)}
   @media (max-width:420px){ .repfold .rfs{display:none} }
+  .custsug{display:flex;flex-direction:column;max-height:290px;overflow:auto;border:1.5px solid var(--navy);border-radius:10px;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.14);margin-top:4px} .custsug[hidden]{display:none}
+  .custsug button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:11px 14px;min-height:46px;border:0;border-bottom:1px solid #E6EAF2;background:#fff;color:#1E2A45;font:inherit;font-size:15px;cursor:pointer} .custsug button span{font-size:13px;color:#55617C}
+  .custsites{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px} .custsites:empty{display:none} .custsites button{min-height:38px;padding:6px 12px;border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navyDeep);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 </style>
 </head>
 <body>
@@ -245,9 +248,26 @@
     enqueue('sched-' + id, () => db.collection('data/users/' + uid).doc('sched-' + id).set({ kind:'sched', ...data }))
       .catch(e => { toast('Saved on this phone – cloud save failed' + (e && e.code ? ' (' + e.code + ')' : '')); });
   }
+  // the office's clients (rule: README "Client details on the phone"): search while typing; choosing one fills contact, number, email and site
+  let clients = []; try { clients = JSON.parse(localStorage.getItem('bco-clients') || '[]') || []; } catch(e){}
+  async function loadClients(){ if (!window.Cloud || !window.Cloud.getClients) return; try { const d = await window.Cloud.getClients(); if (d && Array.isArray(d.list) && d.list.length){ clients = d.list; try { localStorage.setItem('bco-clients', JSON.stringify(clients)); } catch(e){} } } catch(e){} }
+  // plus the clients of the jobs on this phone, for a phone that has no list yet
+  const custAll = () => { const m = new Map(clients.map(c => [BC.custKey(c.n), c])); const add = x => { const n = String((x && x.customer) || '').trim(), k = BC.custKey(n); if (!k || (x && x.internal)) return; let c = m.get(k); if (!c){ c = { n, s:[], l:'', c:'', p:'', e:'', own:true }; m.set(k, c); } if (c.own){ if (x.site && !c.s.includes(x.site)) c.s.push(x.site); c.l = x.site || c.l; c.c = x.contact || c.c; c.p = x.phone || c.p; c.e = x.email || c.e; } };
+    Object.values(state.schedule || {}).forEach(add); Object.keys(state.sheets || {}).sort().forEach(k => (state.sheets[k].jobs || []).forEach(add)); return [...m.values()]; };
+  const custFind = q => { q = String(q || '').trim().toUpperCase(); if (!q) return []; const t = q.split(/\s+/), r = c => { const n = c.n.toUpperCase(); return n.startsWith(q) ? 0 : t.every(x => n.split(/\s+/).some(w => w.startsWith(x))) ? 1 : t.every(x => n.includes(x)) ? 2 : 9; }; return custAll().map(c => [r(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].n.localeCompare(b[1].n)).map(x => x[1]).slice(0, 12); };
+  // inp = the Customer box; to = { site, contact, phone, email } → the boxes to fill (what the technician typed himself stays)
+  function wireCust(inp, to){ if (!inp || inp.readOnly || inp.type === 'hidden') return; const box = document.createElement('div'); box.className = 'custsug'; box.hidden = true; box.setAttribute('role', 'listbox'); inp.insertAdjacentElement('afterend', box);
+    const chips = document.createElement('div'); chips.className = 'custsites'; if (to.site && to.site.insertAdjacentElement) to.site.insertAdjacentElement('afterend', chips);
+    const put = (el, v) => { if (!el || el.readOnly) return; const cur = el.value.trim(); if (cur && cur !== el.dataset.auto) return; if (!v && !cur) return; el.value = v || ''; el.dataset.auto = v || ''; el.dispatchEvent(new Event('input')); };
+    let last = BC.custKey(inp.value); const fill = c => { last = BC.custKey(c.n); inp.value = c.n; inp.dispatchEvent(new Event('input')); box.hidden = true; put(to.contact, c.c); put(to.phone, c.p); put(to.email, c.e); put(to.site, c.l || (c.s.length === 1 ? c.s[0] : ''));
+      if (to.site && !to.site.readOnly){ chips.innerHTML = c.s.length > 1 ? c.s.slice(0, 12).map(x => `<button type="button" data-cs="${esc(x)}">${esc(x)}</button>`).join('') : ''; chips.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { to.site.value = b.dataset.cs; to.site.dataset.auto = b.dataset.cs; to.site.dispatchEvent(new Event('input')); }); } };
+    const show = () => { const l = custFind(inp.value).filter(c => c.n !== inp.value.trim()); box.innerHTML = l.map((c, i) => `<button type="button" role="option" data-ci="${i}"><b>${esc(c.n)}</b>${c.l || c.s.length ? `<span>${esc(c.l || c.s.slice(0, 3).join(', '))}</span>` : ''}</button>`).join(''); box.hidden = !l.length;
+      box.querySelectorAll('[data-ci]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => fill(l[Number(b.dataset.ci)]); }); };
+    inp.addEventListener('input', e => { if (e.isTrusted) show(); }); inp.addEventListener('focus', () => { if (inp.value.trim()) show(); }); inp.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 200));
+    inp.addEventListener('change', () => { const k = BC.custKey(inp.value), c = k && k !== last && custAll().find(x => BC.custKey(x.n) === k); if (c) fill(c); }); }
   // jobs loaded by the office for this technician (Admin → Load jobs)
   let softRender = () => render();   // new data came in by itself: redraw only when the screen is really different
-  async function loadAssigned(){
+  async function loadAssigned(){ loadClients();
     if (!window.Cloud || !window.Cloud.myJobs) return;
     let list = null; try { list = await window.Cloud.myJobs(); } catch(e){}
     if (!list) return;
@@ -886,9 +906,9 @@
     const t = Date.parse(j.startedAt || ''); const since = isNaN(t) ? '' : new Date(t).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' });
     return headerBack('JOB ' + (state.jobIdx + 1), 'today') + `<main class="two"><div class="col">
       <section class="card" style="display:flex;flex-direction:column;gap:6px">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill prog">Busy${(() => { const t = daysText(Object.assign({}, state.schedule[j.sched] || {}, { parts:((state.schedule[j.sched] || {}).parts || []) })); return t ? ' · ' + esc(t) : ''; })()}</span>${j.task ? `<span class="chip task">${esc(j.task)}</span>` : ''}${since ? `<span class="hint">Started ${esc(since)}</span>` : ''}</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill prog">Busy${(() => { const t = daysText(Object.assign({}, state.schedule[j.sched] || {}, { parts:((state.schedule[j.sched] || {}).parts || []) })); return t ? ' · ' + esc(t) : ''; })()}</span>${j.task ? `<span class="chip task">${esc(j.task)}${j.freq ? ' · ' + (Number(j.freq) === 3 ? 3 : 6) + ' monthly' : ''}</span>` : ''}${since ? `<span class="hint">Started ${esc(since)}</span>` : ''}</div>
         <div style="font-size:19px;font-weight:700">${esc([j.card, j.customer || j.desc].filter(Boolean).join(' · '))}</div>
-        ${j.contact ? `<div class="hint" style="font-size:14px;color:var(--label)">Contact: <b>${esc(j.contact)}</b></div>` : ''}
+        ${j.contact ? `<div class="hint" style="font-size:14px;color:var(--label)">Contact: <b>${esc(j.contact)}</b></div>` : ''}${j.phone ? `<div class="hint" style="font-size:15px">📞 <a href="tel:${esc(String(j.phone).replace(/[^+\d]/g, ''))}">${esc(j.phone)}</a></div>` : ''}
         ${(() => { const so = invLeft(curKey(), state.jobIdx), site = so.loc || j.site || ''; return j.order || site ? `<div class="hint" style="font-size:14px;color:var(--label)">${[j.order ? 'Order nr: <b>' + esc(j.order) + '</b>' : '', site ? 'Site: <b>' + esc(site) + '</b>' : ''].filter(Boolean).join(' · ')}</div>` : ''; })()}
         ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}${todoBox(todoOf(j))}
       </section>
@@ -949,8 +969,9 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
           <input id="card" type="hidden" value="${esc(j.card || '')}"><span class="hint">N = not quoted (hours billed) · Q = quoted${state.jobIdx == null ? ' · no job card? Leave it empty – the client\'s name and a number is used (e.g. PACK 01)' : ''}</span></div>`; })()}
         <div class="field"><label for="customer">Customer</label><input id="customer" autocomplete="off" value="${esc(j.customer||j.desc||'')}" ${ro}></div>
         ${locked && j.contact ? `<div class="field"><label for="contact">Contact person</label><input id="contact" value="${esc(j.contact)}" ${ro}></div>` : ''}
-        ${!locked ? `<div class="field"><label for="contactIn">Contact person (optional)</label><input id="contactIn" autocomplete="name" value="${esc(j.contact || '')}"></div>` : ''}
+        ${!locked ? `<div class="field"><label for="contactIn">Contact person (optional)</label><input id="contactIn" autocomplete="off" value="${esc(j.contact || '')}"></div>${!j.sched ? `<div class="field"><label for="phoneIn">Contact number (optional)</label><input id="phoneIn" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 082 123 4567" value="${esc(j.phone || '')}"></div>` : ''}` : ''}
         ${!locked && !j.sched ? `<div class="field"><label for="taskIn">Kind of work</label><select id="taskIn">${UP_TASKS.map(x => `<option ${((j.task || 'Breakdown') === x) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="hint">Goes on the job card – you can still change it when the client signs.</span></div>
+          <div class="field" id="freqBox" ${FREQ_TASK.test(j.task || 'Breakdown') ? '' : 'style="display:none"'}><label for="freqIn">Inspections</label><select id="freqIn"><option value="6" ${Number(j.freq) === 3 ? '' : 'selected'}>6 monthly</option><option value="3" ${Number(j.freq) === 3 ? 'selected' : ''}>3 monthly</option></select><span class="hint">The certificates follow this, as on a job from the office.</span></div>
           <div class="field"><label for="todoIn" id="todoLab">${/Breakdown/.test(j.task || 'Breakdown') ? 'What is wrong?' : 'What to do'}</label><textarea id="todoIn" rows="2" placeholder="e.g. Hoist not lifting">${esc(j.todo || '')}</textarea></div>
           <div class="field"><label for="emailIn">Client email (optional – the signed card goes here)</label><input id="emailIn" type="email" inputmode="email" autocomplete="email" placeholder="name@company.co.za" value="${esc(j.email || '')}"></div>` : ''}
         <div class="grid2" style="gap:10px"><div class="field"><label for="orderIn">Order nr</label><input id="orderIn" autocomplete="off" value="${esc(j.order || '')}"></div>
@@ -1227,11 +1248,12 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       + grp('ms', ICON.mstacker, 'Manual stacker', 'Hand-pump pedestrian stacker – inspection or load test', 'cntK', sub('MSTACKER-INSPECTION', 'Inspection', 'cntKI'), sub('MSTACKER-LOAD TEST', 'Load test', 'cntKL'));
   }
   // an unplanned job's kind of work (rule: README "Unplanned jobs"): Breakdown first – that is what most unplanned client jobs are
+  const FREQ_TASK = /Service|Inspection|Load test/;   // these ask 3 or 6 monthly
   const UP_TASKS = ['Breakdown', 'Installation / repairs', 'Service', 'Inspection', 'Load test', 'Delivery / supply', 'Breakdown + Load test', 'Installation / repairs + Load test', 'Inspection + Load test', 'Service + Load test'];
   function openReport(k, i, type, editPast){
     keepPlace();
     const sh = state.sheets[k]; const j = sh && sh.jobs[i]; if (!j || (j.done && !editPast)) return;
-    try { localStorage.setItem('bco-active-job', JSON.stringify(Object.assign({ date:k, idx:i, card:j.card || '', customer:j.customer || j.desc || '', contact:j.contact || '', order:j.order || '', site:j.site || '', at:new Date().toISOString() }, j.sched ? {} : { task:j.task || '', todo:j.todo || '', email:j.email || '' }, editPast ? { edit:true } : {}))); } catch(e){}
+    try { localStorage.setItem('bco-active-job', JSON.stringify(Object.assign({ date:k, idx:i, card:j.card || '', customer:j.customer || j.desc || '', contact:j.contact || '', order:j.order || '', site:j.site || '', at:new Date().toISOString() }, j.sched ? {} : { task:j.task || '', todo:j.todo || '', email:j.email || '', ...(j.freq ? { freq:Number(j.freq) === 3 ? 3 : 6 } : {}) }, editPast ? { edit:true } : {}))); } catch(e){}
     location.href = type === 'EQUIPMENT' ? '../equipment/' : type === 'SIGNOFF' ? '../equipment/?signoff=1' : type === 'SIGNOFF-FIN' ? '../equipment/?signoff=fin' : type === 'FL-OPEN' ? '../forklift/' : type === 'CR-OPEN' ? '../crane/' : type === 'MS-OPEN' ? '../mstacker/' : /^MSTACKER-/.test(type || '') ? '../mstacker/?type=' + encodeURIComponent(type.slice(9)) : type === 'TP-OPEN' ? '../tipper/' : /^TIPPER-/.test(type || '') ? '../tipper/?type=' + encodeURIComponent(type.slice(7)) : type === 'PT-OPEN' ? '../pallettruck/' : /^PALLET-/.test(type || '') ? '../pallettruck/?type=' + encodeURIComponent(type.slice(7)) : type === 'MC-OPEN' ? '../mancage/' : /^MANCAGE-/.test(type || '') ? '../mancage/?type=INSPECTION' : /^CRANE-/.test(type || '') ? '../crane/?type=' + encodeURIComponent(type.slice(6)) : /^STACKER-/.test(type || '') ? '../forklift/?type=' + encodeURIComponent(type.slice(8)) + '&machine=STACKER' : '../forklift/?type=' + encodeURIComponent(type || 'INSPECTION') + '&machine=FORKLIFT';
   }
   // today's scheduled jobs, shown first so the technician sees the day's work; tap one to open it (and its inventory)
@@ -1354,7 +1376,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
       <section class="card" style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${j.done ? '<span class="pill ok">✓ Completed</span>' : '<span class="pill prog">Not finished</span>'}<span class="hint">${esc(niceDate(k, true))} · Job ${i + 1} on the sheet</span></div>
         <div style="font-size:19px;font-weight:700">${esc([j.card, j.customer || j.desc].filter(Boolean).join(' · ') || 'Job')}</div>
-        ${j.contact ? `<div class="hint" style="font-size:14px;color:var(--label)">Contact: <b>${esc(j.contact)}</b></div>` : ''}
+        ${j.contact ? `<div class="hint" style="font-size:14px;color:var(--label)">Contact: <b>${esc(j.contact)}</b></div>` : ''}${j.phone ? `<div class="hint" style="font-size:15px">📞 <a href="tel:${esc(String(j.phone).replace(/[^+\d]/g, ''))}">${esc(j.phone)}</a></div>` : ''}
         ${(() => { const so = invLeft(k, i), site = so.loc || j.site || ''; return j.order || site ? `<div class="hint" style="font-size:14px;color:var(--label)">${[j.order ? 'Order nr: <b>' + esc(j.order) + '</b>' : '', site ? 'Site: <b>' + esc(site) + '</b>' : ''].filter(Boolean).join(' · ')}</div>` : ''; })()}
         <div class="hint" style="font-size:14px">${esc(fmtHM(jobTotal(sh, i)))} on the job${jobSplit(sh, i) ? ' (' + esc(jobSplit(sh, i)) + ')' : ''}${j.odo !== '' && j.odo != null ? ' · odometer ' + esc(fmtKm(j.odo)) + ' km' : ''}</div>
         ${j.notes ? `<div class="hint" style="font-size:14px">${esc(j.notes)}</div>` : ''}${todoBox(todoOf(j))}
@@ -1523,6 +1545,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     let t = null; const keep = () => { clearTimeout(t); t = setTimeout(() => saveCallout(c.id), 400); const s = $('coSum'); if (s) s.innerHTML = coSumHtml(c); };
     app.querySelectorAll('[data-cof]').forEach(inp => inp.oninput = inp.onchange = () => { let v = inp.value; if (inp.dataset.cof === 'reg') v = v.toUpperCase(); if (/Km$/.test(inp.dataset.cof)) v = v.replace(/[^\d]/g, '');
       c[inp.dataset.cof] = v; keep(); });
+    wireCust($('co_customer'), { site:$('co_site'), contact:$('co_contact') });
     { const sel = $('coAsst'), nw = $('coAsstNew'); if (sel){ wirePicks(app); const onSel = sel.onchange;
       const put = () => { const v = sel.value === '__new' ? nw.value.trim() : sel.value; if ((c.assistant || '') !== v){ c.assistant = v; keep(); } };
       sel.onchange = () => { if (onSel) onSel(); put(); }; nw.oninput = put; nw.onchange = () => { put(); const v = nw.value.trim(); if (v && !(state.settings.assistants || []).includes(v)){ state.settings.assistants = (state.settings.assistants || []).concat(v); try { saveSettings(); } catch(e){} } }; } }
@@ -2306,8 +2329,9 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
         if (gone && gone.sched && state.schedule[gone.sched]){ delete state.schedule[gone.sched].addedTo; delete state.schedule[gone.sched].done; saveSched(gone.sched); }
         saveSheet(k); if (state._jobBack){ state.activeDate = null; state._jobBack = null; go('history', { jobIdx:null }); return; } go('today', { jobIdx:null });
       }); };
-      const upFields = o => { const ti = document.getElementById('taskIn'), di = document.getElementById('todoIn'), ei = document.getElementById('emailIn'); if (ti) o.task = ti.value; if (di) o.todo = di.value.trim(); if (ei) o.email = ei.value.trim(); return o; };
-      { const ti = document.getElementById('taskIn'), lb = document.getElementById('todoLab'); if (ti && lb) ti.onchange = () => { lb.textContent = /Breakdown/.test(ti.value) ? 'What is wrong?' : 'What to do'; }; }
+      const upFields = o => { const ti = document.getElementById('taskIn'), di = document.getElementById('todoIn'), ei = document.getElementById('emailIn'), pi = document.getElementById('phoneIn'), fi = document.getElementById('freqIn'); if (pi) o.phone = pi.value.trim(); if (ti){ delete o.freq; if (fi && FREQ_TASK.test(ti.value)) o.freq = Number(fi.value) === 3 ? 3 : 6; } if (ti) o.task = ti.value; if (di) o.todo = di.value.trim(); if (ei) o.email = ei.value.trim(); return o; };
+      { const ti = document.getElementById('taskIn'), lb = document.getElementById('todoLab'); if (ti && lb) ti.onchange = () => { lb.textContent = /Breakdown/.test(ti.value) ? 'What is wrong?' : 'What to do'; const fb = document.getElementById('freqBox'); if (fb) fb.style.display = FREQ_TASK.test(ti.value) ? '' : 'none'; }; }
+      if (!(document.getElementById('kInt') && state._intForm)) wireCust(jf.customer, { site:document.getElementById('siteIn'), contact:document.getElementById('contactIn'), phone:document.getElementById('phoneIn'), email:document.getElementById('emailIn') });
       const autoCard = name => { const base = name.toUpperCase().split(/\s+/)[0]; const used = new Set(); Object.values(state.sheets || {}).forEach(s => (s.jobs || []).forEach(x => used.add(String(x.card || '').toUpperCase()))); Object.values(state.callouts || {}).forEach(c => used.add(String(c.card || '').toUpperCase()));
         let n = 1; while (used.has(base + ' ' + String(n).padStart(2, '0'))) n++; return base + ' ' + String(n).padStart(2, '0'); };
       jf.onsubmit = e => {
@@ -2338,7 +2362,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
             const l = BC.listOfJob(k, w); if (!(l && ((l.signoff && l.signoff.sig) || (l.rows || []).some(r => r.report && r.report.no)))) job.card = autoCard(job.customer); } }
         if (state.jobIdx != null){ const was = sh.jobs[state.jobIdx]; if (was && was.jid) job.jid = was.jid; if (was && was.internal){ job.internal = true; job.card = ''; } if (was && was.startedAt) job.startedAt = was.startedAt; if (was && was.arrOdo != null) job.arrOdo = was.arrOdo;
           if (was && was.sched){ Object.assign(job, { sched: was.sched, card: was.card || '', customer: was.customer || '', contact: was.contact || '' }); }
-          if (was && !was.sched){ ['task', 'todo', 'email'].forEach(f => { if (was[f]) job[f] = was[f]; }); upFields(job); }
+          if (was && !was.sched){ ['task', 'todo', 'email', 'phone', 'freq'].forEach(f => { if (was[f]) job[f] = was[f]; }); upFields(job); }
           if (was && was.day) job.day = was.day; if (was && was.cont && job.done) job.cont = true;
           if (was && was.done && job.done) job.doneAt = was.doneAt;
           sh.jobs[state.jobIdx] = job; }

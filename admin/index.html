@@ -627,6 +627,16 @@
   const cliInfo = name => { const d = (S.regEditDocs || {})[BC.custKey(name || '')]; return (d && d.client) || null; };
   // what a new job for this client starts with: the client details first, else the client's latest job
   function cliFill(name){ const i = cliInfo(name) || {}, lj = lastJobOf(name) || {}, st = String(lj.site || (lastJobOf(name, 'site') || {}).site || '').trim(); return { site:(i.sites && i.sites[st]) || st, contact:i.contact || lj.contact || '', email:i.email || lj.email || '' }; }
+  // the phones' client list (rule: README "Client details on the phone"): name, sites, contact, number and email of every client; sent only when something changed
+  let cliShT = null, cliShBusy = false; const shareClients = (ms) => { clearTimeout(cliShT); cliShT = setTimeout(async () => { if (cliShBusy || !window.Cloud || !window.Cloud.putClients || !S.jobsIn) return; cliShBusy = true;
+    try { await cliLoad(); if (!S.regEditDocs) return; if (!S.cliDoc) S.cliDoc = await window.Cloud.getClients(); if (!S.cliDoc) return;
+      const reg = S.reg && S.reg.at ? S.reg.clients : (!S.cliDoc.at || Date.now() - S.cliDoc.at > 864e5) && !S.cliRegAt ? (S.cliRegAt = Date.now(), await window.Cloud.listRegister()) : null, m = new Map();
+      const add = (name, sites) => { name = String(name || '').replace(/\s+/g, ' ').trim(); const k = BC.custKey(name); if (!k) return; let o = m.get(k); if (!o){ o = { n:(cliInfo(name) || {}).name || name, s:new Map() }; m.set(k, o); } const ren = (cliInfo(name) || {}).sites || {}; (sites || []).forEach(x => { x = String(x || '').trim(); x = ren[x] || x; if (x && !o.s.has(x.toLowerCase())) o.s.set(x.toLowerCase(), x); }); };
+      (reg || S.cliDoc.list || []).forEach(c => add(c.name || c.n, c.sites || c.s)); (S.jobs || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).forEach(j => { if (!j.internal) add(j.customer, [j.site]); });
+      const was = new Map((S.cliDoc.list || []).map(x => [BC.custKey(x.n), x])), list = [...m].map(([k, o]) => { const f = cliFill(o.n), i = cliInfo(o.n) || {}, w = was.get(k) || {}, lp = (lastJobOf(o.n, 'phone') || {}).phone || '';
+        return { n:o.n, s:[...o.s.values()].sort((a, b) => a.localeCompare(b)), l:f.site || w.l || '', c:f.contact || w.c || '', p:i.phone || lp || w.p || '', e:f.email || w.e || '' }; }).sort((a, b) => a.n.localeCompare(b.n));
+      if (list.length && JSON.stringify(list) !== JSON.stringify(S.cliDoc.list || [])){ await window.Cloud.putClients(list); S.cliDoc = { kind:'clients', list, at:Date.now() }; } }
+    catch(e){ console.error(e); } finally { cliShBusy = false; } }, ms == null ? 4000 : ms); };
   const cliMails = s => String(s || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
   const cliPlanned = c => (S.jobs || []).filter(j => !j.unplanned && !j.internal && !j.callout && j.status === 'planned' && BC.custKey(j.customer || '') === c.key);
   function cliCard(c){ const e = S.cliEd, n = cliPlanned(c).length, cnt = s => c.items.filter(it => it.site === s).length;
@@ -658,7 +668,7 @@
       const now = new Date().toISOString(), upd = jobs.map(j => { const u = {}, st = String(j.site || '').trim(), is = String(j.invSite || '').trim(); if (j.customer !== name) u.customer = name; if (sites[st]) u.site = sites[st]; if (sites[is]) u.invSite = sites[is];
         [['contact', info.contact], ['email', email]].forEach(([k, v]) => { const x = String(j[k] || '').trim(); if (v && x !== v && (!x || x === String(old[k] || '').trim())) u[k] = v; }); return Object.keys(u).length ? Object.assign({ id:j.id, updatedAt:now, changedBy:window.Cloud.email() }, u) : null; }).filter(Boolean);
       let jobsOk = true; if (upd.length){ try { await window.Cloud.putJobs(upd); upd.forEach(u => { const j = S.jobs.find(x => x.id === u.id); if (j) Object.assign(j, u); }); } catch(err){ console.error(err); jobsOk = false; } }
-      S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); S.cliEd = null; S.regSite = ''; regShareLatest(c.key);
+      S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); S.cliEd = null; S.regSite = ''; regShareLatest(c.key); shareClients(500);
       toast(jobsOk ? '✓ Client details saved' + (upd.length ? ' – also on ' + upd.length + ' planned job' + (upd.length === 1 ? '' : 's') : '') : 'Client details saved, but the planned jobs could not be changed – check the connection'); }
     catch(err){ console.error(err); toast('Could not save – check the connection and try again'); }
     S.cliBusy = false; render(); }
@@ -1395,12 +1405,7 @@
     const ltWarn = !j.unplanned && j.task && !BC.taskHasInv(j.task) && nrep ? `<div class="ltwarn" style="margin-top:6px;padding:8px 12px;border-radius:10px;background:#FFF4C2;border:1px solid #F5B826;color:#5A4300;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>⚠ ${nrep} ${nrep === 1 ? 'report' : 'reports'} done on ${/^[AEIOU]/i.test(normTask(j.task)) ? 'an' : 'a'} <b>${esc(normTask(j.task))}</b> job – it gets no certificates. Was it load tested?</span><button class="x" style="border-color:#7A5A00;color:#5A4300;background:#fff" data-addlt="${esc(j.id)}">＋ Add Load test</button></div>` : '';
     return ltWarn + `<div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap">${g.total ? (j.status === 'done' && g.done && g.open ? `<span class="pill ok">Inventory ${g.done} checked</span><span class="pill" style="background:#DCE8FB;color:#0B3575">${g.open} not found</span>` : `<span class="pill ${g.open ? 'warn' : 'ok'}">Inventory ${g.done} of ${g.total} checked</span>`) + (g.unsafe ? `<span class="pill bad">${g.unsafe} unsafe</span>` : '') : ''}
 ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇ Inventory PDF' : '⬇ Progress list (PDF)') + B('data-cen', j.status === 'done' ? '⬇ Excel' : '⬇ Progress list (Excel)') + (!j.task || BC.taskHasInv(j.task) ? B('data-certs', '⬇ Certificates') + B('data-gtj', '👷 Who did which groups') : '') : ''}
-      ${nfl ? B('data-flpdf', `⬇ Forklift reports (${nfl})`) : ''}
-      ${(g.cr || []).length ? B('data-crpdf', `⬇ Crane / hoist reports (${g.cr.length})`) : ''}
-      ${(g.mc || []).length ? B('data-mcpdf', `⬇ Man cage reports (${g.mc.length})`) : ''}
-      ${(g.pt || []).length ? B('data-ptpdf', `⬇ Pallet truck reports (${g.pt.length})`) : ''}
-      ${(g.tp || []).length ? B('data-tppdf', `⬇ Tipper reports (${g.tp.length})`) : ''}
-      ${(g.ms || []).length ? B('data-mspdf', `⬇ Manual stacker reports (${g.ms.length})`) : ''}
+      ${nrep ? B('data-reppdf', `⬇ Reports (${nrep})`) : ''}
       ${cardB}
       ${g.list && (g.list.rows || []).some(r => (r.serial || r.desc) && (r.status === 'UNSAFE' || r.status === 'REFURB') && !r.pt && !r.tp && !/pallet\s*-?\s*(jack|truck|trolley)|hand\s*pallet|tipper/i.test(r.desc || '')) ? B('data-quotepdf', '⬇ Equipment for quote') : ''}
       ${ts}
@@ -1641,7 +1646,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         for (const f of files) f.blob = new Blob([new Uint8Array(await f.blob.arrayBuffer())], { type:f.type || f.blob.type || 'application/pdf' });
       } finally { t.done(); }
     }
-    if ((g.fl || []).length && (which === 'fl' || which === 'all')){
+    if ((g.fl || []).length && (which === 'fl' || which === 'rep' || which === 'all')){
       const t = await hiddenTool('../forklift/?embed=1', w => w.BCF && w.jspdf && w.BCF);
       try { const reps = g.fl.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }));
         const flp = [];
@@ -1650,7 +1655,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (flp.length) files.push(await onePdf(flp, packName('Forklift_reports', { job:j.card, customer:j.customer, date:j.date })));
       } finally { t.done(); }
     }
-    if ((g.cr || []).length && (which === 'cr' || which === 'all')){
+    if ((g.cr || []).length && (which === 'cr' || which === 'rep' || which === 'all')){
       const t = await hiddenTool('../crane/?embed=1', w => w.BCC && w.jspdf && w.BCC);
       try { const crp = [], tcp = []; for (const r of g.cr.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); crp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
           if (t.api.buildTechPdf && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); tcp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } }
@@ -1658,7 +1663,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (tcp.length) files.push(await onePdf(tcp, packName('TECHNICIAN_Crane_hoist_reports_for_quote', { job:j.card, customer:j.customer, date:j.date }))); }
       finally { t.done(); }
     }
-    if ((g.mc || []).length && (which === 'mc' || which === 'all')){
+    if ((g.mc || []).length && (which === 'mc' || which === 'rep' || which === 'all')){
       const t = await hiddenTool('../mancage/?embed=1', w => w.BCM && w.jspdf && w.BCM);
       try { const mcp = [], mtp = []; for (const r of g.mc.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); mcp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
           if (t.api.needsTech && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); mtp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } }
@@ -1666,7 +1671,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (mtp.length) files.push(await onePdf(mtp, packName('TECHNICIAN_Man_cage_reports_for_quote', { job:j.card, customer:j.customer, date:j.date }))); }
       finally { t.done(); }
     }
-    if ((g.pt || []).length && (which === 'pt' || which === 'all')){
+    if ((g.pt || []).length && (which === 'pt' || which === 'rep' || which === 'all')){
       const t = await hiddenTool('../pallettruck/?embed=1', w => w.BCP && w.jspdf && w.BCP);
       try { const mcp = [], mtp = []; for (const r of g.pt.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); mcp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
           if (t.api.needsTech && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); mtp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } }
@@ -1674,7 +1679,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (mtp.length) files.push(await onePdf(mtp, packName('TECHNICIAN_Pallet_truck_reports_for_quote', { job:j.card, customer:j.customer, date:j.date }))); }
       finally { t.done(); }
     }
-    if ((g.tp || []).length && (which === 'tp' || which === 'all')){
+    if ((g.tp || []).length && (which === 'tp' || which === 'rep' || which === 'all')){
       const t = await hiddenTool('../tipper/?embed=1', w => w.BCT && w.jspdf && w.BCT);
       try { const mcp = [], mtp = []; for (const r of g.tp.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); mcp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
           if (t.api.needsTech && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); mtp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } }
@@ -1682,7 +1687,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (mtp.length) files.push(await onePdf(mtp, packName('TECHNICIAN_Hydraulic_tipper_reports_for_quote', { job:j.card, customer:j.customer, date:j.date }))); }
       finally { t.done(); }
     }
-    if ((g.ms || []).length && (which === 'ms' || which === 'all')){
+    if ((g.ms || []).length && (which === 'ms' || which === 'rep' || which === 'all')){
       const t = await hiddenTool('../mstacker/?embed=1', w => w.BCK && w.jspdf && w.BCK);
       try { const mcp = [], mtp = []; for (const r of g.ms.slice().sort((a, b) => String(a.state.f.docno).localeCompare(String(b.state.f.docno), undefined, { numeric:true }))){ const a = await t.api.buildPdf(JSON.parse(JSON.stringify(r.state))); mcp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
           if (t.api.needsTech && t.api.needsTech(r.state)){ const b = await t.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); mtp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } }
@@ -1690,7 +1695,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (mtp.length) files.push(await onePdf(mtp, packName('TECHNICIAN_Manual_stacker_reports_for_quote', { job:j.card, customer:j.customer, date:j.date }))); }
       finally { t.done(); }
     }
-    return files;
+    return BC.oneReports(files, onePdf);
   }
   // phones (also the installed app): a plain download often goes nowhere, so offer the share menu (open with a PDF viewer, WhatsApp, email, Drive, Files)
   const isPhone = () => BC.isPhone();   // phone / tablet: share sheet; PC: normal downloads (shared/app.js)
@@ -1808,17 +1813,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
               if (cz.api.buildTechPdf && cz.api.needsTech(r.state)){ const b = await cz.api.buildTechPdf(JSON.parse(JSON.stringify(r.state))); tcp.push({ blob:new Blob([b.doc.output('arraybuffer')], { type:'application/pdf' }), name:b.name }); } continue; }
             const a = await fk.api.buildPdf(JSON.parse(JSON.stringify(r.state))); flp.push({ blob:new Blob([a.doc.output('arraybuffer')], { type:'application/pdf' }), name:a.name });
             if (r.state.type === 'LOAD TEST' && !flInspOff()){ if (jut === undefined) jut = await utFor(g.u.uid, null, null); const st = stWithUt(JSON.parse(JSON.stringify(r.state)), jut, !!(l.rows && l.ut && l.ut.name), l.techLmi), fn = l.rows && eq.api.flCertNo && eq.api.flCertNo(l, st); if (fn) st.f.cno = fn; st.freq = Number(l.freq) === 3 ? 3 : 6; if (l.rows && eq.api.flSigns) st.signs = eq.api.flSigns(l, st); const c = await fk.api.buildCert(st); parts.push({ no:'/' + (fn || r.state.f.cno || (/\.(\d+)$/.exec(r.state.f.docno || '') || [])[1] || 9999), blob:new Blob([c.doc.output('arraybuffer')], { type:'application/pdf' }), name:c.name }); } }
-          if (flp.length) await put(await onePdf(flp, packName('Forklift_reports', l)));
-          if (crp.length) await put(await onePdf(crp, packName('Crane_hoist_reports', l)));
-          if (tcp.length) await put(await onePdf(tcp, packName('TECHNICIAN_Crane_hoist_reports_for_quote', l)));
-          if (mcp.length) await put(await onePdf(mcp, packName('Man_cage_reports', l)));
-          if (mtp.length) await put(await onePdf(mtp, packName('TECHNICIAN_Man_cage_reports_for_quote', l)));
-          if (ptp.length) await put(await onePdf(ptp, packName('Pallet_truck_reports', l)));
-          if (ptt.length) await put(await onePdf(ptt, packName('TECHNICIAN_Pallet_truck_reports_for_quote', l)));
-          if (tpp.length) await put(await onePdf(tpp, packName('Hydraulic_tipper_reports', l)));
-          if (tpt.length) await put(await onePdf(tpt, packName('TECHNICIAN_Hydraulic_tipper_reports_for_quote', l)));
-          if (msp.length) await put(await onePdf(msp, packName('Manual_stacker_reports', l)));
-          if (mst.length) await put(await onePdf(mst, packName('TECHNICIAN_Manual_stacker_reports_for_quote', l)));
+          { const all = [...flp, ...crp, ...mcp, ...ptp, ...tpp, ...msp], quo = [...tcp, ...mtp, ...ptt, ...tpt, ...mst];
+            if (all.length) await put(await onePdf(all, packName('Reports', l))); if (quo.length) await put(await onePdf(quo, packName('TECHNICIAN_Reports_for_quote', l))); }
           if (parts.length){ const c = await eq.api.mergeCerts(l, parts); if (c) await put(c); }
           if (l.date){ const ts = await sheetFileOf(g.u.uid, l.date, { card:l.job, customer:l.customer }); if (ts) await put(ts); }
         } catch(e){ console.error(e); dir.file('PROBLEM.txt', 'Some files of this job could not be made: ' + (e && e.message || e)); }
@@ -2314,14 +2310,9 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       cbs.forEach(c => c.onchange = upd); if (all) all.onchange = () => { cbs.forEach(c => c.checked = all.checked); upd(); };
       if (set) set.onclick = () => { const v = document.getElementById('gtjTo').value; cbs.filter(c => c.checked).forEach(c => { const s = app.querySelector('[data-gtjg="' + CSS.escape(c.dataset.gtjc) + '"]'); if (s) s.value = v; c.checked = false; }); upd(); toast('Set – press Save to keep it'); }; }
     app.querySelectorAll('[data-invpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.invpdf, 'inv', b));
-    app.querySelectorAll('[data-crpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.crpdf, 'cr', b));
-    app.querySelectorAll('[data-mcpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.mcpdf, 'mc', b));
-    app.querySelectorAll('[data-ptpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.ptpdf, 'pt', b));
-    app.querySelectorAll('[data-tppdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.tppdf, 'tp', b));
-    app.querySelectorAll('[data-mspdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.mspdf, 'ms', b));
+    app.querySelectorAll('[data-reppdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.reppdf, 'rep', b));
     app.querySelectorAll('[data-cardpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.cardpdf, 'card', b));
     app.querySelectorAll('[data-quotepdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.quotepdf, 'quote', b));
-    app.querySelectorAll('[data-flpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.flpdf, 'fl', b));
     wireDays();
     app.querySelectorAll('[data-jobpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.jobpdf, 'job', b));
     app.querySelectorAll('[data-allpdf]').forEach(b => b.onclick = () => downloadJob(b.dataset.allpdf, 'all', b));
@@ -2497,7 +2488,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   // the jobs just came in: the progress, signatures and downloads are looked up straight away (not only on the next click after 20 s – found by the full run-through test, 21 Dec)
   async function refreshJobs(){ let js; try { js = await window.Cloud.allJobs(); } catch(e){ toast('Could not read jobs – check the Firebase rules'); return; }
     const was = (S.jobs || []).filter(j => j.unplanned); S.jobs = js.concat(was);   // the phone-started ones stay on the list until they are read again
-    await addUnplanned(); S.jobsIn = true; S.jobsAt = Date.now(); if (!progBusy){ progAt = 0; if (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail') setTimeout(loadProgress, 0); } }
+    await addUnplanned(); S.jobsIn = true; S.jobsAt = Date.now(); shareClients(); if (!progBusy){ progAt = 0; if (S.tab === 'jobs' || S.tab === 'print' || S.tab === 'mail') setTimeout(loadProgress, 0); } }
   // unplanned jobs (rule: README "Admin – unplanned jobs"): jobs a technician started on the phone (+ Unplanned job) are on their time sheets,
   // not in the office's jobs. They are added to the Jobs list read-only (id U_…), marked Unplanned: the job PDF, files and Send now work,
   // but the office can't edit, remove or import into them, and they are not in the print run. Internal jobs (office, workshop …) are left out.
@@ -2526,7 +2517,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (x && x.paperSigned) paper[/^A_/.test(String(x.sched || '')) ? String(x.sched).slice(2) : 'U_' + u.uid + '_' + sh.date + '_' + i] = x.paperSigned;   // signed on a paper job card
         if (!x || x.internal || INT_NAME.test(String(x.customer || x.desc || '')) || INT_NAME.test(String(x.card || '')) || /^A_/.test(String(x.sched || '')) || !(x.card || x.customer)) return;
         out.push({ id:'U_' + u.uid + '_' + sh.date + '_' + i, unplanned:true, tech:u.email, date:sh.date, sheetDate:sh.date, time:x.startedAt ? new Date(x.startedAt).toTimeString().slice(0, 5) : '',
-          card:x.card || '', customer:x.customer || '', site:x.site || '', contact:x.contact || '', order:x.order || '', notes:x.notes || '', task:x.task || '', status:x.done && !x.cont ? 'done' : 'busy', cont:!!x.cont,
+          card:x.card || '', customer:x.customer || '', site:x.site || '', contact:x.contact || '', phone:x.phone || '', email:x.email || '', ...(BC.taskHasInv(x.task) && x.freq ? { freq:Number(x.freq) === 3 ? 3 : 6 } : {}), order:x.order || '', notes:x.notes || '', task:x.task || '', status:x.done && !x.cont ? 'done' : 'busy', cont:!!x.cont,
           doneAt:x.doneAt || '', startedAt:x.startedAt || '' }); }); }); }));
     S.jobs = (S.jobs || []).filter(j => !j.unplanned).concat(out); S.paper = paper;
     // standby callouts (rule: README "Standby callout"): their own sheets, last 60 days
