@@ -1,6 +1,11 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'27 Dec (B)', tech:[
+    '🔧 Repair and replacement certificates say Safe – an old Unsafe line no longer carries over.' ], office:[
+    '🔧 Repair and replacement certificates say Safe – no old Unsafe line or Condemned stamp on them.',
+    '🕘 History is a timeline: tap any certificate to open it, with Save.',
+    '✎ Office corrections no longer show in the history.' ] },
   { v:'27 Dec (A)', tech:[
     '🔎 + Unplanned job: type part of the client\'s name and choose it – contact, number, email and site fill in.',
     '📅 Unplanned Service, Inspection or Load test: choose 3 or 6 monthly. The certificates follow it.',
