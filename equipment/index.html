@@ -583,7 +583,7 @@
     location.href = '../crane/?type=' + encodeURIComponent(type);
   }
   // gantries and load / lifting beams get a deflection test (span, test load, measured deflection, allowed = span ÷ ratio)
-  const isBeam = r => /gantry|beam|monorail|runway|crane/i.test(r.desc || '') && !/clamp|trolley|spreader|lifting\s*beam/i.test(r.desc || '');
+  const isBeam = r => BC.needsDefl(r.desc) || /gantry|beam|monorail|runway|crane/i.test(r.desc || '') && !/clamp|trolley|spreader|lifting\s*beam/i.test(r.desc || '');
   // lifting machines that get a load test certificate (forklifts have their own report and certificate; tackle and harnesses get none)
   const MACHINE = /crane|gantr(y|ies)|beam|monorail|runway|hoist|chain\s*block|lever\s*block|lever\s*hoist|winch|tirfor|lifter|spreader|lifting\s*frame|a\s*-?\s*frame|pallet\s*(jack|truck)|lift\s*truck|car\s*lift|vehicle\s*lift|[24]\s*-?\s*post\s*(car\s*)?lift|mewp|elevating\s*work\s*platform|scissor\s*lift|cherry\s*picker|boom\s*lift|tail\s*-?\s*lift|drum\s*(lifter|handler)|tipper|tipping\s*(unit|frame|machine)|stacker/i;
   const TACKLE = /sling|shackle|\bhook\b|eye\s*bolt|eye\s*nut|clamp|harness|lanyard|swivel|master\s*link|turnbuckle|rigging\s*screw|grab|trolley(?!.*hoist)|spreader|lifting\s*(beam|frame|bar|lug|point|clutch|magnet)|c[\s-]*hook|vacuum\s*lifter|\bring\b|wire\s*rope|round\s*sling|endless|bow\b/i;

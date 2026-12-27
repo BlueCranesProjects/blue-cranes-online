@@ -36,7 +36,7 @@
   BC.taskParts = t => String(t || '').split(' + ').map(x => x.trim()).filter(Boolean);
   // load beams (rule: README "Load beams"): a deflection is needed before it can be Safe on a load test; the beam itself, also with a crawl, has no crane / hoist report – a beam with a hoist, block or winch does
   const NOBEAM = /clamp|trolley|spreader|lifting\s*beam|beam\s*crawl/i;
-  BC.needsDefl = d => /beam|gantry|monorail|runway/i.test(d || '') && !NOBEAM.test(d || '');
+  BC.needsDefl = d => /beam|gantry|monorail|runway|girder|overhead[^,]*crane|\bjib\b/i.test(d || '') && !NOBEAM.test(d || '');
   BC.beamOnly = d => /beam/i.test(d || '') && !/hoist|block|winch|crane|gantry|monorail|runway/i.test(d || '');
   // all of a job's reports in one PDF (rule: README "One reports file"): [files] with the reports per kind → one Reports file, the technician's copies for a quote in one of their own
   const REPS = /^(Forklift|Crane_hoist|Man_cage|Pallet_truck|Hydraulic_tipper|Manual_stacker)_reports_/, TREPS = /^TECHNICIAN_(Crane_hoist|Man_cage|Pallet_truck|Hydraulic_tipper|Manual_stacker)_reports_for_quote/;

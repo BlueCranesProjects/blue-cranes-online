@@ -654,7 +654,7 @@ function photosNeeded(){return ROWS.filter(r=>rowVisible(r)&&r.kind!=="meas"&&xO
 // one photo place only: repair photos go in "For quote" (technician's report); no separate X photo is asked for
 $("pdfBtn").onclick=()=>{readFields();
   const miss=missing();
-  const noDefl=state.type==="LOAD TEST"&&BC.needsDefl(state.f.details)&&!/\d/.test(String(state.val.F||"")),noSw=!String(state.f.swl||"").trim(),noSwl=state.status==="SAFE"&&(noSw||noDefl);if(noDefl&&noSwl)miss.unshift("Measured deflection (Safety, item F) – a load beam or gantry needs it");
+  const noDefl=state.type==="LOAD TEST"&&BC.needsDefl(state.f.details)&&!/\d/.test(String(state.val.F||"")),noSw=!String(state.f.swl||"").trim(),noSwl=state.status==="SAFE"&&(noSw||noDefl);if(noDefl&&noSwl)miss.unshift("Measured deflection (Safety, item F) – a crane, load beam or gantry needs it");
   if(miss.length){modal(`<h3>${noSwl?(noSw?"Fill in the SWL first":"Fill in the deflection first"):"Some things are missing"}</h3>${noSwl?`<p>Without ${noSw?"an SWL":"the deflection"} it can not be marked Safe.</p>`:""}<ul>${miss.map(m=>"<li>"+esc(m)+"</li>").join("")}</ul><div class="btns"><button class="secondary" id="mNo">Go back</button>${noSwl?"":`<button class="primary" id="mYes">Submit anyway</button>`}</div>`);$("mNo").onclick=closeModal;if($("mYes"))$("mYes").onclick=()=>{closeModal();makePdf();};}
   else makePdf();};
 function afterSave(){const job=(state.f.jobno||"").trim();

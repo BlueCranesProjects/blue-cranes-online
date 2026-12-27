@@ -1,6 +1,13 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'27 Dec (A)', tech:[
+    '🔎 + Unplanned job: type part of the client\'s name and choose it – contact, number, email and site fill in.',
+    '📅 Unplanned Service, Inspection or Load test: choose 3 or 6 monthly. The certificates follow it.',
+    '📏 Load test on a crane, load beam, gantry, monorail or runway: fill in the span and deflection before Safe.',
+    'A load beam on its own, or with a crawl, has no crane report any more.' ], office:[
+    '⬇ Reports: all the reports of a job are one PDF – in Files, in the zip and in the client\'s email.',
+    '📞 Fill in the phone number under Client inventories → ✎ Client details: the technicians get it on unplanned jobs.' ] },
   { v:'26 Dec (D)', tech:[
     '✓ Safe needs the SWL first – and a sling\'s length, an eye bolt\'s size or a fall arrestor\'s height of lift.',
     '👷 No LMI number? Choose your understudy from the list – nothing to type.',
