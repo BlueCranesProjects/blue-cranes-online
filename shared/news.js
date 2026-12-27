@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'27 Dec (D)', tech:[], office:[
+    '✕ Descriptions → To check: remove a line that is not an item from the client\'s inventory, or only take it off the list.' ] },
   { v:'27 Dec (C)', tech:[], office:[
     '📁 Descriptions → Advanced settings (owner only): Names is now Groups. Tap ✎ beside a group to change its name.',
     '📄 Groups & certificates is now called Certificates.' ] },
