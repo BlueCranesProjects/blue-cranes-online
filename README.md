@@ -698,6 +698,7 @@ Everything for a person is under `users/{uid}/items/`:
 - Every change saves at once (advSave): it reads the latest settings/descNames, changes only that part and writes the whole document back – never rebuild the document from a fixed list of fields (that lost `keep` in 21 Dec (L)).
 - Groups sit under **Load test certificate / Inspection certificate / App decides**; names under their group's heading (22 Dec (B)). The Groups list shows no certificate labels – those belong only under Certificates (22 Dec (C)). Headings fold (remembered on that computer: bco-desc-fold2), a search opens what it finds; a changed group or certificate moves the row and the message says where to.
 - A name whose group was removed shows under **No group**; saving it without picking one gives it no group (never the first in the list).
+- **🧹 Remove all** (27 Dec) under Groups no name uses takes out every group that no name uses, after checking the client inventories: a group with items under it stays and shows which (its certificate choice must not get lost).
 - Folded at the bottom: Removed (↺ brings back; a name that was switched off counts as removed), Remembered wordings (learned + keep), Groups no name uses.
 - An own name without a chosen group is its own group: renaming it moves that group's certificate and heading along.
 
