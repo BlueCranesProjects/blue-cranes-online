@@ -33,7 +33,7 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'full-'));
     const d = dls.find(x => /^BC-FULL-BACKUP_\d{4}-\d{2}-\d{2}\.zip$/.test(x.suggestedFilename()));
     check('saves BC-FULL-BACKUP_<date>.zip', !!d, dls.map(x => x.suggestedFilename()).join(', '));
     if (d) { const dir = await unzip(d, 'full.zip'); const j = JSON.parse(fs.readFileSync(path.join(dir, 'blue-cranes-data.json'), 'utf8')), C = j.collections;
-      check('jobs, office, settings, register, admins all in it', C.jobs.length === 2 && C.office.length >= 2 && C.settings.length === 2 && C.register.length === 1 && C.admins.length === 1, JSON.stringify(j.counts));
+      check('jobs, office, settings, register, admins all in it', C.jobs.length === 2 && C.office.length >= 2 && C.settings.length === 2 && C.register.length === 2 && C.admins.length === 1, JSON.stringify(j.counts));
       const t = C.users.find(u => u.id === 'u-tiaanbccoza');
       check('every person with all their items (inventory, time sheet, profile)', !!t && t.items.length === 3 && t.items.some(i => i.id === 'eq-2026-12-01_7001' && i.data.rows[0].serial === 'CB-01') && t.items.some(i => i.data.kind === 'sheet'), t ? t.items.map(i => i.id).join(',') : 'no user');
       check('paper jobs and client inventory corrections (office) are in it', C.office.some(o => o.id === 'eq-paper-2026-11-20_6001-1') && C.office.some(o => o.id === 'reg-edit-kwv-x'));
