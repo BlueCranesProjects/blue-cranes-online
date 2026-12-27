@@ -13,6 +13,7 @@
 <script type="module" src="../shared/cloud.js"></script>
 <script src="../shared/app.js"></script>
 <script src="../shared/news.js"></script>
+<script src="../shared/copies.js"></script>
 <script src="../shared/tech-emails.js"></script>
 <style>
   :root{--ink:#2B2C30;--ground:#EEF2F7;--card:#fff;--line:#D9E0EA;--field:#AEB8C7;--navy:#21457F;--navyDeep:#0B3575;--yellow:#FBD220;--yellowDark:#F5B826;--muted:#566070;--label:#343A44;--ok:#15703D;--bad:#A12A1F;--warn:#8A5A00}
@@ -141,6 +142,7 @@
   .dasg{columns:300px;column-gap:12px}.dasg .das{break-inside:avoid;margin-bottom:10px}.dasg .dal{grid-template-columns:1fr}.dasg .dar{min-height:44px}
   .dafa{border:0;background:none;color:var(--navy);font:inherit;font-size:14px;font-weight:700;text-decoration:underline;cursor:pointer;padding:8px 0}
   .dage{border:1.5px solid var(--navy);border-radius:9px;background:#fff;color:var(--navy);font-size:17px;width:40px;height:36px;cursor:pointer;flex:none}
+  .cpr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)} #cpCard .das[open] > div{padding-bottom:4px}
   .dax{border:0;background:none;color:var(--bad);font-size:17px;width:40px;height:40px;cursor:pointer;flex:none}
   .dad{border-top:1px solid var(--line);padding-top:10px}.dad summary{cursor:pointer;font-weight:700;color:var(--navyDeep);min-height:32px}.dad .dam{margin-top:6px}
   /* the history timeline */
@@ -3205,8 +3207,8 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
             <div style="flex:1 1 240px;min-width:0"><b style="overflow-wrap:anywhere">${esc(g.from)}</b><div class="hint">${g.items.length} item${g.items.length === 1 ? '' : 's'} · ${esc([...g.clients].slice(0, 3).join(', ') + (g.clients.size > 3 ? ' +' + (g.clients.size - 3) : ''))}</div></div>
             <span class="row" style="gap:8px;flex:1 1 260px;min-width:0;flex-wrap:nowrap">${nameSel('dcSel' + i, '')}<button class="btn primary small" data-dcok="${i}" style="width:auto" aria-label="Save ${esc(g.from)}">✓</button><button class="dax" data-dcrm="${i}" title="Remove" aria-label="Remove ${esc(g.from)}" style="border:1.5px solid var(--bad);border-radius:10px;width:44px;height:44px;background:#fff">✕</button></span></div>`).join('')}</div>
           ${L.length > show.length ? `<button class="x" id="dcMore">Show all ${L.length}</button>` : ''}`}</section>
-      ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <span class="hint">Groups, certificates, manufacturers. Only you see this.</span></section>` : ''}`;
-    return `<main><div class="steps" style="grid-template-columns:1fr">${simple}${S.owner && S.descAdv ? vDescsAdv() : ''}</div></main>`; }
+      ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <button class="btn secondary" id="cpBtn" style="width:auto">${S.cpOpen ? '▴ Hide copies' : '🔍 Find copies'}</button> <span class="hint">Groups, certificates, manufacturers. Only you see this.</span></section>` : ''}`;
+    return `<main><div class="steps" style="grid-template-columns:1fr">${simple}${S.owner && S.cpOpen ? vCopies() : ''}${S.owner && S.descAdv ? vDescsAdv() : ''}</div></main>`; }
   // one wording → one name: the items on every client change, the wording is remembered (learned, checked first); "keep" takes it off To check
   async function descFix(from, to, items, btn){ if (btn) btn.disabled = true;
     try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}), k = BC.descKey(from);
@@ -3235,6 +3237,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         <button class="btn secondary" type="button" id="dbKeep">Only take it off this list</button><span class="hint">The item stays on the inventory as it is written.</span>
         <button class="btn secondary" type="button" id="dbNo">Cancel</button>`, (ov, close) => { ov.querySelector('#dbDel').onclick = () => { close(); descFix(g.from, '__del', g.items, b); }; ov.querySelector('#dbKeep').onclick = () => { close(); descFix(g.from, '__keep', g.items, b); }; }); });
     const m = $('dcMore'); if (m) m.onclick = () => { S.dcMore = true; render(); };
+    wireCopies($);
     const adv = $('dcAdv'); if (adv) adv.onclick = () => { S.descAdv = !S.descAdv; try { localStorage.setItem('bco-desc-adv', S.descAdv ? '1' : ''); } catch(e){} render(); }; }
   // ⚙ Advanced made simple (user, 22 Dec): three plain lists – 📁 Groups (names under their group), 📄 Certificates, 🏭 Manufacturers. Tap a row → a small box; every change saves at once
   // (rule: README "Descriptions – Advanced"). Nothing that was set up is dropped: own + standard names are one list, a group and its certificate are one row.
@@ -3320,6 +3323,58 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (await advSave(c => { const id = g.isNew ? addGroupTo(c, nm) : g.g; if (!g.isNew){ c.groupNames = c.groupNames || {}; if (nm !== plain) c.groupNames[id] = nm; else delete c.groupNames[id]; } c.certKind = c.certKind || {}; if (k) c.certKind[id] = k; else delete c.certKind[id]; }, nm + (!g.isNew && k !== g.cert ? ' moved to ' + ({ lt:'Load test certificate', insp:'Inspection certificate' }[k] || 'App decides') : ' saved'), q('#dbOk'))) close(); };
       if (q('#dbRm')) q('#dbRm').onclick = async () => { const std = BC.GROUP_LIST.includes(g.g); if (!confirm('Remove the group “' + g.name + '”? Its items find their group the normal way.' + (std ? ' You can bring it back under Removed.' : ''))) return;
         if (await advSave(c => dropGroup(c, g.g), g.name + ' removed', q('#dbRm'))) close(); }; }); }
+  // 🔍 Find copies (rule: README "Descriptions – Find copies"; what counts as a copy: shared/copies.js). It looks at the live lists; every change is one tap and only that one
+  const copyItems = () => [].concat(...((S.reg && S.reg.clients) || []).map(c => (c.items || []).map(it => ({ c, it }))));
+  function copyList(){ const e = cfgNow(S.descCfg); return BC.findCopies(e, copyItems(), advNames(e), advGroups(e)); }
+  const CPK = [['word', 'The same words under two names'], ['learned', 'Remembered under another name'], ['name', 'Double names'], ['group', 'Double groups'], ['family', 'Names in a group of their own'], ['make', 'Double makes'], ['item', 'The same item written differently']];
+  const itemsTxt = l => l.length + (l.length === 1 ? ' item' : ' items'), whoTxt = l => { const s = [...new Set(l.map(x => x.c.name))]; return s.slice(0, 2).join(', ') + (s.length > 2 ? ' +' + (s.length - 2) : ''); };
+  function vCopies(){ if (!S.reg) return '<section class="card wide" id="cpCard"><h2>🔍 Copies</h2><span class="hint">Looking through the client inventories…</span></section>';
+    const C = S.cpList = copyList(), un = advUnused(cfgNow(S.descCfg)), F = S.cpFold = S.cpFold || {}, no = (cfgNow(S.descCfg).notCopy || []).filter(x => !/^l:/.test(x)).length;
+    const b = (i, act, txt) => `<button class="btn secondary small" type="button" data-cp="${i}" data-act="${act}" style="width:auto">${txt}</button>`;
+    const row = (o, i) => { const n = o.items ? o.items.length : 0; let t = '', h = '', a = '';
+      if (o.kind === 'word'){ t = esc(o.a.name) + ' and ' + esc(o.b.name); h = 'Both have: ' + esc(o.words.map(w => w.plain).join(', ')) + (n ? ' · ' + itemsTxt(o.items) + ' at ' + esc(whoTxt(o.items)) : '') + '. Where do these words belong?'; a = b(i, 'a', esc(o.a.name)) + b(i, 'b', esc(o.b.name)); }
+      if (o.kind === 'learned'){ t = esc(o.from) + ' → ' + esc(o.to); h = 'The app changes ' + esc(o.from) + ' into another name' + (n ? ' · ' + itemsTxt(o.items) + ' at ' + esc(whoTxt(o.items)) : '') + '.'; a = b(i, 'forget', '✕ Stop changing it'); }
+      if (o.kind === 'name'){ t = esc(o.a) + ' = ' + esc(o.b); h = 'Which one stays? The items of the other one change with it.'; a = b(i, 'a', esc(o.a) + ' (' + o.na + ')') + b(i, 'b', esc(o.b) + ' (' + o.nb + ')'); }
+      if (o.kind === 'group'){ t = esc(o.a.name) + ' = ' + esc(o.b.name); h = 'Which one stays? The names of the other one move to it.'; a = b(i, 'a', esc(o.a.name) + ' (' + o.na + ')') + b(i, 'b', esc(o.b.name) + ' (' + o.nb + ')'); }
+      if (o.kind === 'family'){ t = esc(o.name.name); h = 'Alone in its own group. The others like it are under ' + esc(BC.groupName(o.to, S.descCfg || {})) + '.'; a = b(i, 'move', '✓ Move it there'); }
+      if (o.kind === 'make'){ t = esc(o.a) + ' = ' + esc(o.b); h = 'Which one stays? The items of the other one change with it.'; a = b(i, 'a', esc(o.a) + ' (' + o.na + ')') + b(i, 'b', esc(o.b) + ' (' + o.nb + ')'); }
+      if (o.kind === 'item'){ t = esc(o.from) + ' → ' + esc(o.to); h = itemsTxt(o.items) + ' · ' + esc(whoTxt(o.items)); a = b(i, 'fix', '✓ Change ' + (n === 1 ? 'it' : 'all ' + n)); }
+      return `<div class="cpr"><div style="flex:1 1 260px;min-width:0"><b style="overflow-wrap:anywhere">${t}</b><div class="hint">${h}</div></div><span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${a}<button class="x" type="button" data-cp="${i}" data-act="no">Not a copy</button></span></div>`; };
+    const sec = CPK.map(([k, l]) => { const L = C.map((o, i) => [o, i]).filter(([o]) => o.kind === k); if (k === 'item') L.sort((p, q) => q[0].items.length - p[0].items.length); if (!L.length) return ''; const show = k === 'item' && !S.cpMore ? L.slice(0, 20) : L;
+      return `<details class="das cps" data-cps="${k}" ${F[k] === false ? '' : 'open'}><summary><b>${l}</b> <span class="hint" style="flex:1">${L.length}</span></summary><div>${show.map(([o, i]) => row(o, i)).join('')}${L.length > show.length ? `<button class="x" type="button" id="cpMore" style="margin-top:8px">Show all ${L.length}</button>` : ''}</div></details>`; }).join('');
+    return `<section class="card wide" id="cpCard"><h2>🔍 Copies${C.length ? ` <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${C.length}</span>` : ''}</h2>
+      <span class="hint" style="font-size:14px">${C.length ? 'Things that are there twice. Nothing changes until you tap a button, and each button changes only that line. <b>Not a copy</b> takes a line away for good.' : '<b style="color:var(--ok)">✓ No copies found.</b>'}</span>
+      ${un.length ? `<div class="cpr"><div style="flex:1 1 260px;min-width:0"><b>${un.length} ${un.length === 1 ? 'group' : 'groups'} no name uses</b><div class="hint">${esc(un.map(g => g.name).join(', '))}</div></div><button class="btn secondary small" type="button" id="cpUn" style="width:auto">🧹 Remove</button></div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:10px">${sec}</div>${no ? `<button class="x" type="button" id="cpBack" style="align-self:flex-start">↺ Show the ${no} marked Not a copy again</button>` : ''}</section>`; }
+  // the items of a copy: one write per client; everything else on the item stays. set(it) → what changes
+  async function copySet(items, set){ const by = new Map(); items.forEach(({ c, it }) => { const s = set(it); if (!s) return; if (!by.has(c.key)) by.set(c.key, []); by.get(c.key).push([it.k, s]); });
+    let n = 0; for (const [key, p] of by){ const c = S.reg.clients.find(x => x.key === key); if (!c) continue; await saveRegEdits(c, p); n += p.length; } S.tidyN = null; S.tidyAllN = null; return n; }
+  const advWordsOff = (c, n, keys) => { const w0 = String(n.words || '').split(/[,\n]/).map(w => w.trim()).filter(Boolean), left = w0.filter(w => !keys.includes(BC.descKey(w))); if (left.length === w0.length) return;
+    if (n.own){ const o = (c.custom || []).find(x => x.name === n.key); if (o) o.also = left; } else { c.std = c.std || {}; const o = c.std[n.key] = c.std[n.key] || {}; o.words = left.length ? left : [n.name.toLowerCase()]; if (c.extra) delete c.extra[n.key]; } };
+  const advNameOff = (c, name) => { const n = advNames(cfgNow(JSON.parse(JSON.stringify(c)))).find(x => x.name.toUpperCase() === name); if (!n) return; if (n.own) c.custom = (c.custom || []).filter(x => x.name !== n.key); else { c.std = c.std || {}; (c.std[n.key] = c.std[n.key] || {}).removed = true; } };
+  async function copyDo(o, act, btn){ if (S.cpBusy) return toast('Still busy with the last one…'); S.cpBusy = true; btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Saving…';
+    try { let ok = true, n = 0, msg = '', learn = (c, f, t) => { c.learned = Object.assign({}, c.learned || {}, { [BC.descKey(f)]:t }); c.notCopy = [...new Set((c.notCopy || []).concat('l:' + BC.descKey(f)))]; };
+      if (act === 'no'){ ok = await advSave(c => { c.notCopy = [...new Set((c.notCopy || []).concat(o.id))]; }, 'Not a copy – taken off the list'); return; }
+      if (o.kind === 'word'){ const keep = act === 'a' ? o.a : o.b, other = act === 'a' ? o.b : o.a, ks = o.words.map(w => BC.descKey(w.w));
+        ok = await advSave(c => { if (act === 'b') o.words.forEach(w => { if (c.learned && c.learned[w.k] === o.a.name) delete c.learned[w.k]; }); advWordsOff(c, other, ks); if (act === 'a') o.words.forEach(w => learn(c, w.plain, keep.name)); }, 'Saved');
+        if (ok) n = await copySet(o.items, it => Object.assign({}, tidyRow(it) || {}, { desc:keep.name })); msg = keep.name; }
+      if (o.kind === 'learned'){ ok = await advSave(c => { if (c.learned) Object.keys(c.learned).forEach(k => { if (BC.descKey(k) === BC.descKey(o.from)) delete c.learned[k]; }); }, 'Saved'); msg = o.from + ' stays ' + o.from; }
+      if (o.kind === 'name'){ const keep = act === 'a' ? o.a : o.b, off = act === 'a' ? o.b : o.a, l = copyItems().filter(x => BC.descKey(x.it.desc) === BC.descKey(off));
+        ok = await advSave(c => { advNameOff(c, off); Object.keys(c.learned || {}).forEach(k => { if (BC.descKey(c.learned[k]) === BC.descKey(off)) c.learned[k] = keep; }); if (BC.descKey(off) !== BC.descKey(keep)) learn(c, off, keep); }, 'Saved'); if (ok) n = await copySet(l, () => ({ desc:keep })); msg = keep; }
+      if (o.kind === 'group'){ const keep = act === 'a' ? o.a : o.b, off = act === 'a' ? o.b : o.a, same = g => String(g || '').toLowerCase() === off.g.toLowerCase();
+        ok = await advSave(c => { advNames(cfgNow(JSON.parse(JSON.stringify(c)))).filter(x => same(x.group)).forEach(x => { if (x.own){ const q = (c.custom || []).find(y => y.name === x.key); if (q) q.group = keep.g; } else { c.std = c.std || {}; (c.std[x.key] = c.std[x.key] || {}).group = keep.g; } });
+          if (c.certKind && c.certKind[off.g] && !c.certKind[keep.g]) c.certKind[keep.g] = c.certKind[off.g]; dropGroup(c, off.g); }, 'Saved'); msg = keep.name; }
+      if (o.kind === 'family'){ ok = await advSave(c => { const q = (c.custom || []).find(y => y.name === o.name.key); if (!q) return false; const was = BC.ownGroupOf(q); q.group = o.to; ['certKind', 'groupNames'].forEach(m => { if (c[m]) delete c[m][was]; }); }, 'Saved'); msg = o.name.name + ' moved to ' + BC.groupName(o.to, S.descCfg || {}); }
+      if (o.kind === 'make'){ const keep = act === 'a' ? o.a : o.b, off = act === 'a' ? o.b : o.a, l = act === 'a' ? o.items : o.itemsA;
+        ok = await advSave(c => { const s = Object.assign({}, c.makeSame || {}); delete s[keep]; Object.keys(s).forEach(k => { if (s[k] === off) s[k] = keep; }); s[off] = keep; c.makeSame = s; if (c.makes) c.makes = c.makes.filter(m => BC.makeFix(m) !== off); c.makesOff = (c.makesOff || []).filter(m => m !== keep); }, 'Saved'); if (ok) n = await copySet(l, () => ({ make:keep })); msg = keep; }
+      if (o.kind === 'item'){ n = await copySet(o.items, it => Object.assign({}, tidyRow(it) || {}, { desc:o.to })); msg = o.to; }
+      if (ok){ render(); toast('✓ ' + msg + (n ? ' – ' + n + (n === 1 ? ' item' : ' items') + ' changed' : '')); } }
+    catch(err){ console.error(err); toast('Could not save everything – check the internet, then try again'); render(); } finally { S.cpBusy = false; if (btn.isConnected){ btn.disabled = false; btn.textContent = txt; } } }
+  function wireCopies($){ const cb = $('cpBtn'); if (cb) cb.onclick = () => { S.cpOpen = !S.cpOpen; S.cpMore = false; render(); const x = $('cpCard'); if (x) x.scrollIntoView({ block:'start' }); };
+    if (!$('cpCard')) return; app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const o = (S.cpList || [])[Number(b.dataset.cp)]; if (o) copyDo(o, b.dataset.act, b); });
+    app.querySelectorAll('[data-cps] > summary').forEach(s => s.onclick = () => { const d = s.parentNode; S.cpFold[d.dataset.cps] = !d.open; });
+    if ($('cpMore')) $('cpMore').onclick = () => { S.cpMore = true; const y = window.scrollY; render(); window.scrollTo(0, y); }; if ($('cpUn')) $('cpUn').onclick = () => advDropUnused($('cpUn'));
+    if ($('cpBack')) $('cpBack').onclick = () => advSave(c => { c.notCopy = (c.notCopy || []).filter(x => /^l:/.test(x)); }, 'They are back on the list', $('cpBack')); }
   // take one group out of the set-up (✎ Remove this group, 🧹 Remove all): a standard one is switched off (↺ under Removed), the office's own is deleted
   const dropGroup = (c, g) => { if (BC.GROUP_LIST.includes(g)) c.groupOff = [...new Set((c.groupOff || []).concat(g))]; else { c.groups = (c.groups || []).filter(x => x !== g); (c.custom || []).forEach(x => { if (x.group === g) delete x.group; }); Object.keys(c.std || {}).forEach(n => { if (c.std[n].group === g){ delete c.std[n].group; if (!Object.keys(c.std[n]).length) delete c.std[n]; } }); if (c.groupNames) delete c.groupNames[g]; }
     if (c.certKind) delete c.certKind[g]; };
