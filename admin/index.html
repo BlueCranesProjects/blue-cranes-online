@@ -3200,26 +3200,26 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
           ${S.dcChange ? `<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap">${nameSel('dcFindSel', '')}<button class="btn primary small" id="dcFindGo" style="width:auto">✓ Save</button></span>` : `<button class="x" id="dcChange">Change</button>`}</div>` : ''}</section>
       <section class="card wide" id="dcCheck"><h2>✍ To check${L && L.length ? ` <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${L.length}</span>` : ''}</h2>
         ${!L ? '<span class="hint">Looking through the client inventories…</span>' : !L.length ? '<b style="color:var(--ok)">✓ Nothing to check – every description is known.</b>'
-          : `<span class="hint" style="font-size:14px">Descriptions on the client inventories the app doesn't know. Pick the right name and tap ✓ – those items change, and the app remembers it for next time. <b>Keep it as it is</b> takes it off this list.</span>
+          : `<span class="hint" style="font-size:14px">Descriptions on the client inventories the app doesn't know. Pick the right name and tap ✓ – those items change, and the app remembers it for next time. <b>✕</b> removes one that is not an item, or takes it off this list.</span>
           <div id="dcList" style="display:flex;flex-direction:column;gap:8px">${show.map((g, i) => `<div class="dck" data-dck="${i}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px">
             <div style="flex:1 1 240px;min-width:0"><b style="overflow-wrap:anywhere">${esc(g.from)}</b><div class="hint">${g.items.length} item${g.items.length === 1 ? '' : 's'} · ${esc([...g.clients].slice(0, 3).join(', ') + (g.clients.size > 3 ? ' +' + (g.clients.size - 3) : ''))}</div></div>
-            <span class="row" style="gap:8px;flex:1 1 260px;min-width:0;flex-wrap:nowrap">${nameSel('dcSel' + i, '')}<button class="btn primary small" data-dcok="${i}" style="width:auto" aria-label="Save ${esc(g.from)}">✓</button></span></div>`).join('')}</div>
+            <span class="row" style="gap:8px;flex:1 1 260px;min-width:0;flex-wrap:nowrap">${nameSel('dcSel' + i, '')}<button class="btn primary small" data-dcok="${i}" style="width:auto" aria-label="Save ${esc(g.from)}">✓</button><button class="dax" data-dcrm="${i}" title="Remove" aria-label="Remove ${esc(g.from)}" style="border:1.5px solid var(--bad);border-radius:10px;width:44px;height:44px;background:#fff">✕</button></span></div>`).join('')}</div>
           ${L.length > show.length ? `<button class="x" id="dcMore">Show all ${L.length}</button>` : ''}`}</section>
       ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <span class="hint">Groups, certificates, manufacturers. Only you see this.</span></section>` : ''}`;
     return `<main><div class="steps" style="grid-template-columns:1fr">${simple}${S.owner && S.descAdv ? vDescsAdv() : ''}</div></main>`; }
   // one wording → one name: the items on every client change, the wording is remembered (learned, checked first); "keep" takes it off To check
   async function descFix(from, to, items, btn){ if (btn) btn.disabled = true;
     try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}), k = BC.descKey(from);
-      if (to === '__keep') cfg.keep = [...new Set((cfg.keep || []).concat(k))]; else cfg.learned = Object.assign({}, cfg.learned || {}, { [k]:to });
-      await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; BC.setDescCached(cfg); S.descList = null; S.tidyN = null; S.tidyAllN = null; S.descEd = null;
+      if (to === '__del'){} else if (to === '__keep') cfg.keep = [...new Set((cfg.keep || []).concat(k))]; else cfg.learned = Object.assign({}, cfg.learned || {}, { [k]:to });
+      if (to !== '__del') await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; BC.setDescCached(cfg); S.descList = null; S.tidyN = null; S.tidyAllN = null; S.descEd = null;
       if (to !== '__keep' && items && items.length){ const by = new Map(); items.forEach(([c, it]) => { if (!by.has(c.key)) by.set(c.key, { c, ks:[] }); by.get(c.key).ks.push(it.k); });
         const at = Date.now(), em = window.Cloud.email(), name = meName();
         for (const { c, ks } of by.values()){ const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
           doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
-          ks.forEach(ik => { const old = doc.items[ik] || {}; doc.items[ik] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, { desc:to }), at, by:em, name }); });
+          ks.forEach(ik => { const old = doc.items[ik] || {}; doc.items[ik] = to === '__del' ? Object.assign({}, old, { del:true, why:'Not an item – removed under To check', set:Object.assign({}, old.set || {}), at, by:em, name }) : Object.assign({}, old, { set:Object.assign({}, old.set || {}, { desc:to }), at, by:em, name }); });
           numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; }
         S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); [...by.keys()].forEach(key => regShareLatest(key)); }
-      toast(to === '__keep' ? '✓ Kept as it is – ' + up(from) : '✓ ' + up(from) + ' → ' + to + (items && items.length ? ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : '')); render(); }
+      toast(to === '__del' ? '✓ Removed – ' + up(from) + ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : to === '__keep' ? '✓ Kept as it is – ' + up(from) : '✓ ' + up(from) + ' → ' + to + (items && items.length ? ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : '')); render(); }
     catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); if (btn) btn.disabled = false; } }
   function wireDescCheck($){ if (S.tab !== 'descs') return;
     const f = $('dcFind'); if (f) f.oninput = () => { S.dcFind = f.value; S.dcChange = false; const at = f.selectionStart; render(); const g = $('dcFind'); if (g){ g.focus(); try { g.setSelectionRange(at, at); } catch(e){} } };
@@ -3228,6 +3228,12 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       const items = []; ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (BC.descKey(it.desc) === k) items.push([c, it]); })); S.dcChange = false; descFix(S.dcFind, v, items, fg); };
     const L = S.reg ? toCheckList() : [];
     app.querySelectorAll('[data-dcok]').forEach(b => b.onclick = () => { const g = L[Number(b.dataset.dcok)], v = ($('dcSel' + b.dataset.dcok) || {}).value; if (!g) return; if (!v) return toast('Pick a name first'); descFix(g.from, v, g.items, b); });
+    // ✕ (rule: README "Descriptions – the simple page"): off the client's inventory (can be put back there), or only off this list
+    app.querySelectorAll('[data-dcrm]').forEach(b => b.onclick = () => { const g = L[Number(b.dataset.dcrm)]; if (!g) return; const n = g.items.length, one = n === 1;
+      advBox('Remove ' + g.from + '?', `<div style="max-height:34vh;overflow:auto">${g.items.map(([c, it]) => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(it.serial || 'No item number')}</b> <span class="hint">${esc([c.name, it.site, it.loc].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>
+        <button class="btn primary" type="button" id="dbDel" style="background:var(--bad);border-color:var(--bad);color:#fff">Remove ${one ? 'it' : 'all ' + n} from the client's inventory</button><span class="hint">Not a real item, for example a heading from an imported file. You can put ${one ? 'it' : 'them'} back at the bottom of the client's list.</span>
+        <button class="btn secondary" type="button" id="dbKeep">Only take it off this list</button><span class="hint">The item stays on the inventory as it is written.</span>
+        <button class="btn secondary" type="button" id="dbNo">Cancel</button>`, (ov, close) => { ov.querySelector('#dbDel').onclick = () => { close(); descFix(g.from, '__del', g.items, b); }; ov.querySelector('#dbKeep').onclick = () => { close(); descFix(g.from, '__keep', g.items, b); }; }); });
     const m = $('dcMore'); if (m) m.onclick = () => { S.dcMore = true; render(); };
     const adv = $('dcAdv'); if (adv) adv.onclick = () => { S.descAdv = !S.descAdv; try { localStorage.setItem('bco-desc-adv', S.descAdv ? '1' : ''); } catch(e){} render(); }; }
   // ⚙ Advanced made simple (user, 22 Dec): three plain lists – 📁 Groups (names under their group), 📄 Certificates, 🏭 Manufacturers. Tap a row → a small box; every change saves at once
