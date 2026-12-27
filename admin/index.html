@@ -3251,7 +3251,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const learned = Object.entries(e.learned || {}).sort((a, b) => a[0].localeCompare(b[0])), keep = e.keep || [];
     const offNames = BC.STD_NAMES.map(x => x[0]).filter(n => { const o = (e.std || {})[n] || {}; return o.removed || o.off; });
     const body = tab === 'names' ? `<span class="hint" style="font-size:14px">The groups on the inventory, with the names of the items under each. Tap <b>✎</b> to change a group's name, or tap an item's name to change that.</span>
-        <div class="row dabar"><input id="daQ" type="search" placeholder="Find a group or a name…" autocomplete="off"><button class="btn small" id="daAdd" style="width:auto">＋ Add a name</button></div>
+        <div class="row dabar"><input id="daQ" type="search" placeholder="Find…" autocomplete="off"><button class="btn small" id="daAdd" style="width:auto">＋ Add a name</button></div>
         ${foldBtns}<div class="dasg">${(() => { const by = new Map(); names.forEach(n => { const g = groups.find(x => x.g.toLowerCase() === String(n.group).toLowerCase()), k = g ? g.g : ''; if (!by.has(k)) by.set(k, { g, L:[] }); by.get(k).L.push(n); });
           return [...by.entries()].sort((a, b) => !a[0] - !b[0] || a[1].g.name.localeCompare(b[1].g.name)).map(([k, { g, L }]) => sec('n:' + k, g ? g.name : 'No group (its group was removed)', L.length, L.map(n => row('data-dan', (n.own ? 'o:' : 's:') + n.key, n.name + ' ' + n.words + ' ' + (g ? g.name : ''), n.name, '')).join(''), g ? `<button type="button" class="dage" data-dagn="${esc(g.g)}" aria-label="Change the name of the group ${esc(g.name)}">✎</button>` : '')).join(''); })()}</div>
         ${back(offNames, 'data-dasb')}
