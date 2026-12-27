@@ -1,6 +1,11 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'27 Dec (F)', tech:[
+    '🦺 Harness names: FULL BODY HARNESS, DOUBLE LANYARD and FULL BODY HARNESS, SINGLE LANYARD.' ], office:[
+    '🔍 Descriptions (owner only): Find copies shows names, groups, makes and items that are there twice. One tap fixes a line.',
+    '🦺 Harness names: FULL BODY HARNESS, DOUBLE LANYARD and FULL BODY HARNESS, SINGLE LANYARD.',
+    '🏗 An overhead crane with a crawl and hoist stays an overhead crane when you tidy.' ] },
   { v:'27 Dec (E)', tech:[], office:[
     '🧹 Descriptions → Certificates (owner only): Remove all takes out the extra groups no name uses. A group with items under it stays.' ] },
   { v:'27 Dec (D)', tech:[], office:[
