@@ -690,7 +690,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 
 ### Descriptions – the simple page (rule, 21 Dec 2026)
-- Settings → Descriptions shows everyone two parts: **🔎 Find a description** (what a wording becomes; Change → pick a name → saved as a learned wording, the matching items on every client change) and **✍ To check** (wordings on the client inventories that no name knows; pick a name + ✓ = the items change and the wording is learned; **Keep it as it is** adds it to descNames.keep and takes it off the list).
+- Settings → Descriptions shows everyone two parts: **🔎 Find a description** (what a wording becomes; Change → pick a name → saved as a learned wording, the matching items on every client change) and **✍ To check** (wordings on the client inventories that no name knows; pick a name + ✓ = the items change and the wording is learned; **Keep it as it is** adds it to descNames.keep and takes it off the list). **✕** (27 Dec) asks: remove the item(s) from the client's inventory (a correction with del – past jobs stay, Put back on the client's list), or only take it off this list (= keep).
 - **⚙ Advanced settings** shows only for the owner (remembered on that computer: bco-desc-adv).
 
 ### Descriptions – Advanced (rule, 22 Dec 2026)

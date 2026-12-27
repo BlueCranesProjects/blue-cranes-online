@@ -37,6 +37,11 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   const j = await o.evaluate(() => [...document.querySelectorAll('.dck')].findIndex(x => /ZZ WIDGET/.test(x.textContent)));
   await o.selectOption('#dcSel' + j, '__keep'); await o.click('[data-dcok="' + j + '"]'); await o.waitForTimeout(1500);
   rs = await rowsOf(o); check('Keep it as it is: ZZ WIDGET leaves the list, stays as it is', rs.length === 1 && !rs.some(x => /ZZ/.test(x)) && (DB['settings/descNames'].keep || []).includes('ZZ WIDGET'), rs.join(' ; ') + ' ' + JSON.stringify(DB['settings/descNames'].keep));
+  // 27 Dec: ✕ removes the item from the client's inventory (can be put back)
+  { await o.click('[data-dcrm="0"]'); await o.waitForTimeout(300); const tx = await o.locator('#daBox').innerText(); if (SH) await o.screenshot({ path:SH + '/rm-box.png' }); check('✕ shows which item and client, and both choices', /Q1/.test(tx) && /MESSY FOODS/.test(tx) && /from the client's inventory/.test(tx) && /Only take it off this list/.test(tx), tx.replace(/\s+/g, ' '));
+    await o.click('#dbNo'); check('Cancel changes nothing', (await rowsOf(o)).length === 1); const lk = JSON.stringify(DB['settings/descNames']); await o.click('[data-dcrm="0"]'); await o.click('#dbDel'); await o.waitForTimeout(1500);
+    const d = Object.values(DB[ed].items).filter(x => x.del); check('removed: off To check and off the inventory, nothing else changed', !(await rowsOf(o)).length && d.length === 1 && JSON.stringify(DB['settings/descNames']) === lk && DB[U + '/items/eq-1'].rows.length === 5, JSON.stringify(d));
+    await o.evaluate(() => document.querySelector('[data-tab="clients"]').click()); await o.waitForTimeout(1500); await o.click('[data-regc="MESSY FOODS"]'); await o.waitForTimeout(800); const back = o.locator('[data-regback]'); await o.evaluate(() => document.querySelectorAll('details').forEach(x => x.open = true)); const n = await back.count(); await back.first().click(); await o.waitForTimeout(1500); check('… and Put back on the client\'s list brings it back', n === 1 && !Object.values(DB[ed].items).some(x => x.del), n + ''); }
   // ---- the owner ----
   const a = await open('a@bc.co.za');
   check('owner: ⚙ Advanced settings button, hard parts hidden until tapped', await a.locator('#dcAdv').count() === 1 && !(await a.locator('#daCard').count()));
