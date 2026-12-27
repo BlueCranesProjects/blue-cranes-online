@@ -742,7 +742,7 @@ BC.STD_NAMES = [
   ['EYE BOLT', 'eye\\s*-?\\s*bolt'], ['EYE NUT', 'eye\\s*-?\\s*nut'],
   ['ROUND SLING', 'round\\s*sling|endless'], ['WEB SLING', '\\bweb|flat\\s*sling|webbing'], ['CHAIN SLING', 'chain\\s*sling|chain[\\s\\S]*\\bleg|leg\\s*chain|choke\\s*chain'], ['WIRE ROPE SLING', 'wire|\\bswr\\b|rope\\s*sling'],
   ['MASTER LINK', 'master\\s*link|oblong|o\\s*-\\s*blong'], ['SWIVEL', 'swivel'], ['TURNBUCKLE', 'turnbuckle|rigging\\s*screw'],
-  ['FULL BODY HARNESS C/W DOUBLE LANYARD', 'harness[\\s\\S]*(double|dbl|twin|\\by\\b)[\\s\\S]*lanyard'], ['FULL BODY HARNESS C/W LANYARD', 'harness[\\s\\S]*lanyard'], ['FULL BODY HARNESS', 'harness?\\b'], ['DOUBLE LANYARD', '(double|twin|\\by)\\s*-?\\s*lanyard'], ['LANYARD', 'lanyard'], ['INERTIA REEL', 'inertia|self[\\s-]*retract|\\bsrl\\b|fall\\s*arrest'],
+  ['FULL BODY HARNESS, DOUBLE LANYARD', 'harness[\\s\\S]*(double|dbl|twin|\\by\\b)[\\s\\S]*lanyard'], ['FULL BODY HARNESS, SINGLE LANYARD', 'harness[\\s\\S]*lanyard'], ['FULL BODY HARNESS', 'harness?\\b'], ['DOUBLE LANYARD', '(double|twin|\\by)\\s*-?\\s*lanyard'], ['LANYARD', 'lanyard'], ['INERTIA REEL', 'inertia|self[\\s-]*retract|\\bsrl\\b|fall\\s*arrest'],
   ['FORKLIFT', 'fork\\s*-?\\s*lift|reach\\s*truck'], ['STACKER', 'stacker'], ['PALLET TRUCK', 'pallet\\s*(truck|jack|lifter)'], ['BIN TIPPER', 'bin\\s*tip'],
   ['SHELVING', 'shel(f|v)|\\brack(s|ing)?\\b'],
   ['MOBILE STAIRCASE', 'mobile\\s*stair'], ['STAIRCASE', 'stair\\s*-?\\s*case|\\bstairs?\\b'], ['FIXED LADDER', 'fixed\\s*ladder'], ['CAT LADDER', 'cat\\s*ladder|cat\\s*laddr'],
@@ -773,9 +773,11 @@ BC.MAKES = ['GUNNEBO', 'YALE', 'KITO', 'CROSBY', 'VITAL', 'HITACHI', 'DEMAG', 'S
 BC.MAKE_FIX = { 'GAINT':'GIANT', 'HITATCHI':'HITACHI', 'NITATCHI':'HITACHI', 'HITACHII':'HITACHI', 'MOBIJACK':'MOBI JACK', 'VITAL LIFT':'VITALIFT', 'VITA LIFT':'VITALIFT', 'MAC AFRIC':'MAC AFRICA', 'STARCRAFT':'STARKRAFT', 'IRON MAN':'IRONMAN', 'TOYOYA':'TOYOTA' };
 BC.noMake = m => { const s = String(m || '').trim(); return !s || /^(unknown|unkown|unknow|n\/?a|none|-+|–|\?+)$/i.test(s); };
 BC.makeFix = m => { const u = String(m || '').trim().toUpperCase().replace(/\s+/g, ' '); return BC.MAKE_FIX[u] || u; };
+// the office's "this make is the same as that one" (Find copies, cfg.makeSame)
+BC.makeSame = (m, cfg) => { const s = (cfg && cfg.makeSame) || {}; let u = m; for (let i = 0; i < 5 && s[u]; i++) u = s[u]; return u; };
 BC.seenMakes = [];
 BC.makeList = (cfg, seen) => { cfg = cfg || {}; const off = new Set((cfg.makesOff || []).map(BC.makeFix)), stdN = new Set(BC.STD_NAMES.map(x => x[0]));
-  const all = new Map(); const add = (m, from) => { const u = BC.makeFix(m); if (!u || BC.noMake(u) || u.length < 2 || /^\d+$/.test(u) || stdN.has(u) || /\d{3,}/.test(u) || off.has(u)) return; if (!all.has(u)) all.set(u, from); };
+  const all = new Map(); const add = (m, from) => { const u0 = BC.makeFix(m), u = BC.makeSame(u0, cfg); if (!u || BC.noMake(u) || u.length < 2 || /^\d+$/.test(u) || stdN.has(u) || /\d{3,}/.test(u) || off.has(u)) return; if (!all.has(u)) all.set(u, from); };
   BC.MAKES.forEach(m => add(m, 'std')); (cfg.makes || []).forEach(m => add(m, 'own')); (seen || BC.seenMakes || []).forEach(m => add(m, 'seen'));
   return [...all.entries()].map(([name, from]) => ({ name, from })).sort((a, b) => b.name.length - a.name.length || a.name.localeCompare(b.name)); };
 // the make named in a description (whole words; longest name first; a misspelling such as GAINT gives GIANT) – '' when none
@@ -789,7 +791,7 @@ BC.STD_GROUP = { 'CRAWL BEAM':'Crawl beams', 'LOAD BEAM, CRAWL':'Crawl beams', '
   'TIRFOR':'Winches & Tirfors', 'WINCH':'Winches & Tirfors', 'BEAM TROLLEY':'Beam trolleys', 'BEAM CLAMP':'Beam clamps', 'PLATE CLAMP':'Plate & drum clamps', 'DRUM CLAMP':'Plate & drum clamps',
   'DRUM HANDLER':'Drum handlers', 'SHACKLE BOW':'Shackles', 'SHACKLE DEE':'Shackles', 'SHACKLE':'Shackles', 'EYE BOLT':'Eye bolts', 'EYE NUT':'Eye nuts', 'ROUND SLING':'Endless round slings',
   'WEB SLING':'Web slings', 'CHAIN SLING':'Chain slings', 'WIRE ROPE SLING':'Wire rope slings', 'MASTER LINK':'Hooks, links & swivels', 'SWIVEL':'Hooks, links & swivels', 'TURNBUCKLE':'Hooks, links & swivels',
-  'HOOK':'Hooks, links & swivels', 'FULL BODY HARNESS':'FP-01 Harnesses & body support', 'SHELVING':'Shelving & racking', 'MOBILE STAIRCASE':'Staircases, ladders & platforms', 'STAIRCASE':'Staircases, ladders & platforms', 'FIXED LADDER':'Staircases, ladders & platforms', 'CAT LADDER':'Staircases, ladders & platforms', 'STEP LADDER':'Staircases, ladders & platforms', 'EXTENSION LADDER':'Staircases, ladders & platforms', 'WORK PLATFORM':'Staircases, ladders & platforms', 'MOBI JACK':'Jacks & stands', 'TRESTLE':'Jacks & stands', 'AXLE STAND':'Jacks & stands', 'BOTTLE JACK':'Jacks & stands', 'GEARBOX JACK':'Jacks & stands', 'ENGINE JACK':'Jacks & stands', 'HYDRAULIC JACK':'Jacks & stands', 'MECHANICAL JACK':'Jacks & stands', 'TOE JACK':'Jacks & stands', 'JACK':'Jacks & stands', 'BUS LIFTER':'Jacks & stands', 'LIFTING TABLE':'Lifting tables', 'TILT TABLE':'Lifting tables', 'STACK LIFTER':'Lifting tables', 'SNATCH BLOCK':'Snatch blocks', 'MAGNETIC LIFTER':'Plate & drum clamps', 'HAMMERLOCK':'Hooks, links & swivels', 'LIFTING LUG':'Hooks, links & swivels', 'CABLE CLAMP':'Hooks, links & swivels', 'GOODS CAGE':'Goods cages', 'LIFELINE':'FP-05 Horizontal & vertical lifeline systems', 'TRIPOD':'FP-08 Rescue & confined-space equipment', 'FULL BODY HARNESS C/W DOUBLE LANYARD':'FP-01 Harnesses & body support', 'FULL BODY HARNESS C/W LANYARD':'FP-01 Harnesses & body support', 'DOUBLE LANYARD':'FP-02 Lanyards & connecting equipment', 'LANYARD':'FP-02 Lanyards & connecting equipment',
+  'HOOK':'Hooks, links & swivels', 'FULL BODY HARNESS':'FP-01 Harnesses & body support', 'SHELVING':'Shelving & racking', 'MOBILE STAIRCASE':'Staircases, ladders & platforms', 'STAIRCASE':'Staircases, ladders & platforms', 'FIXED LADDER':'Staircases, ladders & platforms', 'CAT LADDER':'Staircases, ladders & platforms', 'STEP LADDER':'Staircases, ladders & platforms', 'EXTENSION LADDER':'Staircases, ladders & platforms', 'WORK PLATFORM':'Staircases, ladders & platforms', 'MOBI JACK':'Jacks & stands', 'TRESTLE':'Jacks & stands', 'AXLE STAND':'Jacks & stands', 'BOTTLE JACK':'Jacks & stands', 'GEARBOX JACK':'Jacks & stands', 'ENGINE JACK':'Jacks & stands', 'HYDRAULIC JACK':'Jacks & stands', 'MECHANICAL JACK':'Jacks & stands', 'TOE JACK':'Jacks & stands', 'JACK':'Jacks & stands', 'BUS LIFTER':'Jacks & stands', 'LIFTING TABLE':'Lifting tables', 'TILT TABLE':'Lifting tables', 'STACK LIFTER':'Lifting tables', 'SNATCH BLOCK':'Snatch blocks', 'MAGNETIC LIFTER':'Plate & drum clamps', 'HAMMERLOCK':'Hooks, links & swivels', 'LIFTING LUG':'Hooks, links & swivels', 'CABLE CLAMP':'Hooks, links & swivels', 'GOODS CAGE':'Goods cages', 'LIFELINE':'FP-05 Horizontal & vertical lifeline systems', 'TRIPOD':'FP-08 Rescue & confined-space equipment', 'FULL BODY HARNESS, DOUBLE LANYARD':'FP-01 Harnesses & body support', 'FULL BODY HARNESS, SINGLE LANYARD':'FP-01 Harnesses & body support', 'DOUBLE LANYARD':'FP-02 Lanyards & connecting equipment', 'LANYARD':'FP-02 Lanyards & connecting equipment',
   'INERTIA REEL':'FP-03 Self-retracting lifelines (SRLs)', 'FORKLIFT':'Forklifts & stackers', 'STACKER':'Forklifts & stackers', 'PALLET TRUCK':'Pallet trucks', 'BIN TIPPER':'Bin tippers' };
 // the groups the office can pick for its own names (the fall protection groups keep their FP-0n key)
 BC.GROUP_LIST = ['Man cages', 'Forklifts & stackers', 'MEWPs', 'Crawl beams', 'Load beams & spreaders', 'Cranes & gantries', 'Chain blocks', 'Lever hoists', 'Hoists', 'Winches & Tirfors', 'Beam trolleys', 'Beam clamps',
@@ -824,17 +826,19 @@ BC.certKindOf = (group, cfg) => { const k = cfg && cfg.certKind && cfg.certKind[
 // a standard name's words as plain text for the office ("personnel cage, personnel basket, electric * hoist"); * = anything in between
 BC.stdWords = re => { const top = s => { const out = []; let d = 0, cur = ''; for (const ch of s){ if (ch === '(') d++; if (ch === ')') d--; if (ch === '|' && !d){ out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };
   const expand = s => { const m = /\((?:\?:)?([^()]*)\)/.exec(s); if (!m) return [s]; return m[1].split('|').flatMap(a => expand(s.slice(0, m.index) + a + s.slice(m.index + m[0].length))); };
-  const clean = s => s.replace(/\[\\s\\S\]\*/g, ' * ').replace(/\[\\s-\]\*/g, ' ').replace(/\\s[*+]/g, ' ').replace(/\\[bW]/g, '').replace(/-\?/g, ' ').replace(/\\\//g, '/').replace(/[\^$?]/g, '').replace(/\\/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const clean = s => s.replace(/\[\\s\\S\]\*/g, ' * ').replace(/\[\\s-\]\*/g, ' ').replace(/\\s[*+]/g, ' ').replace(/\\[bW]/g, '').replace(/-\?/g, ' ').replace(/\\\//g, '/').replace(/([a-z])\+/g, '$1$1').replace(/[\^$?]/g, '').replace(/\\/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const seen = new Set(); return top(String(re || '')).flatMap(expand).map(clean).filter(w => w && !seen.has(w) && seen.add(w)); };
 // cfg (settings/descNames): { custom:[{ name, also:[words], group }], extra:{ NAME:[words] }, learned:{ 'OLD TEXT':'NAME' } } –
 // what the office corrected before (learned, the whole description), then the office's names, then the standard list with the office's extra words
 // standard names renamed later (the office's changes and learned fixes under the old name carry over)
 BC.STD_RENAMED = { 'CRAWL BEAM':'LOAD BEAM, CRAWL' };
+// a wording learned under a name that is written differently now (27 Dec 2026: a comma, no C/W)
+BC.NAME_NOW = { 'FULL BODY HARNESS C/W DOUBLE LANYARD':'FULL BODY HARNESS, DOUBLE LANYARD', 'FULL BODY HARNESS C/W LANYARD':'FULL BODY HARNESS, SINGLE LANYARD', 'FULL BODY HARNESS C/W SINGLE LANYARD':'FULL BODY HARNESS, SINGLE LANYARD' };
 BC._cfgFixMemo = new WeakMap();
 BC.stdCfgFix = cfg => { if (!cfg || cfg._fixed) return cfg; if (typeof cfg === 'object' && BC._cfgFixMemo.has(cfg)) return BC._cfgFixMemo.get(cfg); const c = Object.assign({}, cfg, { _fixed:true }), R = BC.STD_RENAMED; if (typeof cfg === 'object') BC._cfgFixMemo.set(cfg, c);
   if (c.std){ c.std = Object.assign({}, c.std); Object.keys(R).forEach(o => { if (c.std[o] && !c.std[R[o]]){ c.std[R[o]] = c.std[o]; } delete c.std[o]; }); }
   if (c.extra){ c.extra = Object.assign({}, c.extra); Object.keys(R).forEach(o => { if (c.extra[o] && !c.extra[R[o]]) c.extra[R[o]] = c.extra[o]; delete c.extra[o]; }); }
-  if (c.learned){ const l = {}; Object.entries(c.learned).forEach(([k, v]) => { l[k] = R[v] || v; }); c.learned = l; }
+  if (c.learned){ const l = {}; Object.entries(c.learned).forEach(([k, v]) => { l[k] = R[v] || BC.NAME_NOW[v] || v; }); c.learned = l; }
   return c; };
 // the office's decisions per wording (equipment descriptions sheet, 21 Dec 2026 – rule: README "Tidy – the office's decisions"):
 // the exact wording (as a description key) gets this name, before the office's learned fixes and the standard names
@@ -968,7 +972,7 @@ BC.stdList = (cfg, seen) => { cfg = BC.stdCfgFix(cfg); const esc = w => String(w
   const std = (cfg && cfg.std) || {};
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([o.name || n, w.join('|'), true, n]); });
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(o.words); out.push([o.name || n, w.length ? w.join('|') : re, !!w.length, n]); });
-  const L = out.map(([n, re, own, orig, learned]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '', learned:!!learned }; } catch(e){ return null; } }).filter(Boolean); L.makes = BC.makeList(cfg, seen); return L; };
+  const L = out.map(([n, re, own, orig, learned]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '', learned:!!learned }; } catch(e){ return null; } }).filter(Boolean); L.makes = BC.makeList(cfg, seen); L.same = (cfg && cfg.makeSame) || null; return L; };
 // an item's tidy version: standard name, a known make to Manufacturer, an SWL / a sling's length in the description to their own boxes (only when empty) – null when nothing changes
 BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
   const p = { desc:td.desc, make:td.make };
@@ -980,10 +984,12 @@ BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, 
 // which standard name a description gets (rule: README "Tidy – the main item"): the office's own fix for that exact wording first; curly quotes count as plain ones; the main item is what comes before C/W or WITH (a chain sling C/W shackle is a chain sling) unless a combined name holds it; a more exact standard name wins over a shorter one it starts with
 BC.stdHit = (d, L) => { const t = String(d || '').replace(/[‘’‛′`]/g, "'").replace(/[“”″]/g, '"').replace(/''/g, '"');
   const lf = L.find(e => e.learned && e.re.test(t)); if (lf) return lf;
+  let sw; const kx = BC.descKey(t), nk = e => e.nk || (e.nk = BC.descKey(e.name)), same = L.find(e => !e.learned && nk(e) === kx) || (sw = k => k.split(' ').sort().join(' '), L.find(e => !e.learned && kx && sw(nk(e)) === sw(kx))) || (!L.some(e => !e.learned && e.orig && e.orig !== e.name && BC.descKey(e.orig) === kx) && L.find(e => e.learned && nk(e) === kx)); if (same) return same;   // already written exactly as a name (also one the office gave a wording): it is that name (27 Dec)
   const m = /^(.{3,}?)\s*(?:\bc\s*\/\s*w\b|\bcomplete\s+with\b|\bwith\b|\bw\/)\s*\S/i.exec(t);
   const full = L.find(e => !e.learned && e.re.test(t)), head = m && L.find(e => !e.learned && e.re.test(m[1])), ws = n => n.replace(/[^A-Z0-9-]+/g, ' ').trim().split(' ');
   let hit = head || full; if (!hit) return null;
   if (head && full && full !== head && /,/.test(full.name) && ws(head.name).every(w => ws(full.name).includes(w))) hit = full;   // a combined name that holds the main item (MOBILE A-FRAME, CRAWL; LOAD BEAM, CRAWL, CHAIN HOIST)
+  if (/^LOAD BEAM/.test(hit.name) && !/beam/i.test(t)){ const cr = L.find(e => !e.learned && /^(OVERHEAD CRANE|JIB CRANE|GANTRY CRANE|(MOBILE )?A-FRAME)/.test(e.orig) && e.re.test(t)); if (cr) hit = cr; }   // a crane with a crawl and a hoist stays a crane
   const more = L.filter(e => !e.learned && e !== hit && (e.name.startsWith(hit.name + ',') || e.name.startsWith(hit.name + ' ')) && e.re.test(t)).sort((a, b) => b.name.length - a.name.length)[0];
   return more || hit; };
 BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
@@ -991,5 +997,6 @@ BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 =
   let name = hit.name;
   if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)(ged|s)?\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; else if (/\bsingle\s*-?\s*leg/i.test(d)) name += ' 1 LEG'; }
   if (BC.STD_HOISTED.includes(hit.orig || name) && !/HOIST|BLOCK/.test(name)){ const h = BC.hoistsOf(d); if (h) name += ', ' + h; }
-  let mk = BC.noMake(mk0) ? mk0 : (BC.MAKE_FIX[mk0.toUpperCase().replace(/\s+/g, ' ')] || mk0); if (BC.noMake(mk0)){ const f = BC.makeIn(d, list && list.makes); if (f) mk = f; }
+  let mk = BC.noMake(mk0) ? mk0 : (BC.MAKE_FIX[mk0.toUpperCase().replace(/\s+/g, ' ')] || mk0); if (BC.noMake(mk0)){ const f = BC.makeIn(d, list && list.makes) || (list && list.same && BC.makeIn(d, Object.keys(list.same).map(name => ({ name })))); if (f) mk = f; }
+  if (list && list.same){ const k = mk.toUpperCase().replace(/\s+/g, ' '); if (list.same[k]) mk = BC.makeSame(k, { makeSame:list.same }); }
   return { desc:name, make:mk, changed:name !== d.toUpperCase().replace(/\s+/g, ' ') || mk !== mk0, known:true }; };
