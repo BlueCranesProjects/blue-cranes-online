@@ -368,7 +368,7 @@
     cfg.learned = Object.assign({}, was, add); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; BC.setDescCached(cfg); }
   const descList = () => S.descList || (S.descList = BC.stdList(S.descCfg || {}));
   // every make typed in a Manufacturer box on the client inventories is known to 🧹 Tidy (BC.seenMakes)
-  function regMakes(){ const m = new Set(); ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (!BC.noMake(it.make)) m.add(BC.makeFix(it.make)); })); BC.seenMakes = [...m]; S.descList = null; S.tidyN = null; }
+  function regMakes(){ const m = new Set(); ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (!BC.noMake(it.make)) m.add(BC.makeFix(it.make)); })); const l = [...m], same = l.length === (BC.seenMakes || []).length && l.every(x => BC.seenMakes.includes(x)); S.tidyN = null; if (same) return; BC.seenMakes = l; S.descList = null; }
   const tidyRow = r => BC.tidyRow(r, descList());
   async function readInv(file){
     await loadDescCfg();
@@ -3185,21 +3185,26 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   // The full set-up (names, groups, certificates, manufacturers, standard names) sits behind ⚙ Advanced, for the owner only (rule: README "Descriptions – the simple page")
   const descKeep = () => new Set(((S.descCfg || {}).keep || []).map(x => BC.descKey(x)));
   function descNames(){ return [...new Set(BC.stdList(S.descCfg || {}).filter(x => !x.learned).map(x => x.name))].sort(); }
-  function toCheckList(){ const keep = descKeep(), L = descList(), out = new Map();
+  // worked out once, and again only when the clients' items or the description set-up changed (rule: README "Descriptions – fast")
+  const descOnce = (name, fn) => { const k = [S.reg && S.reg.clients, S.reg && S.reg.at, S.descCfg, descList()], o = S.descMemo = S.descMemo || {}, m = o[name]; if (m && m.k.every((x, i) => x === k[i])) return m.v; const v = fn(); o[name] = { k, v }; return v; };
+  const toCheckList = () => descOnce('check', toCheck0);
+  function toCheck0(){ const keep = descKeep(), L = descList(), out = new Map();
     ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { const d = String(it.desc || '').trim(); if (!d) return; const k = BC.descKey(d); if (!k || keep.has(k)) return;
       let td = null; try { td = BC.tidyDesc(d, it.make, L); } catch(e){} if (!td || td.known) return;
       if (!out.has(k)) out.set(k, { k, from:up(d), items:[], clients:new Set() }); const g = out.get(k); g.items.push([c, it]); g.clients.add(c.name); }));
     return [...out.values()].sort((a, b) => b.items.length - a.items.length || a.from.localeCompare(b.from)); }
   const nameSel = (id, cur) => `<select id="${id}" style="min-width:0;width:100%;flex:1;height:44px;border-radius:10px;border:1.5px solid var(--field);padding:0 10px;font-size:15px;font-family:inherit;background:#fff;color:var(--ink)"><option value="">Call it…</option>${descNames().map(n => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="__keep">Keep it as it is</option></select>`;
+  // the answer under Find a description: redrawn alone while typing
+  function vFindRes(){ const q = S.dcFind || '', r = q ? BC.tidyDesc(q, '', descList()) : null; return `${r ? `<div id="dcRes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:16px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' <span class="hint">· make ' + esc(r.make) + '</span>' : ''}${BC.stdGroupOf(r.desc, S.descCfg || {}) ? ' <span class="hint">· group ' + esc(BC.groupName(BC.stdGroupOf(r.desc, S.descCfg || {}), S.descCfg || {})) + '</span>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not known – it stays as it is.</span>'}
+          ${S.dcChange ? `<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap">${nameSel('dcFindSel', '')}<button class="btn primary small" id="dcFindGo" style="width:auto">✓ Save</button></span>` : `<button class="x" id="dcChange">Change</button>`}</div>` : ''}`; }
   function vDescs(){ if (S.descAdv == null){ try { S.descAdv = localStorage.getItem('bco-desc-adv') === '1'; } catch(e){ S.descAdv = false; } }
     if (!S.descCfg){ loadDescCfg().then(() => render()); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
     if (!S.reg && !S.regBusy){ try { Promise.resolve(buildReg(true)).then(() => { if (S.tab === 'descs') render(); }).catch(() => {}); } catch(e){} }
-    const q = S.dcFind || '', r = q ? BC.tidyDesc(q, '', descList()) : null, L = S.reg ? toCheckList() : null, show = L ? L.slice(0, S.dcMore ? 500 : 25) : [];
+    const q = S.dcFind || '', L = S.reg ? toCheckList() : null, show = L ? L.slice(0, S.dcMore ? 500 : 25) : [];
     const simple = `<section class="card wide" id="dcFindCard"><h2>🔎 Find a description</h2>
         <span class="hint" style="font-size:14px">Type a description the way it is written. The app shows the name it gets on the inventories.</span>
         <input id="dcFind" type="search" value="${esc(q)}" placeholder="e.g. load beam complete with crawl" autocomplete="off">
-        ${r ? `<div id="dcRes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:16px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' <span class="hint">· make ' + esc(r.make) + '</span>' : ''}${BC.stdGroupOf(r.desc, S.descCfg || {}) ? ' <span class="hint">· group ' + esc(BC.groupName(BC.stdGroupOf(r.desc, S.descCfg || {}), S.descCfg || {})) + '</span>' : ''}` : '<span style="color:var(--warn);font-weight:700">Not known – it stays as it is.</span>'}
-          ${S.dcChange ? `<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap">${nameSel('dcFindSel', '')}<button class="btn primary small" id="dcFindGo" style="width:auto">✓ Save</button></span>` : `<button class="x" id="dcChange">Change</button>`}</div>` : ''}</section>
+        <div id="dcResBox">${vFindRes()}</div></section>
       <section class="card wide" id="dcCheck"><h2>✍ To check${L && L.length ? ` <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${L.length}</span>` : ''}</h2>
         ${!L ? '<span class="hint">Looking through the client inventories…</span>' : !L.length ? '<b style="color:var(--ok)">✓ Nothing to check – every description is known.</b>'
           : `<span class="hint" style="font-size:14px">Descriptions on the client inventories the app doesn't know. Pick the right name and tap ✓ – those items change, and the app remembers it for next time. <b>✕</b> removes one that is not an item, or takes it off this list.</span>
@@ -3224,10 +3229,11 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       toast(to === '__del' ? '✓ Removed – ' + up(from) + ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : to === '__keep' ? '✓ Kept as it is – ' + up(from) : '✓ ' + up(from) + ' → ' + to + (items && items.length ? ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : '')); render(); }
     catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); if (btn) btn.disabled = false; } }
   function wireDescCheck($){ if (S.tab !== 'descs') return;
-    const f = $('dcFind'); if (f) f.oninput = () => { S.dcFind = f.value; S.dcChange = false; const at = f.selectionStart; render(); const g = $('dcFind'); if (g && g !== document.activeElement){ g.focus(); try { g.setSelectionRange(at, at); } catch(e){} } };
-    const ch = $('dcChange'); if (ch) ch.onclick = () => { S.dcChange = true; render(); };
+    const f = $('dcFind'), wf = () => {
+    const ch = $('dcChange'); if (ch) ch.onclick = () => { S.dcChange = true; $('dcResBox').innerHTML = vFindRes(); wf(); };
     const fg = $('dcFindGo'); if (fg) fg.onclick = () => { const v = $('dcFindSel').value; if (!v) return toast('Pick a name first'); const k = BC.descKey(S.dcFind);
-      const items = []; ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (BC.descKey(it.desc) === k) items.push([c, it]); })); S.dcChange = false; descFix(S.dcFind, v, items, fg); };
+      const items = []; ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (BC.descKey(it.desc) === k) items.push([c, it]); })); S.dcChange = false; descFix(S.dcFind, v, items, fg); }; }; wf();
+    if (f) f.oninput = () => { S.dcFind = f.value; S.dcChange = false; $('dcResBox').innerHTML = vFindRes(); wf(); };
     const L = S.reg ? toCheckList() : [];
     app.querySelectorAll('[data-dcok]').forEach(b => b.onclick = () => { const g = L[Number(b.dataset.dcok)], v = ($('dcSel' + b.dataset.dcok) || {}).value; if (!g) return; if (!v) return toast('Pick a name first'); descFix(g.from, v, g.items, b); });
     // ✕ (rule: README "Descriptions – the simple page"): off the client's inventory (can be put back there), or only off this list
@@ -3325,7 +3331,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (await advSave(c => dropGroup(c, g.g), g.name + ' removed', q('#dbRm'))) close(); }; }); }
   // 🔍 Find copies (rule: README "Descriptions – Find copies"; what counts as a copy: shared/copies.js). It looks at the live lists; every change is one tap and only that one
   const copyItems = () => [].concat(...((S.reg && S.reg.clients) || []).map(c => (c.items || []).map(it => ({ c, it }))));
-  function copyList(){ const e = cfgNow(S.descCfg); return BC.findCopies(e, copyItems(), advNames(e), advGroups(e)); }
+  const copyList = () => descOnce('copies', () => { const e = cfgNow(S.descCfg); return BC.findCopies(e, copyItems(), advNames(e), advGroups(e)); });
   const CPK = [['word', 'The same words under two names'], ['learned', 'Remembered under another name'], ['name', 'Double names'], ['group', 'Double groups'], ['family', 'Names in a group of their own'], ['make', 'Double makes'], ['item', 'The same item written differently']];
   const itemsTxt = l => l.length + (l.length === 1 ? ' item' : ' items'), whoTxt = l => { const s = [...new Set(l.map(x => x.c.name))]; return s.slice(0, 2).join(', ') + (s.length > 2 ? ' +' + (s.length - 2) : ''); };
   function vCopies(){ if (!S.reg) return '<section class="card wide" id="cpCard"><h2>🔍 Copies</h2><span class="hint">Looking through the client inventories…</span></section>';

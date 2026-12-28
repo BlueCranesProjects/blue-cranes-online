@@ -1003,7 +1003,9 @@ BC.stdHit = (d, L) => { const t = String(d || '').replace(/[‘’‛′`]/g, "'
   if (/^LOAD BEAM/.test(hit.name) && !/beam/i.test(t)){ const cr = L.find(e => !e.learned && /^(OVERHEAD CRANE|JIB CRANE|GANTRY CRANE|(MOBILE )?A-FRAME)/.test(e.orig) && e.re.test(t)); if (cr) hit = cr; }   // a crane with a crawl and a hoist stays a crane
   const more = L.filter(e => !e.learned && e !== hit && (e.name.startsWith(hit.name + ',') || e.name.startsWith(hit.name + ' ')) && e.re.test(t)).sort((a, b) => b.name.length - a.name.length)[0];
   return more || hit; };
-BC.tidyDesc = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
+// the same words with the same make are worked out once per list (a list never changes – a new set-up makes a new list); README "Descriptions – fast"
+BC.tidyDesc = (desc, make, list) => { if (!list) return BC.tidyDesc0(desc, make, list); const m = list._memo || (list._memo = new Map()), k = String(desc || '') + '\n' + String(make || ''); let r = m.get(k); if (!r){ r = BC.tidyDesc0(desc, make, list); if (m.size > 20000) m.clear(); m.set(k, r); } return Object.assign({}, r); };
+BC.tidyDesc0 = (desc, make, list) => { const d = String(desc || '').trim(), mk0 = String(make || '').trim(); if (!d) return { desc:d, make:mk0, changed:false, known:false };
   const hit = BC.stdHit(d, list || BC.stdList(null)); if (!hit) return { desc:d, make:mk0, changed:false, known:false };
   let name = hit.name;
   if (BC.STD_LEGS.includes(hit.orig || name)){ const m = /(\d)\s*-?\s*(leg|lg)(ged|s)?\b/i.exec(d); if (m) name += ' ' + m[1] + ' LEG'; else if (/\bsingle\s*-?\s*leg/i.test(d)) name += ' 1 LEG'; }
