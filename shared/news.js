@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'28 Dec (B)', tech:[], office:[
+    '⚡ Settings → Descriptions is much faster, also while you type.' ] },
   { v:'28 Dec (A)', tech:[
     '⌨ Typing fixed: letters no longer come twice when you search or fill in an item.' ], office:[
     '⌨ Typing fixed: letters no longer come twice in the search boxes.' ] },
