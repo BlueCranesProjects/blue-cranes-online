@@ -3,7 +3,8 @@
 const { chromium } = require('playwright'); const B = process.env.BASE || 'http://localhost:8786/'; const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = process.env.SHOT_DIR;
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
-  const kd = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const NOW = Date.parse('2026-12-17T09:00:00+02:00');   // a Thursday: the Jobs page shows one week at a time
+  const kd = n => { const d = new Date(NOW - n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const T = 'users/u-tiaanbccoza', D = kd(2); const job = (cust, card, x) => Object.assign({ card, customer:cust, tech:'tiaan@bc.co.za', date:D, sheetDate:D, status:'done', task:'Service' }, x || {});
   const DB = { 'admins/a@bc.co.za':{ owner:true }, 'users/u-abccoza':{ email:'a@bc.co.za', name:'Office Admin' }, 'users/u-abccoza/items/profile':{ kind:'profile', name:'Office Admin', signature:SIG },
     [T]:{ email:'tiaan@bc.co.za', name:'Tiaan van Tonder' }, [T + '/items/profile']:{ kind:'profile', name:'Tiaan van Tonder', signature:SIG },
@@ -11,7 +12,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   ['S1', 'N1', 'N2', 'N3'].forEach((k, i) => { DB[T + '/items/eq-' + k] = { kind:'equipment', id:D + '_C' + (i + 1) + 'N', sched:'A_' + k, date:D, job:'C' + (i + 1) + 'N', customer:DB['jobs/' + k].customer, tech:'Tiaan van Tonder', rows:[] }; });
   DB[T + '/items/eq-S1'].signoff = { name:'Piet', sig:SIG, at:D + 'T13:00:00Z', mail:'sent' };
   const errs = []; let lat = 0;
-  const mk = async (email, w) => { const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:w, height:850 }, deviceScaleFactor:w < 500 ? 2 : 1 }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+  const mk = async (email, w) => { const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:w, height:850 }, deviceScaleFactor:w < 500 ? 2 : 1 }); await fake(ctx, DB); await ctx.clock.install({ time:NOW }); await ctx.route(/fonts\.g/, r => r.abort());
     await ctx.route(/\/__fs\/(get|set|del|list|batch)$/, async r => { const bd = JSON.parse(r.request().postData() || '{}'); if (lat) await new Promise(z => setTimeout(z, lat)); r.fallback(); });
     await ctx.addInitScript(() => { const t = setInterval(() => { const C = window.Cloud; if (!C || !C.listKindOf || C._tf) return; C._tf = 1; clearInterval(t); const lk = C.listKindOf.bind(C); C.listKindOf = (u, k) => k === 'equipment' && sessionStorage.getItem('t-fail') ? Promise.reject(new Error('no signal')) : lk(u, k); }, 1); });
     await ctx.addInitScript(() => { window.__att = []; window.__draws = 0; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); Object.defineProperty(Element.prototype, 'innerHTML', { get(){ return d.get.call(this); }, set(v){ d.set.call(this, v); if (this.id === 'app'){ window.__draws++; (window.__h = window.__h || []).push(v); const a = document.querySelector('#attCard'); if (a) window.__att.push(a.textContent); } }, configurable:true }); });

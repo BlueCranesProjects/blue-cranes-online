@@ -705,6 +705,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Folded at the bottom: Removed (↺ brings back; a name that was switched off counts as removed), Remembered wordings (learned + keep), Groups no name uses.
 - An own name without a chosen group is its own group: renaming it moves that group's certificate and heading along.
 
+### Typing – never rebuild the box (rule, 28 Dec 2026)
+- A phone keyboard holds the word that is being typed. A box that is rebuilt, or gets a new value or cursor position from code, in the middle of a word receives the whole word again on every letter (Waterkloof became Waterrkrklrklorkloorkloof).
+- Pages redraw with `BC.setHtml(root, html)`, never `root.innerHTML = html`: while a word is being typed, the box itself stays and only the rest is redrawn. After a redraw, only focus a box / set its cursor when it is not already the active one. Capitals while typing: show them with CSS and change the value when the box is left (`BC.composing(el)`). Test: typing.test.js.
+
 ### Calm pages (rule, 22 Dec 2026)
 - A page never reloads by itself and is not redrawn when nothing on it changed. Data that comes in by itself uses `soft()` (Admin, equipment), `softRender()` (time sheet) or `soft()` (home): same HTML = leave the screen alone, otherwise redraw and keep the scroll position. Use plain `render()` only for something the person did.
 - Admin: tabs open at once with what is known; jobs are read again only when the last look is over a minute old (↻ always reads). The start-up reads and the per-technician reads run together. The last jobs list and Needs attention are kept on the computer (`bco-admin-cache`, emptied at sign-out) so Admin opens with them.

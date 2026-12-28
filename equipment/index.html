@@ -1627,7 +1627,7 @@
     signNow();
     const html = S.view === 'signoff' && S.cur ? vSignoff(S.cur) : S.view === 'inventory' ? vInventory() : S.view === 'customer' ? vCustomer() : S.view === 'gate' ? vGate() : vList();
     if (softR && same && html === lastHtml) return;   // nothing changed: leave the screen alone (README "Calm pages")
-    lastHtml = html; app.innerHTML = html;
+    lastHtml = html; BC.setHtml(app, html);
     document.body.classList.toggle('dlShut', !!document.getElementById('dlTog') && !S.dlOpen);
     let to = 0;
     if (same) to = y; else { try { to = Number(sessionStorage.getItem(posKey(S.view))) || 0; } catch(e){} }
@@ -1681,7 +1681,7 @@
     app.querySelectorAll('[data-msopen]').forEach(b => b.onclick = () => openManStacker(Number(b.dataset.msopen), b.dataset.type));
     app.querySelectorAll('[data-flopen]').forEach(b => b.onclick = () => openForklift(Number(b.dataset.flopen), b.dataset.type));
     app.querySelectorAll('[data-cust]').forEach(b => b.onclick = () => { S.cust = b.dataset.cust; S.view = 'customer'; render(); });
-    const q = $('q'); if (q){ q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} }; }
+    const q = $('q'); if (q){ q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('q'); if (n && n !== document.activeElement){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } }; }
     app.querySelectorAll('[data-listpdf]').forEach(b => b.onclick = () => listPdf(S.lists[b.dataset.listpdf], b));
     const ip = $('invPdf'); if (ip) ip.onclick = () => inventoryPdf(S.cust, ip);
     if (S.view !== 'list') return;
@@ -1692,7 +1692,7 @@
       if (!String(r.desc || '').trim()){ toast('Fill in the description first – the number depends on the type of item'); const d = document.getElementById('d' + i) || app.querySelector('.item[data-i="' + i + '"] [data-ds], .item[data-i="' + i + '"] [data-f="desc"]'); if (d) d.focus(); return; }
       r.serial = autoNo(l, r); r.autoNo = true; saveList(l); render(); toast('Item number ' + r.serial); });
     app.querySelectorAll('.item [data-f]').forEach(inp => {
-      inp.oninput = () => { const i = Number(inp.closest('.item').dataset.i); let v = inp.value; if (['serial', 'desc', 'fas', 'faswl'].includes(inp.dataset.f)){ const up = v.toUpperCase(); if (up !== v){ const c = inp.selectionStart; v = up; inp.value = up; try { inp.setSelectionRange(c, c); } catch(e){} } }
+      inp.oninput = () => { const i = Number(inp.closest('.item').dataset.i); let v = inp.value; if (['serial', 'desc', 'fas', 'faswl'].includes(inp.dataset.f)){ const up = v.toUpperCase(); if (up !== v && BC.composing(inp)){ v = up; inp.style.textTransform = 'uppercase'; inp.onblur = () => { inp.value = inp.value.toUpperCase(); }; } else if (up !== v){ const c = inp.selectionStart; v = up; inp.value = up; try { inp.setSelectionRange(c, c); } catch(e){} } }
         if (inp.dataset.f === 'swl' || inp.dataset.f === 'len' || inp.dataset.f === 'hol'){ const c = v.replace(/[^\d.,]/g, '').replace(',', '.'); if (c !== v){ v = c; inp.value = c; } }
         l.rows[i][inp.dataset.f] = v; saveList(l); };
       // a description that makes it a sling (or no longer one) shows / hides the length box
@@ -1733,7 +1733,7 @@
       b.onclick = () => { if (held){ held = false; return; } const id = b.dataset.tog;
         if (S.sel){ if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); return; }
         const o = openSet(); if (o.has(id)) o.delete(id); else { o.add(id); S.focusId = id; } keepOpen(); render(); }; });
-    { const iq = $('iq'); if (iq){ iq.oninput = () => { S.q = iq.value; const p = iq.selectionStart; render(); const n = $('iq'); if (n){ n.focus(); try { n.setSelectionRange(p, p); } catch(e){} } };
+    { const iq = $('iq'); if (iq){ iq.oninput = () => { S.q = iq.value; const p = iq.selectionStart; render(); const n = $('iq'); if (n && n !== document.activeElement){ n.focus(); try { n.setSelectionRange(p, p); } catch(e){} } };
         iq.onkeydown = e => { if (e.key === 'Enter') iq.blur(); };
         const x = $('iqX'); if (x) x.onclick = () => { S.q = ''; render(); }; } }
     const ta = $('togAll'); if (ta) ta.onclick = () => { const shown = l.rows.filter(r => !l.curLoc || (l.curLoc === '__none' ? !r.loc : r.loc === l.curLoc)); const o = openSet();

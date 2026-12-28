@@ -639,6 +639,17 @@
     t.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9002;background:#15703D;color:#fff;border-radius:999px;padding:9px 16px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)';
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200); };
 
+  // ---------- typing on a phone keyboard ----------
+  // (rule: README "Typing – never rebuild the box") a phone keyboard holds the word that is being typed; a box that is rebuilt in the middle of a word
+  // gets the whole word again on every letter (Waterkloof → Waterrkrklrkl…). BC.setHtml redraws everything around that box and leaves the box itself alone.
+  let compEl = null; document.addEventListener('compositionstart', e => { compEl = e.target; }, true); document.addEventListener('compositionend', () => { compEl = null; }, true); document.addEventListener('focusout', () => { compEl = null; }, true);
+  BC.composing = el => !!compEl && compEl.isConnected && (!el || el === compEl);
+  BC.setHtml = (root, html) => { const n = compEl; if (!n || !n.id || !/^(INPUT|TEXTAREA)$/.test(n.tagName) || n !== document.activeElement || !root.contains(n)){ root.innerHTML = html; return; }
+    const t = document.createElement('div'); t.innerHTML = html; const m = t.querySelector('#' + CSS.escape(n.id)), up = (x, top) => { const l = []; for (; x && x !== top; x = x.parentNode) l.unshift(x); return l; }, A = up(n, root), Z = m ? up(m, t) : [];
+    if (!m || A.length !== Z.length || A.some((x, i) => x.tagName !== Z[i].tagName) || n.type !== m.type || (n.value && !m.value)){ root.innerHTML = html; return; }
+    A.forEach((a, i) => { const p = a.parentNode, z = Z[i], q = z.parentNode; [...p.childNodes].forEach(c => { if (c !== a) c.remove(); }); while (q.firstChild !== z) p.insertBefore(q.firstChild, a); while (z.nextSibling) p.appendChild(z.nextSibling); });
+    A.forEach((a, i) => { const z = Z[i]; [...a.attributes].forEach(x => { if (!z.hasAttribute(x.name)) a.removeAttribute(x.name); }); [...z.attributes].forEach(x => { if (a !== n || x.name !== 'value'){ if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value); } }); }); };
+
   // ---------- the phone's own storage: never fail without saying so ----------
   // Photos live in the large photo store (IndexedDB), not in the small 5 MB storage the inventories and time sheets use.
   const PDB = () => BC._pdb || (BC._pdb = new Promise((res, rej) => { const q = indexedDB.open('bc-photos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));

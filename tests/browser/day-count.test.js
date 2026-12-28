@@ -2,7 +2,8 @@
 // Run from the repo: python3 -m http.server 8786 (in another window), then: node tests/browser/day-count.test.js
 const { chromium } = require('playwright'); const B = process.env.BASE || 'http://localhost:8786/'; const fake = require(__dirname + '/fake-firebase/harness.js');
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
-  const kd = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const NOW = Date.parse('2026-12-17T09:00:00+02:00');   // a Thursday: the Jobs page shows one week at a time
+  const kd = n => { const d = new Date(NOW - n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const K = kd(0), Y = kd(1), T = 'users/u-tiaanbccoza', P = 'users/u-pietbccoza';
   const sheet = (date, jobs) => ({ kind:'sheet', id:date, date, reg:'CA 1', firstOdo:'1000', clockIn:'07:30', jobs });
   const DB = { 'admins/a@bc.co.za':{ owner:true }, 'users/u-abccoza':{ email:'a@bc.co.za', name:'Office' }, 'users/u-abccoza/items/profile':{ kind:'profile', name:'Office', signature:'' },
@@ -10,7 +11,7 @@ const { chromium } = require('playwright'); const B = process.env.BASE || 'http:
     'jobs/J1':{ card:'C1N', customer:'MILL CO', tech:'tiaan@bc.co.za', date:K, status:'planned', task:'Inspection' }, 'jobs/J2':{ card:'C2N', customer:'DISTELL', tech:'tiaan@bc.co.za', date:K, status:'done', sheetDate:K, task:'Service' },
     [T + '/items/sheet-' + K]:sheet(K, [{ customer:'Workshop', internal:true, done:true, startedAt:K + 'T08:00:00Z' }, { customer:'WALK IN CO', card:'C3N', done:true, startedAt:K + 'T10:00:00Z' }]),
     [P + '/items/sheet-' + K]:sheet(K, []), [P + '/items/sheet-' + Y]:sheet(Y, []) };
-  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:800 } }); await fake(ctx, DB); await ctx.route(/fonts\.g/, r => r.abort());
+  const ctx = await b.newContext({ serviceWorkers:'block', viewport:{ width:1200, height:800 } }); await fake(ctx, DB); await ctx.clock.install({ time:NOW }); await ctx.route(/fonts\.g/, r => r.abort());
   const a = await ctx.newPage(); const errs = []; a.on('pageerror', e => errs.push(String(e)));
   await a.goto(B); await a.waitForFunction(() => window.Cloud && window.Cloud.ready); await a.evaluate(async () => { await window.Cloud.ready; await window.Cloud.signIn('a@bc.co.za', 'x'); }); await a.waitForTimeout(600);
   await a.goto(B + 'admin/'); await a.waitForTimeout(4500); await a.click('[data-tab="jobs"]'); await a.waitForTimeout(800);

@@ -2002,7 +2002,7 @@ ${BC.taskAllIn(j.task, NO_INV) ? '' : `<button class="tile light" data-fl="${sta
     const v = state.view;
     const html = v==='signin' ? viewSignIn() : v==='schedule' ? viewSchedule() : v==='schedjob' ? viewSchedJob() : v==='check' ? viewCheck() : v==='job' ? viewJob() : v==='jobpage' ? viewJobPage() : v==='vehicle' ? viewVehicle() : v==='end' ? viewEnd() : v==='history' ? viewHistory() : v==='backup' ? viewBackup() : v==='detail' ? viewDetail() : v==='pastjob' ? viewPastJob() : v==='callout' ? viewCallout() : viewToday();
     if (softR && html === lastHtml){ if (NAVON) NAV.note(); return; }   // nothing changed: leave the screen alone
-    lastHtml = html; const y0 = window.scrollY; app.innerHTML = html;
+    lastHtml = html; const y0 = window.scrollY; BC.setHtml(app, html);
     wire(); if (softR && window.scrollY !== y0) window.scrollTo(0, y0);
     if (NAVON) NAV.note();
   }
