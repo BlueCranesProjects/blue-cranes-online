@@ -499,7 +499,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Sign-off – one review page (rule, 29 Dec 2026)
 - The sign-off is one page: **Check before the client signs** (customer, then one line per part: Job, Equipment, Work done, Materials used, Client's file, Hours, Email to the client), then the Customer's certificate with the signature. ✎ opens a part to change it; its line changes while typing (`soSum`, `soRow`).
-- A part that still needs something is yellow and starts open (work done empty, file questions not answered, hours on without times, no or a wrong email address); the top says "n to look at" or "✓ All filled in". It never stops the sign-off.
+- A part that still needs something is yellow and starts open (work done empty, file questions not answered, hours on without times, no or a wrong email address); the top says "n to look at" or "✓ All filled in". It never stops the sign-off. No email address stays a reminder only – not all clients want emails (user, 29 Dec).
 - Equipment is read only: safe / unsafe / not found, and the unsafe items with their reason (first 4, Show all). Not on a breakdown or a delivery. Tests open all parts (`__soOpenAll`); sign-review.test.js checks them shut.
 
 ## Client email after sign-off (rule)
