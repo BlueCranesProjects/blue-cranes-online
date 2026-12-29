@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'29 Dec (C)', tech:[], office:[
+    '📌 Tidy (owner only): Keep as is leaves a custom item\'s description the way it is written, also in new imports.' ] },
   { v:'29 Dec (B)', tech:[], office:[
     '🧹 Tidy is off the client inventories, Edit list and paper jobs. It is now one page in Settings, for the owner only.',
     '❓ Descriptions the app does not know (To check) are on that page too. The owner gives them a name and a group.' ] },
