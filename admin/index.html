@@ -167,7 +167,7 @@
   const hm = h => { const t = Math.round((Number(h) || 0) * 60), H = Math.floor(t / 60), M = t % 60; return H + ':' + pad(M); };
   const clockH = (a, b) => { const m = s => { const r = /^(\d{1,2})[:h.]?(\d{2})$/.exec(String(s || '').trim()); return r ? Number(r[1]) * 60 + Number(r[2]) : NaN; }; const x = m(a), y = m(b); if (isNaN(x) || isNaN(y)) return NaN; let d = y - x; if (d < 0) d += 1440; return d / 60; };
   let tt; function toast(m){ let t = document.querySelector('.toast'); if (!t){ t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role','status'); document.body.appendChild(t); } t.textContent = m; clearTimeout(tt); tt = setTimeout(() => t.remove(), 3000); }
-  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','clients','export','print','paper','supply','admins','mail','techs','descs'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
+  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','clients','export','print','paper','supply','admins','mail','techs','descs','tidy'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
   // ?printrun=auto: opened by the office computer's 6:00 print program – go straight to Print run and make the files
   const AUTOPRINT = (() => { try { return new URLSearchParams(location.search).get('printrun') === 'auto'; } catch(e){ return false; } })();
   // ?backup=auto: opened by the office computer's daily backup program (05:45) – save yesterday's jobs as a zip in Downloads
@@ -353,7 +353,7 @@
   const LEARNED_DROP = ['OVERHEAD CRANE', 'OVERHEAD CRANE ROPE HOIST', 'SINGLE GIRDER CRANE C W HOIST 7MM'];
   async function loadDescCfg(force){ if (S.descCfg && !force) return S.descCfg; try { S.descCfg = (await window.Cloud.getSetting('descNames')) || {}; BC.setDescCached(S.descCfg); } catch(e){ S.descCfg = S.descCfg || BC.descCached(); } S.descList = null;
     try { const L = S.descCfg.learned || {}, drop = LEARNED_DROP.filter(k => k in L); if (drop.length && !S.descCfg.learnedDropped){ const cfg = Object.assign({}, S.descCfg, { learned:Object.assign({}, L), learnedDropped:Date.now() }); drop.forEach(k => delete cfg.learned[k]);
-        await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; BC.setDescCached(cfg); S.descList = null; S.tidyN = null; } } catch(e){ console.warn('learned clean-up', e); }
+        await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; BC.setDescCached(cfg); S.descList = null; } } catch(e){ console.warn('learned clean-up', e); }
     return S.descCfg; }
   // learning from the office's fixes (rule: README "Standard descriptions"): a description corrected by hand is remembered – the old text becomes the new name next time
   // learn only wordings the standard names don't know: a fix to an item that already has a standard name (OVERHEAD CRANE → …, ROPE HOIST) is about that one item, not a rule for all (rule: README "Tidy – the main item")
@@ -365,10 +365,10 @@
     if (!Object.keys(add).length) return;
     const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}); const was = cfg.learned || {};
     if (Object.keys(add).every(f => was[f] === add[f])) return;
-    cfg.learned = Object.assign({}, was, add); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.tidyN = null; S.descEd = null; BC.setDescCached(cfg); }
+    cfg.learned = Object.assign({}, was, add); await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; S.descList = null; S.descEd = null; BC.setDescCached(cfg); }
   const descList = () => S.descList || (S.descList = BC.stdList(S.descCfg || {}));
   // every make typed in a Manufacturer box on the client inventories is known to 🧹 Tidy (BC.seenMakes)
-  function regMakes(){ const m = new Set(); ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (!BC.noMake(it.make)) m.add(BC.makeFix(it.make)); })); const l = [...m], same = l.length === (BC.seenMakes || []).length && l.every(x => BC.seenMakes.includes(x)); S.tidyN = null; if (same) return; BC.seenMakes = l; S.descList = null; }
+  function regMakes(){ const m = new Set(); ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (!BC.noMake(it.make)) m.add(BC.makeFix(it.make)); })); const l = [...m], same = l.length === (BC.seenMakes || []).length && l.every(x => BC.seenMakes.includes(x)); if (same) return; BC.seenMakes = l; S.descList = null; }
   const tidyRow = r => BC.tidyRow(r, descList());
   async function readInv(file){
     await loadDescCfg();
@@ -610,7 +610,7 @@
     if (S.regSrc) S.regSrc.forEach(x => { const j = rpCore(x && x.list && x.list.job); if (j && x.certs) x.certs.forEach(ci => up1(j, noTail(ci && ci.no))); });
     ents.sort((a, b) => when(a) - when(b)).forEach(([k]) => { const e = doc.items[k], rp = e.repair, kk = rpKey(rp); if (rp.status !== 'UNSAFE' && !(rp.n && rp.nj === kk)) put(k, e, { n:(max[kk] || 0) + 1, nj:kk }); });
     return doc; }
-  async function saveRegEdit(c, k, patch){ S.tidyN = null;
+  async function saveRegEdit(c, k, patch){
     const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
     doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
     const old = doc.items[k] || {};
@@ -618,7 +618,7 @@
     doc.items[k] = Object.assign({}, old, patch, { set:Object.assign({}, old.set || {}, patch.set || {}), at:Date.now(), by:window.Cloud.email(), name:meName() });
     numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc;
     S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render();
-    regShareLatest(c.key); }
+    regShareLatest(c.key); if (patch.set && patch.set.desc) askNew([patch.set.desc]); }
   // share with the technicians one at a time, always the newest list (two quick corrections can't arrive in the wrong order)
   // key = only that client changed (fast save, rule: README "Client inventories – fast save"); no key = share the whole list (after a full build)
   function regShareLatest(key){ if (key) (S.regShareKeys = S.regShareKeys || new Set()).add(key); else S.regShareAll = true;
@@ -630,7 +630,7 @@
           else for (const k of keys){ const c = S.reg.clients.find(x => x.key === k); const o = Object.assign({ key:k, name:(c && c.name) || k, items:[] }, c || {}); delete o.removed; await window.Cloud.putRegisterClient(o, window.Cloud.email()); }
           if (!S.regShareDirty) S.reg.share = 'ok'; }
         catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); if (all) S.regShareAll = true; keys.forEach(k => S.regShareKeys.add(k)); } }
-      S.regSharing = null; if (S.tab === 'clients' || S.tab === 'descs' || S.invAdd) soft(); })();
+      S.regSharing = null; if (S.tab === 'clients' || S.tab === 'descs' || S.tab === 'tidy' || S.invAdd) soft(); })();
     return S.regSharing; }
   // ---- ✎ Client details (user, 26 Dec; rule: README "Client details"): the office's name, contact, phone, email, address, note and site names of a client. Kept with the client's
   // corrections (office/reg-edit-…, field client), on top of what the jobs say: past jobs, reports and certificates don't change
@@ -883,48 +883,17 @@
     if (e && (!j || BC.dayOf(e.at) >= j.date)){ const d = new Date(e.at); return `<div class="hint" data-regupd style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${fmt(d)}, ${esc(d.toTimeString().slice(0, 5))}${e.who ? ' by <span style="font-weight:700">' + esc(e.who) + '</span>' : ''}</div>`; }
     if (j){ const [y, m, dd] = j.date.split('-').map(Number); return `<div class="hint" data-regupd style="font-size:12.5px;color:var(--navyDeep)">🕓 Updated ${fmt(new Date(y, m - 1, dd))}${j.who ? ' by <span style="font-weight:700">' + esc(j.who) + '</span>' : ''}${j.job ? ' (job ' + esc(j.job) + ')' : ''}</div>`; }
     return ''; }
-  // 🧹 Tidy all clients (rule: README "Tidy all clients"): every client's items that Tidy would change, as one preview grouped by wording – untick a wording to leave it;
-  // saved as corrections per client (the same as 🧹 Tidy descriptions on one client), then each changed client is shared again
-  function tidyAllList(){ const out = new Map(); (S.reg ? S.reg.clients : []).forEach(c => c.items.forEach(it => { let p = null; try { p = tidyRow(it); } catch(e){} if (!p) return;
-      const k = up(it.desc) + ' → ' + (p.desc || up(it.desc)) + (p.make && p.make !== it.make ? ' [' + p.make + ']' : ''); if (!out.has(k)) out.set(k, { k, from:it.desc, to:p.desc || it.desc, make:p.make && p.make !== it.make ? p.make : '', items:[], clients:new Set() });
-      const g = out.get(k); g.items.push([c, it, p]); g.clients.add(c.name); }));
-    return [...out.values()].sort((a, b) => b.items.length - a.items.length || a.k.localeCompare(b.k)); }
-  function tidyAllCount(){ const key = (S.reg && S.reg.at || '') + '|' + ((S.descCfg && S.descCfg.at) || ''); if (S.tidyAllN && S.tidyAllN.key === key) return S.tidyAllN.n;
-    let n = 0; (S.reg ? S.reg.clients : []).forEach(c => c.items.forEach(it => { try { if (tidyRow(it)) n++; } catch(e){} })); S.tidyAllN = { key, n }; return n; }
-  function tidyAllCard(){ const L = tidyAllList(), off = S.tidyAllOff || (S.tidyAllOff = new Set()), on = L.filter(g => !off.has(g.k)), n = on.reduce((a, g) => a + g.items.length, 0), nc = new Set(on.flatMap(g => g.items.map(x => x[0].key))).size;
-    return `<section class="card wide" id="tidyAllCard" style="border:2px solid var(--navy)"><h2 style="margin:0">🧹 Tidy all clients</h2>
-      ${L.length ? `<span class="hint">${L.length} wording${L.length === 1 ? '' : 's'} can get the standard name (your names from the sheet first). Untick a wording to leave it as it is. The make, SWL, a sling's length and an eye bolt's size move to their own boxes when those are empty. Nothing changes until you press Change.</span>
-        <div class="row" style="gap:8px"><button class="x" id="taAll">Tick all</button><button class="x" id="taNone">Untick all</button></div>
-        <div class="scroll" style="max-height:60vh"><table><thead><tr><th></th><th>Description now</th><th>Becomes</th><th>Items</th><th>Clients</th></tr></thead><tbody>
-        ${L.map((g, i) => `<tr><td><input type="checkbox" data-tak="${i}" ${off.has(g.k) ? '' : 'checked'} aria-label="Tidy ${esc(g.from)}"></td><td>${esc(g.from)}</td><td><b>${esc(g.to)}</b>${g.make ? ` <span class="hint">· ${esc(g.make)}</span>` : ''}</td><td>${g.items.length}</td><td class="hint">${esc([...g.clients].slice(0, 4).join(', ') + (g.clients.size > 4 ? ' +' + (g.clients.size - 4) : ''))}</td></tr>`).join('')}</tbody></table></div>
-        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" id="taGo" style="width:auto" ${n ? '' : 'disabled'}>Change ${n} item${n === 1 ? '' : 's'} at ${nc} client${nc === 1 ? '' : 's'}</button><button class="btn secondary" id="taNo" style="width:auto">Close</button><span class="hint" id="taMsg"></span></div>`
-        : `<b style="color:var(--ok)">✓ Every recognised description is already standard.</b> <button class="btn secondary" id="taNo" style="width:auto">Close</button>`}</section>`; }
-  async function tidyAllSave(btn){ const L = tidyAllList(), off = S.tidyAllOff || new Set(), by = new Map();
-    L.filter(g => !off.has(g.k)).forEach(g => g.items.forEach(([c, it, p]) => { if (!by.has(c.key)) by.set(c.key, { c, patches:[] }); by.get(c.key).patches.push([it.k, p]); }));
-    const n = [...by.values()].reduce((a, x) => a + x.patches.length, 0); if (!n) return;
-    if (!confirm('Change the description of ' + n + ' items at ' + by.size + ' clients?\n\nThey become corrections on each client\'s list (✎ Edit can change an item back).')) return;
-    btn.disabled = true; const msg = document.getElementById('taMsg'); let k = 0, bad = 0; const at = Date.now(), em = window.Cloud.email(), name = meName();
-    for (const { c, patches } of by.values()){ k++; if (msg) msg.textContent = 'Saving ' + k + ' of ' + by.size + ' – ' + c.name + '…';
-      try { const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
-        doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
-        patches.forEach(([ik, set]) => { const old = doc.items[ik] || {}; doc.items[ik] = Object.assign({}, old, { set:Object.assign({}, old.set || {}, set), at, by:em, name }); });
-        numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; } catch(e){ console.error(e); bad++; } }
-    S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes();
-    [...by.keys()].forEach(key => regShareLatest(key));
-    S.tidyAll = false; S.tidyAllOff = null; S.tidyN = null; S.tidyAllN = null; render();
-    toast(bad ? '✓ ' + (by.size - bad) + ' clients tidied – ' + bad + ' could not be saved, press 🧹 again' : '✓ ' + n + ' descriptions tidied at ' + by.size + ' clients'); }
   function vClients(){
     const R = S.reg, busy = !!S.regBusy;
     if (S.regCust && R){ const c = R.clients.find(x => x.key === S.regCust); if (c) return vClient(c); S.regCust = null; }
     const q = up(S.regQ || ''); const list = R ? R.clients.filter(c => !q || up(c.name).includes(q) || c.items.some(it => up(it.serial).includes(q))) : [];
-    return `<main><div class="steps">${S.tidyAll && R ? tidyAllCard() : ''}<section class="card wide">
+    return `<main><div class="steps"><section class="card wide">
       <div class="row" style="justify-content:space-between;align-items:center"><h2>Client inventories</h2><button class="btn secondary" id="regRefresh" style="width:auto" ${busy ? 'disabled' : ''}>${busy ? 'Collecting…' : '↻ Refresh'}</button></div>
       <span class="hint">One list per client, built from every job the technicians saved, the paper jobs and the inventories loaded on jobs. The newest result per item wins.${R && R.at ? ' Updated ' + esc(new Date(R.at).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })) + '.' : ''}</span>
       ${regShare(R)}
-      ${R && R.clients.length ? (() => { const n = tidyAllCount(); return n ? `<div class="row" style="gap:8px;align-items:center"><button class="btn secondary" id="tdAllBtn" style="width:auto">🧹 Tidy all clients (${n} item${n === 1 ? '' : 's'})</button></div>` : ''; })() : ''}
       <input type="search" id="regQ" placeholder="Search client or item no…" value="${esc(S.regQ || '')}">
       ${!R ? `<div class="hint" style="padding:16px 0">Collecting every client's inventory…</div>` : list.length ? `<div class="clist">${list.map(c => { const n = c.items.length, u = c.items.filter(it => it.status === 'UNSAFE' && !it.condemned).length, cd = c.items.filter(it => it.condemned).length;
-        return `<button class="cli" data-regc="${esc(c.key)}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="hint">${n} item${n === 1 ? '' : 's'} · ${c.last ? 'last job ' + esc(niceDate(c.last)) : 'not done yet'}${c.sites.length ? ' · ' + esc(c.sites.join(', ')) : ''}</div>${regUpd(c)}</div>${tidyPill(c, R)}${u ? `<span class="pill bad">${u} unsafe</span>` : ''}${cd ? `<span class="pill bad">${cd} condemned</span>` : ''}</button>`; }).join('')}</div>`
+        return `<button class="cli" data-regc="${esc(c.key)}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="hint">${n} item${n === 1 ? '' : 's'} · ${c.last ? 'last job ' + esc(niceDate(c.last)) : 'not done yet'}${c.sites.length ? ' · ' + esc(c.sites.join(', ')) : ''}</div>${regUpd(c)}</div>${u ? `<span class="pill bad">${u} unsafe</span>` : ''}${cd ? `<span class="pill bad">${cd} condemned</span>` : ''}</button>`; }).join('')}</div>`
         : `<div class="hint" style="padding:16px 0">${q ? 'Nothing matches “' + esc(S.regQ) + '”.' : 'No client inventories yet.'}</div>`}
       </section></div></main>`;
   }
@@ -996,28 +965,6 @@
         if (h) return viewFile(file); if (isPhone()) return phoneFiles([file]); dlFile(file); toast('Certificate ' + BC.rpWords(it.desc).after + (tech.name && !tech.signature ? ' – ' + tech.name + ' has no signature saved' : '')); } finally { t.done(); } }
     catch(e){ console.error(e); toast('Could not make the certificate: ' + (e && e.message || e)); }
     finally { btn.disabled = false; btn.textContent = old; } }
-  // 🧹 Tidy descriptions (rule: README "Standard descriptions"): before → after for every item that is not standard yet; the office ticks what to change
-  // ✓ Tidy / 🧹 N to tidy beside each client on Client inventories (rule: README "Standard descriptions"): items whose description,
-  // make, SWL or length 🧹 Tidy would still change; worked out once per list and kept until the list or the names change
-  function tidyPill(c, R){ if (!S.descCfg){ if (!S._tpLoad){ S._tpLoad = true; loadDescCfg().then(() => render()).catch(() => {}); } return ''; }
-    const key = c.key + '|' + (R && R.at || '') + '|' + c.items.length + '|' + (S.descCfg.at || ''); S.tidyN = S.tidyN || {};
-    if (!(key in S.tidyN)) S.tidyN[key] = c.items.filter(it => { try { return !!tidyRow(it); } catch(e){ return false; } }).length;
-    const n = S.tidyN[key]; return n ? `<span class="pill warn" title="🧹 Tidy descriptions on this client would change ${n} item${n === 1 ? '' : 's'}">🧹 ${n} to tidy</span>` : '<span class="pill ok" title="Every description is standard">✓ Tidy</span>'; }
-  function tidyCard(c){ const all = c.items.map(it => ({ it, p:tidyRow(it) })), todo = all.filter(x => x.p), odd = {};
-    c.items.forEach(it => { if (it.desc && !BC.tidyDesc(it.desc, it.make, descList()).known){ const k = up(it.desc); odd[k] = (odd[k] || 0) + 1; } });
-    const oddL = Object.entries(odd).sort((a, b) => b[1] - a[1]), sel = S.tidySel || (S.tidySel = new Set(todo.map(x => x.it.k)));
-    const cell = (old, nw) => String(old || '') === String(nw == null ? old || '' : nw) ? esc(old || '–') : `<s style="color:var(--label)">${esc(old || '–')}</s> → <b>${esc(nw || '–')}</b>`;
-    return `<section class="card wide" id="tidyCard" style="border:2px solid var(--navy)"><h2 style="margin:0">🧹 Tidy descriptions – ${esc(c.name)}</h2>
-      ${todo.length ? `<span class="hint">${todo.length} item${todo.length === 1 ? '' : 's'} can get the standard name. Untick any you want to leave as they are. The make, SWL, a sling's length and an eye bolt's size (M16) move to their own boxes when those are empty.</span>
-        <div class="row" style="gap:8px"><button class="x" id="tdAll">Tick all</button><button class="x" id="tdNone">Untick all</button></div>
-        <div class="scroll"><table><thead><tr><th></th><th>Item no</th><th>Description</th><th>Manufacturer</th><th>SWL</th><th>Length</th><th>Group</th></tr></thead><tbody>
-        ${todo.map(({ it, p }) => `<tr><td><input type="checkbox" data-tdk="${esc(it.k)}" ${sel.has(it.k) ? 'checked' : ''} aria-label="Tidy ${esc(it.serial || it.desc)}"></td><td>${esc(it.serial || '–')}</td>
-          <td>${cell(it.desc, p.desc)}</td><td>${cell(it.make, p.make)}</td><td>${cell(it.swl, p.swl)}</td><td>${cell(it.len, p.len)}${p.size && p.size !== it.size ? ' · size ' + cell(it.size, p.size) : ''}</td><td class="hint">${esc(String(BC.stdGroupOf(p.desc, S.descCfg) || '').replace(/^FP-\d+\s+/, ''))}</td></tr>`).join('')}</tbody></table></div>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="tdGo" style="width:auto">Change ${sel.size} ticked item${sel.size === 1 ? '' : 's'}</button><button class="btn secondary" id="tdNo" style="width:auto">Close</button></div>`
-        : `<b style="color:var(--ok)">✓ Every recognised description is already standard.</b><button class="btn secondary" id="tdNo" style="width:auto">Close</button>`}
-      ${oddL.length ? `<details class="howto"><summary>${oddL.length} description${oddL.length === 1 ? '' : 's'} not recognised – left as they are</summary><span class="hint">Give them a standard name in ⚙ Settings → Descriptions (as a new name, or as an "also called" word of an existing one), then tidy again.</span>
-        <div class="chips">${oddL.slice(0, 40).map(([d, n]) => `<span class="chip" style="cursor:default">${esc(d)} · ${n}</span>`).join('')}</div></details>` : ''}
-      <span class="hint">The changes are corrections on the client's list (✎ shows who and when); the technicians get the new names on their next job.</span></section>`; }
   async function saveRegEdits(c, patches){   // many corrections in one write
     const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
     doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
@@ -1037,7 +984,7 @@
     try { if (!S.reg) await buildReg(true); } catch(e){}
     const c = S.reg && S.reg.clients.find(x => x.key === o.key) || { key:o.key, name:o.name, items:[], sites:[] };
     S.tab = 'clients'; S.regCust = o.key; render();
-    try { S.tidyN = null; const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
+    try { const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
       doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
       const at = Date.now(), by = window.Cloud.email(), name = meName(), learn = [];
       o.patches.forEach(([k, p]) => { const old = doc.items[k] || {}; const it = c.items.find(x => x.k === k);
@@ -1046,7 +993,7 @@
       if (learn.length) learnDesc(learn);
       numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; localStorage.removeItem('bco-regedit-out');
       S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); render(); regShareLatest(c.key);
-      toast('✓ ' + o.patches.length + ' change' + (o.patches.length === 1 ? '' : 's') + ' saved on ' + c.name + "'s list"); }
+      toast('✓ ' + o.patches.length + ' change' + (o.patches.length === 1 ? '' : 's') + ' saved on ' + c.name + "'s list"); askNew(o.patches.map(([k, p]) => p.set && p.set.desc)); }
     catch(e){ console.error(e); toast('Could not save the changes – check the connection. They are kept; reopen Admin to try again.'); } }
   function regSpot(key){ S.regListY = window.scrollY; S.regLast = key; try { sessionStorage.setItem('bco-reg-spot', JSON.stringify({ y:S.regListY, k:key })); } catch(e){} }
   function regBackSpot(){ let sp = { y:S.regListY, k:S.regLast }; if (sp.y == null){ try { sp = JSON.parse(sessionStorage.getItem('bco-reg-spot') || '{}'); } catch(e){} }
@@ -1062,13 +1009,13 @@
     const nCond = inSite.filter(it => it.condemned).length, nUse = regRows(c, site, S.regCond).length;
     const open = invJobs().filter(j => BC.custKey(j.customer) === c.key);
     const len = it => it.len ? ' · ' + esc(it.len) + ' m' : it.hol ? ' · HOL ' + esc(it.hol) + ' m' : '';
-    return `<main><div class="steps" style="grid-template-columns:1fr">${S.regTidy === c.key ? tidyCard(c) : ''}<section class="card wide">
+    return `<main><div class="steps" style="grid-template-columns:1fr"><section class="card wide">
       <button class="x" id="regBack" style="align-self:flex-start;border-color:var(--navy);color:var(--navyDeep)">← All clients</button>
       <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">${esc(c.name)}</h2>${S.cliEd && S.cliEd.key === c.key ? '' : '<button class="btn secondary" id="cliEdit" style="width:auto">✎ Client details</button>'}</div>
       ${S.cliEd && S.cliEd.key === c.key ? cliCard(c) : cliLine(c)}
       <span class="hint">${c.items.length} items · ${c.jobs} job${c.jobs === 1 ? '' : 's'}${c.last ? ' · last job ' + esc(niceDate(c.last)) : ''}</span>${regUpd(c)}
       ${c.sites.length > 1 ? `<div class="chips"><button class="chip" data-regsite="" aria-pressed="${!site}">All sites</button>${c.sites.map(x => `<button class="chip" data-regsite="${esc(x)}" aria-pressed="${x === site}">${esc(x)}</button>`).join('')}</div>` : ''}
-      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}${(() => { const n = new Set(items.map(it => repNoKey(it.report)).filter(no => no && repKind(no))).size; return n ? `<button class="btn secondary" id="regReps" style="width:auto">📋 Current reports (${n})</button>` : ''; })()}${''}<button class="btn secondary" id="regHist" style="width:auto">🕘 History</button><button class="btn primary" id="regEditList" style="width:auto">✎ Edit list${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regTidy" style="width:auto">🧹 Tidy descriptions</button><button class="btn secondary" id="regPdf" style="width:auto">🖨 Inventory PDF${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${items.some(it => it.cert) ? `<button class="btn secondary" id="regCerts" style="width:auto">📄 Current certificates (${items.filter(it => it.cert).length})</button>` : ''}${(() => { const n = new Set(items.map(it => repNoKey(it.report)).filter(no => no && repKind(no))).size; return n ? `<button class="btn secondary" id="regReps" style="width:auto">📋 Current reports (${n})</button>` : ''; })()}${''}<button class="btn secondary" id="regHist" style="width:auto">🕘 History</button><button class="btn primary" id="regEditList" style="width:auto">✎ Edit list${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regPdf" style="width:auto">🖨 Inventory PDF${site ? ' – ' + esc(site) : ''}</button><button class="btn secondary" id="regXls" style="width:auto">⬇ Census Excel${site ? ' – ' + esc(site) : ''}</button>
         <details class="howto" style="flex-basis:100%"><summary>ⓘ About this list</summary><span class="hint">Certificates: each item's newest certificate, with every inspection signed since filled in${q || site ? ' (of the items shown)' : ''}. ✎ Correct an item, ＋ add one, or remove it from the list. Changes go onto the client's list and into the next job loaded from it; past jobs, reports and certificates don't change, and results only come from inspections. A technician's job on a later day takes over that item.</span></details></div>
       </section>
       <section class="card wide" style="border-left:5px solid var(--yellow)"><h2>Schedule a job with this inventory</h2>
@@ -1107,11 +1054,6 @@
     if (S.editJob !== '__new') wireRegPick($, render);
     if (S.tab !== 'clients') return;
     const rf = $('regRefresh'); if (rf) rf.onclick = () => buildReg();
-    { const b = $('tdAllBtn'); if (b) b.onclick = async () => { await loadDescCfg(true); S.tidyAll = true; S.tidyAllOff = null; render(); const cd = $('tidyAllCard'); if (cd) cd.scrollIntoView({ block:'start' }); };
-      app.querySelectorAll('[data-tak]').forEach(x => x.onchange = () => { const g = tidyAllList()[+x.dataset.tak]; if (!g) return; if (x.checked) S.tidyAllOff.delete(g.k); else S.tidyAllOff.add(g.k); render(); });
-      const a = $('taAll'), z = $('taNone'); if (a) a.onclick = () => { S.tidyAllOff = new Set(); render(); }; if (z) z.onclick = () => { S.tidyAllOff = new Set(tidyAllList().map(g => g.k)); render(); };
-      const no = $('taNo'); if (no) no.onclick = () => { S.tidyAll = false; S.tidyAllOff = null; render(); };
-      const go = $('taGo'); if (go) go.onclick = () => tidyAllSave(go); }
     const q = $('regQ'); if (q) q.oninput = () => { S.regQ = q.value; const pos = q.selectionStart; render(); const n = $('regQ'); if (n && n !== document.activeElement){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     const iq = $('regIQ'); if (iq) iq.oninput = () => { S.regIQ = iq.value; const pos = iq.selectionStart; render(); const n = $('regIQ'); if (n && n !== document.activeElement){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} } };
     // back to the list of clients at the same spot, with the last client marked (rule: README "Client inventories – keep your place")
@@ -1187,14 +1129,6 @@
           try { await saveRegEdit(c, it.k, { del:true, why }); S.regEd = null; render(); toast('Removed from ' + c.name + "'s list"); } catch(e){ console.error(e); toast('Could not save'); } }; };
     }
     { const eb = $('regEditList'); if (eb) eb.onclick = () => regEditOpen(c, site); }
-    { const tb = $('regTidy'); if (tb) tb.onclick = async () => { await loadDescCfg(true); const c = S.reg.clients.find(x => x.key === S.regCust); if (!c) return; S.regTidy = c.key; S.tidySel = null; render(); const cd = $('tidyCard'); if (cd) cd.scrollIntoView({ block:'start' }); };
-      app.querySelectorAll('[data-tdk]').forEach(x => x.onchange = () => { if (x.checked) S.tidySel.add(x.dataset.tdk); else S.tidySel.delete(x.dataset.tdk); const g = $('tdGo'); if (g) g.textContent = 'Change ' + S.tidySel.size + ' ticked item' + (S.tidySel.size === 1 ? '' : 's'); });
-      const ta = $('tdAll'), tn = $('tdNone'); if (ta) ta.onclick = () => { S.tidySel = null; render(); }; if (tn) tn.onclick = () => { S.tidySel = new Set(); render(); };
-      const tx = $('tdNo'); if (tx) tx.onclick = () => { S.regTidy = null; S.tidySel = null; render(); };
-      const tg = $('tdGo'); if (tg) tg.onclick = async () => { const c = S.reg.clients.find(x => x.key === S.regTidy); if (!c || !S.tidySel || !S.tidySel.size) return;
-        const patches = c.items.filter(it => S.tidySel.has(it.k)).map(it => [it.k, tidyRow(it)]).filter(x => x[1]);
-        if (!confirm('Change the description of ' + patches.length + ' item' + (patches.length === 1 ? '' : 's') + ' at ' + c.name + '?\n\nThey become corrections on the client\'s list (✎ Edit can change an item back).')) return;
-        tg.disabled = true; tg.textContent = 'Saving…'; try { await saveRegEdits(c, patches); S.tidyN = null; S.regTidy = null; S.tidySel = null; render(); toast('✓ ' + patches.length + ' descriptions tidied'); } catch(e){ console.error(e); toast('Could not save – check the internet'); tg.disabled = false; } }; }
     // 🖨 Inventory PDF (rule: README "Client inventories – updated inventory PDF"): the client's list as it is now – repairs, replacements and corrections in –
     // in the same layout as a job's inventory list, dated today, to print
     const ip = $('regPdf'); if (ip) ip.onclick = () => regInvPdf(c, site, ip);
@@ -1211,7 +1145,7 @@
       <div style="flex:1"><div class="sub">Blue Cranes Online</div><h1>Admin</h1></div><button type="button" id="newsBtn" title="What's new in the app" aria-label="What's new" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:6px 10px;font-size:18px;line-height:1;font-weight:700;font-family:inherit;margin-right:8px;cursor:pointer">🆕</button><a href="../?home=1" style="width:auto;height:38px;white-space:nowrap;border:1.5px solid rgba(255,255,255,.6);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none;margin-right:8px;white-space:nowrap">⌂ App</a><button type="button" id="admOut" style="border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer">Sign out</button></header>
       <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs'],['supply','Supply equipment']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
         <button data-tab="${backupDue() && !SETTINGS.includes(S.tab) ? 'export' : S.owner ? 'admins' : 'techs'}" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings${backupDue() ? ' – backup due' : ''}" title="${backupDue() ? 'Backup due – open Settings → Backup' : 'Settings'}">⚙<span class="gtxt"> Settings</span>${backupDue() ? ' <span class="dot"></span><span class="gtxt" style="color:var(--bad);font-size:12px;font-weight:800">Backup due</span>' : ''}</button></nav>
-      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[...(S.owner ? [['admins','Admins']] : []),['techs','Technicians'],['mail','Email'],['descs','Descriptions'],['export','Backup'],...(printOn() ? [['print','Print run']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : gSearch()}`; }   // no search bar on the Settings pages (user, 24 Dec)
+      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[...(S.owner ? [['admins','Admins']] : []),['techs','Technicians'],['mail','Email'],['descs','Descriptions'],...(S.owner ? [['tidy','🧹 Tidy']] : []),['export','Backup'],...(printOn() ? [['print','Print run']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : gSearch()}`; }   // no search bar on the Settings pages (user, 24 Dec)
   // one search box for everything (rule: README "Admin – search"): jobs (job card – with or without C / N / Q –, client, order nr, site),
   // client inventories (client names) and their items (item no, description, report no); each result opens where it is
   // Print run: hidden until it is in use (user, 24 Dec; rule: README "Admin – Settings"). The office computer's print program (?printrun=auto) switches it on for every admin (settings/print);
@@ -1240,7 +1174,7 @@
     return box + `<div id="gres" style="max-width:1100px;width:100%;margin:6px auto 0;padding:0 16px;box-sizing:border-box;align-self:stretch"><div style="border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;max-height:60vh;overflow-y:auto">
       ${out || `<div style="padding:12px" class="hint">${busy ? 'Looking in the client inventories…' : 'Nothing found for “' + esc(q) + '”.'}</div>`}${out && busy ? '<div style="padding:8px 12px" class="hint">Still looking in the client inventories…</div>' : ''}</div></div>`; }
   const UPS = v => String(v || '').toUpperCase();
-  const SETTINGS = ['admins', 'techs', 'mail', 'descs', 'export', 'print'];   // 'export' is called Backup
+  const SETTINGS = ['admins', 'techs', 'mail', 'descs', 'tidy', 'export', 'print'];   // 'export' is called Backup
   const backupDue = () => { const n = backupDays(); return n == null || n >= 7; };
   function vLoad(){
     const p = S.preview; const ok = p ? p.filter(r => !r.errs.length) : [];
@@ -2287,7 +2221,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); setTimeout(() => { if (!S.noAdmin) showNews(); }, 900); }
     // a redraw (e.g. new data from the cloud) keeps the cursor in the box being typed in, so no letters get lost
     const ae = document.activeElement, fid = ae && ae.id && app.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? ae.id : '', fsel = fid ? [ae.selectionStart, ae.selectionEnd] : null;
-    const html = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'clients' ? vClients() : vLoad());
+    const html = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'tidy' && S.owner ? vTidy() : S.tab === 'clients' ? vClients() : vLoad());
     if (softR && html === lastHtml){ if (NAVON) NAV.note(); return; }   // nothing changed: leave the screen alone
     const y0 = softR ? window.scrollY : null; lastHtml = html; BC.setHtml(app, html); wire(); if (NAVON) NAV.note(); if (y0 != null && window.scrollY !== y0) window.scrollTo(0, y0);
     keepSpot();
@@ -2408,7 +2342,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     app.querySelectorAll('[data-nextjob]').forEach(b => b.onclick = () => { const j = S.jobs.find(x => x.id === b.dataset.nextjob); if (j) nextJob(j); });
     app.querySelectorAll('[data-gojob]').forEach(b => b.onclick = () => { S.gq = ''; goJob(b.dataset.gojob); });
     app.querySelectorAll('[data-copdf]').forEach(b => b.onclick = () => calloutPdf(b.dataset.copdf, b));
-    if (S.owner && S.descAdv) wireDescs($); wireDescCheck($);
+    if (S.owner && S.descAdv) wireDescs($); wireDescCheck($); wireTidy($);
     if ($('newsBtn')) $('newsBtn').onclick = () => showNews(true);
     app.querySelectorAll('[data-cocard]').forEach(b => b.onclick = () => calloutCardPdf(b.dataset.cocard, b));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
@@ -3188,9 +3122,10 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   // worked out once, and again only when the clients' items or the description set-up changed (rule: README "Descriptions – fast")
   const descOnce = (name, fn) => { const k = [S.reg && S.reg.clients, S.reg && S.reg.at, S.descCfg, descList()], o = S.descMemo = S.descMemo || {}, m = o[name]; if (m && m.k.every((x, i) => x === k[i])) return m.v; const v = fn(); o[name] = { k, v }; return v; };
   const toCheckList = () => descOnce('check', toCheck0);
-  function toCheck0(){ const keep = descKeep(), L = descList(), out = new Map();
+  // a name only remembered from a correction by hand, in none of the groups, counts as not recognised too (29 Dec)
+  function toCheck0(){ const keep = descKeep(), L = descList(), out = new Map(), base = BC.stdList(Object.assign({}, S.descCfg || {}, { learned:{} })), hm = new Map(), noHome = n => { if (!hm.has(n)) hm.set(n, !BC.tidyDesc(n, '', base).known && !BC.stdGroupOf(n, S.descCfg || {})); return hm.get(n); };
     ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { const d = String(it.desc || '').trim(); if (!d) return; const k = BC.descKey(d); if (!k || keep.has(k)) return;
-      let td = null; try { td = BC.tidyDesc(d, it.make, L); } catch(e){} if (!td || td.known) return;
+      let td = null; try { td = BC.tidyDesc(d, it.make, L); } catch(e){} if (!td || (td.known && !(BC.descKey(td.desc) === k && noHome(td.desc)))) return;
       if (!out.has(k)) out.set(k, { k, from:up(d), items:[], clients:new Set() }); const g = out.get(k); g.items.push([c, it]); g.clients.add(c.name); }));
     return [...out.values()].sort((a, b) => b.items.length - a.items.length || a.from.localeCompare(b.from)); }
   const nameSel = (id, cur) => `<select id="${id}" style="min-width:0;width:100%;flex:1;height:44px;border-radius:10px;border:1.5px solid var(--field);padding:0 10px;font-size:15px;font-family:inherit;background:#fff;color:var(--ink)"><option value="">Call it…</option>${descNames().map(n => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="__keep">Keep it as it is</option></select>`;
@@ -3200,32 +3135,31 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   function vDescs(){ if (S.descAdv == null){ try { S.descAdv = localStorage.getItem('bco-desc-adv') === '1'; } catch(e){ S.descAdv = false; } }
     if (!S.descCfg){ loadDescCfg().then(() => render()); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
     if (!S.reg && !S.regBusy){ try { Promise.resolve(buildReg(true)).then(() => { if (S.tab === 'descs') render(); }).catch(() => {}); } catch(e){} }
-    const q = S.dcFind || '', L = S.reg ? toCheckList() : null, show = L ? L.slice(0, S.dcMore ? 500 : 25) : [];
+    const q = S.dcFind || '';
     const simple = `<section class="card wide" id="dcFindCard"><h2>🔎 Find a description</h2>
         <span class="hint" style="font-size:14px">Type a description the way it is written. The app shows the name it gets on the inventories.</span>
         <input id="dcFind" type="search" value="${esc(q)}" placeholder="e.g. load beam complete with crawl" autocomplete="off">
         <div id="dcResBox">${vFindRes()}</div></section>
-      <section class="card wide" id="dcCheck"><h2>✍ To check${L && L.length ? ` <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${L.length}</span>` : ''}</h2>
-        ${!L ? '<span class="hint">Looking through the client inventories…</span>' : !L.length ? '<b style="color:var(--ok)">✓ Nothing to check – every description is known.</b>'
-          : `<span class="hint" style="font-size:14px">Descriptions on the client inventories the app doesn't know. Pick the right name and tap ✓ – those items change, and the app remembers it for next time. <b>✕</b> removes one that is not an item, or takes it off this list.</span>
-          <div id="dcList" style="display:flex;flex-direction:column;gap:8px">${show.map((g, i) => `<div class="dck" data-dck="${i}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px">
-            <div style="flex:1 1 240px;min-width:0"><b style="overflow-wrap:anywhere">${esc(g.from)}</b><div class="hint">${g.items.length} item${g.items.length === 1 ? '' : 's'} · ${esc([...g.clients].slice(0, 3).join(', ') + (g.clients.size > 3 ? ' +' + (g.clients.size - 3) : ''))}</div></div>
-            <span class="row" style="gap:8px;flex:1 1 260px;min-width:0;flex-wrap:nowrap">${nameSel('dcSel' + i, '')}<button class="btn primary small" data-dcok="${i}" style="width:auto" aria-label="Save ${esc(g.from)}">✓</button><button class="dax" data-dcrm="${i}" title="Remove" aria-label="Remove ${esc(g.from)}" style="border:1.5px solid var(--bad);border-radius:10px;width:44px;height:44px;background:#fff">✕</button></span></div>`).join('')}</div>
-          ${L.length > show.length ? `<button class="x" id="dcMore">Show all ${L.length}</button>` : ''}`}</section>
       ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <button class="btn secondary" id="cpBtn" style="width:auto">${S.cpOpen ? '▴ Hide copies' : '🔍 Find copies'}</button> <span class="hint">Groups, certificates, manufacturers. Only you see this.</span></section>` : ''}`;
     return `<main><div class="steps" style="grid-template-columns:1fr">${simple}${S.owner && S.cpOpen ? vCopies() : ''}${S.owner && S.descAdv ? vDescsAdv() : ''}</div></main>`; }
+  // the items of one wording on every client: removed ('__del'), or their tidy version with the new name (a make, SWL, length or size in the old words goes to its own box)
+  async function descItems(items, to){ const by = new Map(); items.forEach(([c, it]) => { if (!by.has(c.key)) by.set(c.key, { c, its:[] }); by.get(c.key).its.push(it); });
+    await regPatch([...by.values()].map(({ c, its }) => ({ c, set:its.map(it => [it.k, to === '__del' ? { del:true, why:'Not an item – removed under Tidy' } : { set:tidyRow(it) || { desc:to } }]).filter(([k, p]) => p.del || its.some(it => it.k === k && Object.keys(p.set).some(f => String(p.set[f] || '') !== String(it[f] || '')))) })).filter(x => x.set.length)); }
+  // corrections for several clients, one write per client; then the lists are built again and each changed client is shared
+  async function regPatch(L, step){ const at = Date.now(), em = window.Cloud.email(), name = meName(), done = []; let n = 0, bad = 0;
+    for (const { c, set } of L){ n++; if (step) step(n, L.length, c);
+      try { const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
+        doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
+        set.forEach(([ik, p]) => { const old = doc.items[ik] || {}; doc.items[ik] = Object.assign({}, old, p, { set:Object.assign({}, old.set || {}, p.set || {}), at, by:em, name }); });
+        numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; done.push(c.key); } catch(e){ console.error(e); bad++; } }
+    S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); done.forEach(key => regShareLatest(key));
+    if (bad && !done.length) throw new Error('not saved'); return bad; }
   // one wording → one name: the items on every client change, the wording is remembered (learned, checked first); "keep" takes it off To check
   async function descFix(from, to, items, btn){ if (btn) btn.disabled = true;
     try { const cfg = Object.assign({}, (await window.Cloud.getSetting('descNames')) || {}), k = BC.descKey(from);
-      if (to === '__del'){} else if (to === '__keep') cfg.keep = [...new Set((cfg.keep || []).concat(k))]; else cfg.learned = Object.assign({}, cfg.learned || {}, { [k]:to });
-      if (to !== '__del') await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; BC.setDescCached(cfg); S.descList = null; S.tidyN = null; S.tidyAllN = null; S.descEd = null;
-      if (to !== '__keep' && items && items.length){ const by = new Map(); items.forEach(([c, it]) => { if (!by.has(c.key)) by.set(c.key, { c, ks:[] }); by.get(c.key).ks.push(it.k); });
-        const at = Date.now(), em = window.Cloud.email(), name = meName();
-        for (const { c, ks } of by.values()){ const id = BC.regEditDocId(c.key); let doc = null; try { doc = await window.Cloud.getItem(id); } catch(e){}
-          doc = Object.assign({ items:{} }, doc || S.regEditDocs[c.key] || {}, { kind:'regedit', key:c.key, customer:c.name, savedAt:Date.now() }); const prevIt = { items:doc.items }; doc.items = Object.assign({}, doc.items);
-          ks.forEach(ik => { const old = doc.items[ik] || {}; doc.items[ik] = to === '__del' ? Object.assign({}, old, { del:true, why:'Not an item – removed under To check', set:Object.assign({}, old.set || {}), at, by:em, name }) : Object.assign({}, old, { set:Object.assign({}, old.set || {}, { desc:to }), at, by:em, name }); });
-          numberRepairs(doc, prevIt); await window.Cloud.setItem(id, doc); S.regEditDocs[c.key] = doc; }
-        S.reg.clients = BC.applyRegEdits(JSON.parse(JSON.stringify(S.regBase || [])), Object.values(S.regEditDocs)); S.reg.at = Date.now(); regMakes(); [...by.keys()].forEach(key => regShareLatest(key)); }
+      if (to === '__del'){} else if (to === '__keep') cfg.keep = [...new Set((cfg.keep || []).concat(k))]; else { cfg.learned = Object.assign({}, cfg.learned || {}, { [k]:to }); descRedo(cfg, k); }
+      if (to !== '__del') await window.Cloud.setSetting('descNames', cfg); S.descCfg = cfg; BC.setDescCached(cfg); S.descList = null; S.descEd = null;
+      if (to !== '__keep' && items && items.length) await descItems(items, to);
       toast(to === '__del' ? '✓ Removed – ' + up(from) + ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : to === '__keep' ? '✓ Kept as it is – ' + up(from) : '✓ ' + up(from) + ' → ' + to + (items && items.length ? ' (' + items.length + ' item' + (items.length === 1 ? '' : 's') + ')' : '')); render(); }
     catch(e){ console.error(e); toast('Saving failed' + (e && e.code ? ' (' + e.code + ')' : '')); if (btn) btn.disabled = false; } }
   function wireDescCheck($){ if (S.tab !== 'descs') return;
@@ -3234,15 +3168,6 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const fg = $('dcFindGo'); if (fg) fg.onclick = () => { const v = $('dcFindSel').value; if (!v) return toast('Pick a name first'); const k = BC.descKey(S.dcFind);
       const items = []; ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (BC.descKey(it.desc) === k) items.push([c, it]); })); S.dcChange = false; descFix(S.dcFind, v, items, fg); }; }; wf();
     if (f) f.oninput = () => { S.dcFind = f.value; S.dcChange = false; $('dcResBox').innerHTML = vFindRes(); wf(); };
-    const L = S.reg ? toCheckList() : [];
-    app.querySelectorAll('[data-dcok]').forEach(b => b.onclick = () => { const g = L[Number(b.dataset.dcok)], v = ($('dcSel' + b.dataset.dcok) || {}).value; if (!g) return; if (!v) return toast('Pick a name first'); descFix(g.from, v, g.items, b); });
-    // ✕ (rule: README "Descriptions – the simple page"): off the client's inventory (can be put back there), or only off this list
-    app.querySelectorAll('[data-dcrm]').forEach(b => b.onclick = () => { const g = L[Number(b.dataset.dcrm)]; if (!g) return; const n = g.items.length, one = n === 1;
-      advBox('Remove ' + g.from + '?', `<div style="max-height:34vh;overflow:auto">${g.items.map(([c, it]) => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(it.serial || 'No item number')}</b> <span class="hint">${esc([c.name, it.site, it.loc].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>
-        <button class="btn primary" type="button" id="dbDel" style="background:var(--bad);border-color:var(--bad);color:#fff">Remove ${one ? 'it' : 'all ' + n} from the client's inventory</button><span class="hint">Not a real item, for example a heading from an imported file. You can put ${one ? 'it' : 'them'} back at the bottom of the client's list.</span>
-        <button class="btn secondary" type="button" id="dbKeep">Only take it off this list</button><span class="hint">The item stays on the inventory as it is written.</span>
-        <button class="btn secondary" type="button" id="dbNo">Cancel</button>`, (ov, close) => { ov.querySelector('#dbDel').onclick = () => { close(); descFix(g.from, '__del', g.items, b); }; ov.querySelector('#dbKeep').onclick = () => { close(); descFix(g.from, '__keep', g.items, b); }; }); });
-    const m = $('dcMore'); if (m) m.onclick = () => { S.dcMore = true; render(); };
     wireCopies($);
     const adv = $('dcAdv'); if (adv) adv.onclick = () => { S.descAdv = !S.descAdv; try { localStorage.setItem('bco-desc-adv', S.descAdv ? '1' : ''); } catch(e){} render(); }; }
   // ⚙ Advanced made simple (user, 22 Dec): three plain lists – 📁 Groups (names under their group), 📄 Certificates, 🏭 Manufacturers. Tap a row → a small box; every change saves at once
@@ -3270,7 +3195,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         ${foldBtns}<div class="dasg">${(() => { const by = new Map(); names.forEach(n => { const g = groups.find(x => x.g.toLowerCase() === String(n.group).toLowerCase()), k = g ? g.g : ''; if (!by.has(k)) by.set(k, { g, L:[] }); by.get(k).L.push(n); });
           return [...by.entries()].sort((a, b) => !a[0] - !b[0] || a[1].g.name.localeCompare(b[1].g.name)).map(([k, { g, L }]) => sec('n:' + k, g ? g.name : 'No group (its group was removed)', L.length, L.map(n => row('data-dan', (n.own ? 'o:' : 's:') + n.key, n.name + ' ' + n.words + ' ' + (g ? g.name : ''), n.name, '')).join(''), g ? `<button type="button" class="dage" data-dagn="${esc(g.g)}" aria-label="Change the name of the group ${esc(g.name)}">✎</button>` : '')).join(''); })()}</div>
         ${back(offNames, 'data-dasb')}
-        ${learned.length || keep.length ? `<details class="dad"><summary>Remembered wordings (${learned.length + keep.length})</summary><span class="hint">Picked in To check, or fixed by hand on a client's inventory. ✕ forgets one.</span>
+        ${learned.length || keep.length ? `<details class="dad"><summary>Remembered wordings (${learned.length + keep.length})</summary><span class="hint">Picked under 🧹 Tidy, or fixed by hand on a client's inventory. ✕ forgets one.</span>
           ${learned.map(([f, t]) => `<div class="dam"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(f)} → <b>${esc(t)}</b></span><button class="dax" data-dalf="${esc(f)}" aria-label="Forget ${esc(f)}">✕</button></div>`).join('')}
           ${keep.map(f => `<div class="dam"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(f)} <span class="hint">stays as it is</span></span><button class="dax" data-dakf="${esc(f)}" aria-label="Forget ${esc(f)}">✕</button></div>`).join('')}</details>` : ''}`
       : tab === 'groups' ? `<span class="hint" style="font-size:14px">The <b>heading</b> items sit under on the inventory, and which <b>certificate</b> they get. Tap one to change it.</span>
@@ -3286,7 +3211,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   // one change = read the latest set-up, change it, save it whole (nothing else in it is touched)
   async function advSave(fn, msg, btn){ if (btn) btn.disabled = true;
     try { const c = cfgNow((await window.Cloud.getSetting('descNames')) || S.descCfg || {}); if (fn(c) === false){ if (btn) btn.disabled = false; return false; } c.at = Date.now(); c.by = window.Cloud.email();
-      await window.Cloud.setSetting('descNames', c); S.descCfg = c; BC.setDescCached(c); S.descList = null; S.tidyN = null; S.tidyAllN = null; S.descEd = null;
+      await window.Cloud.setSetting('descNames', c); S.descCfg = c; BC.setDescCached(c); S.descList = null; S.descEd = null;
       const y = window.scrollY, q = ($id('daQ') || {}).value || ''; render(); if (q && $id('daQ')){ $id('daQ').value = q; $id('daQ').oninput(); } window.scrollTo(0, y); toast('✓ ' + msg); return true; }
     catch(err){ console.error(err); toast('Could not save – check the internet'); if (btn) btn.disabled = false; return false; } }
   const $id = id => document.getElementById(id);
@@ -3329,6 +3254,97 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
         if (await advSave(c => { const id = g.isNew ? addGroupTo(c, nm) : g.g; if (!g.isNew){ c.groupNames = c.groupNames || {}; if (nm !== plain) c.groupNames[id] = nm; else delete c.groupNames[id]; } c.certKind = c.certKind || {}; if (k) c.certKind[id] = k; else delete c.certKind[id]; }, nm + (!g.isNew && k !== g.cert ? ' moved to ' + ({ lt:'Load test certificate', insp:'Inspection certificate' }[k] || 'App decides') : ' saved'), q('#dbOk'))) close(); };
       if (q('#dbRm')) q('#dbRm').onclick = async () => { const std = BC.GROUP_LIST.includes(g.g); if (!confirm('Remove the group “' + g.name + '”? Its items find their group the normal way.' + (std ? ' You can bring it back under Removed.' : ''))) return;
         if (await advSave(c => dropGroup(c, g.g), g.name + ' removed', q('#dbRm'))) close(); }; }); }
+  // 🧹 Settings → Tidy, for the owner only (rule: README "Tidy – its own page"): ① descriptions the app doesn't know (name, group, also written as) ② the ones that can get their standard name
+  const tidyAt = l => S.tdCli ? l.filter(x => x[0].key === S.tdCli) : l;
+  const tidyList0 = () => descOnce('tidy', () => { const out = new Map(); ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { let p = null; try { p = tidyRow(it); } catch(e){} if (!p) return;
+      const mk = p.make && p.make !== it.make ? p.make : '', k = BC.descKey(it.desc) + ' → ' + p.desc + ' ' + mk; if (!out.has(k)) out.set(k, { k, from:up(it.desc), to:p.desc, make:mk, items:[] }); out.get(k).items.push([c, it, p]); }));
+    return [...out.values()].sort((a, b) => b.items.length - a.items.length || a.k.localeCompare(b.k)); });
+  const tidyReady = () => tidyList0().map(g => Object.assign({}, g, { items:tidyAt(g.items) })).filter(g => g.items.length);
+  const tidyNew = () => toCheckList().map(g => Object.assign({}, g, { items:tidyAt(g.items) })).filter(g => g.items.length);
+  const tdId = (c, it) => c.key + '\u0001' + it.k;
+  const tidyOn = L => L.map(g => ({ g, items:g.items.filter(([c, it]) => S.tdOn.has(tdId(c, it))) }));
+  const tdWho = l => { const s = [...new Set(l.map(x => x[0].name))]; return l.length + (l.length === 1 ? ' item' : ' items') + ' · ' + s.slice(0, 3).join(', ') + (s.length > 3 ? ' +' + (s.length - 3) : ''); };
+  const tdPlus = (it, p) => [['make', ''], ['swl', ' kg'], ['len', ' m'], ['size', '']].filter(([f]) => p[f] && String(p[f]) !== String(it[f] || '')).map(([f, u]) => ({ make:'make ', swl:'SWL ', len:'length ', size:'size ' })[f] + p[f] + u).join(' · ');
+  function vTidy(){ S.tdOn = S.tdOn || new Set(); S.tdOpen = S.tdOpen || new Set();
+    if (!S.descCfg) loadDescCfg().then(() => { if (S.tab === 'tidy') render(); });
+    if (!S.reg && !S.regBusy){ try { Promise.resolve(buildReg(true)).then(() => { if (S.tab === 'tidy') render(); }).catch(() => {}); } catch(e){} }
+    if (!S.descCfg || !S.reg) return '<main><div class="steps" style="grid-template-columns:1fr"><section class="card wide"><h2>🧹 Tidy descriptions</h2><span class="hint">Looking through the client inventories…</span></section></div></main>';
+    const cnt = new Map(), add = g => g.items.forEach(([c]) => cnt.set(c.key, (cnt.get(c.key) || 0) + 1)); toCheckList().forEach(add); tidyList0().forEach(add);
+    if (S.tdCli && !S.reg.clients.some(c => c.key === S.tdCli)) S.tdCli = '';
+    const N = tidyNew(), R = tidyReady(), on = tidyOn(R), all = R.reduce((a, g) => a + g.items.length, 0), n = on.reduce((a, x) => a + x.items.length, 0), nc = new Set(on.flatMap(x => x.items.map(i => i[0].key))).size;
+    const tot = [...cnt.values()].reduce((a, x) => a + x, 0), cl = S.reg.clients.filter(c => cnt.has(c.key) || c.key === S.tdCli).sort((a, b) => a.name.localeCompare(b.name)), pill = x => ` <span class="pill" style="background:#FFF4C2;color:#7A5A00;border:1px solid #F5B826">${x}</span>`;
+    const shN = N.slice(0, S.tdMoreN ? 9999 : 25), shR = R, box = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px';
+    return `<main><div class="steps" style="grid-template-columns:1fr"><section class="card wide"><h2>🧹 Tidy descriptions</h2>
+        <span class="hint" style="font-size:14px">Every client's inventory in one place. Only you see this page. Nothing changes until you save or press Change.</span>
+        <div class="field"><label for="tdCli">Show</label><select id="tdCli"><option value="">All clients (${tot})</option>${cl.map(c => `<option value="${esc(c.key)}" ${c.key === S.tdCli ? 'selected' : ''}>${esc(c.name)} (${cnt.get(c.key) || 0})</option>`).join('')}</select></div></section>
+      <section class="card wide" id="tdNew"><h2>❓ Not recognised${N.length ? pill(N.length) : ''}</h2>
+        ${N.length ? `<span class="hint" style="font-size:14px">Not in your groups yet. Tap <b>Name it</b> to choose the name and the group. The items change at every client and the app remembers it.</span>
+          <div style="display:flex;flex-direction:column;gap:8px">${shN.map((g, i) => `<div class="tdn" style="${box}"><div style="flex:1 1 0;min-width:0"><b style="overflow-wrap:anywhere">${esc(g.from)}</b><div class="hint">${esc(tdWho(g.items))}</div></div>
+            <button class="btn primary small" data-tdname="${i}" style="width:auto">Name it</button><button class="dax" data-tdrm="${i}" title="Remove" aria-label="Remove ${esc(g.from)}" style="border:1.5px solid var(--bad);border-radius:10px;width:44px;height:44px;background:#fff">✕</button></div>`).join('')}</div>${N.length > shN.length ? `<button class="x" id="tdMoreN">Show all ${N.length}</button>` : ''}` : '<b style="color:var(--ok)">✓ Every description is in your groups.</b>'}</section>
+      <section class="card wide" id="tdReady"><h2>✏ Ready to tidy${R.length ? pill(all) : ''}</h2>
+        ${R.length ? `<span class="hint" style="font-size:14px">These can get the name from your groups. Tick the ones that are right, then press Change. Tap <b>✎</b> to give one another name.</span>
+          <div class="row" style="gap:8px"><button class="x" id="tdAll">Tick all</button><button class="x" id="tdNone">Untick all</button></div>
+          <div style="display:flex;flex-direction:column;gap:8px">${shR.map((g, i) => { const k = on[i].items.length, op = S.tdOpen.has(g.k), pl = [...new Set(g.items.map(([c, it, p]) => tdPlus(it, p)).filter(Boolean))];
+            return `<div class="tdr" style="${box}"><input type="checkbox" data-tdg="${i}" ${k ? 'checked' : ''} ${k && k < g.items.length ? 'data-part="1"' : ''} aria-label="Tidy ${esc(g.from)}" style="width:24px;height:24px;flex:none"><div style="flex:1 1 0;min-width:0"><span style="overflow-wrap:anywhere">${esc(g.from)}</span><br>→ <b style="overflow-wrap:anywhere">${esc(g.to)}</b>${pl.length ? ` <span class="hint">· ${esc(pl.length === 1 ? pl[0] : 'also fills make, SWL or length')}</span>` : ''}
+              <div><button type="button" class="dafa" data-tdop="${i}" aria-expanded="${op}" style="text-align:left">${op ? '▾' : '▸'} ${esc(tdWho(g.items))}</button></div></div><button class="btn secondary small" data-tded="${i}" style="width:auto" aria-label="Give ${esc(g.from)} another name">✎</button>
+              ${op ? `<div style="flex:1 1 100%">${g.items.map(([c, it, p]) => `<label style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px"><input type="checkbox" data-tdi="${esc(tdId(c, it))}" ${S.tdOn.has(tdId(c, it)) ? 'checked' : ''} style="width:22px;height:22px;flex:none"><span><b>${esc(it.serial || 'No item number')}</b> <span class="hint">${esc([c.name, it.site, it.loc, tdPlus(it, p)].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : ''}</div>`; }).join('')}</div>
+          <button class="btn primary" id="tdGo" style="${n ? 'position:sticky;bottom:10px;z-index:5' : ''}" ${n ? '' : 'disabled'}>${n ? `Change ${n} item${n === 1 ? '' : 's'} at ${nc} client${nc === 1 ? '' : 's'}` : 'Tick what must change'}</button><span class="hint" id="tdMsg"></span>` : '<b style="color:var(--ok)">✓ Every known description already has its name.</b>'}</section></div></main>`; }
+  function wireTidy($){ if (S.tab !== 'tidy' || !S.owner || !S.reg || !S.descCfg || !$('tdNew')) return; const all = (a, fn) => app.querySelectorAll('[' + a + ']').forEach(b => { const f = () => fn(b.getAttribute(a), b); if (b.type === 'checkbox') b.onchange = f; else b.onclick = f; });
+    const again = () => { const y = window.scrollY; render(); window.scrollTo(0, y); }, N = tidyNew(), R = tidyReady(), full = (L, k) => (L().find(g => g.k === k) || {}).items || [];
+    app.querySelectorAll('[data-part]').forEach(b => { b.indeterminate = true; });
+    $('tdCli').onchange = () => { S.tdCli = $('tdCli').value; S.tdMoreN = false; render(); };
+    all('data-tdname', i => askName(N[i].from, full(toCheckList, N[i].k)));
+    all('data-tdrm', (i, b) => { const g = N[i], n = g.items.length, one = n === 1;
+      advBox('Remove ' + g.from + '?', `<div style="max-height:34vh;overflow:auto">${g.items.map(([c, it]) => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(it.serial || 'No item number')}</b> <span class="hint">${esc([c.name, it.site, it.loc].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>
+        <button class="btn primary" type="button" id="dbDel" style="background:var(--bad);border-color:var(--bad);color:#fff">Remove ${one ? 'it' : 'all ' + n} from the client's inventory</button><span class="hint">Not a real item, for example a heading from an imported file. You can put ${one ? 'it' : 'them'} back at the bottom of the client's list.</span>
+        <button class="btn secondary" type="button" id="dbKeep">Only take it off this list</button><span class="hint">The item stays on the inventory as it is written.</span>
+        <button class="btn secondary" type="button" id="dbNo">Cancel</button>`, (ov, close) => { ov.querySelector('#dbDel').onclick = () => { close(); descFix(g.from, '__del', g.items, b); }; ov.querySelector('#dbKeep').onclick = () => { close(); descFix(g.from, '__keep', g.items, b); }; }); });
+    all('data-tded', i => { const k = BC.descKey(R[i].from), its = []; S.reg.clients.forEach(c => c.items.forEach(it => { if (BC.descKey(it.desc) === k) its.push([c, it]); })); askName(R[i].from, its, R[i].to); });
+    all('data-tdg', (i, b) => { R[i].items.forEach(([c, it]) => S.tdOn[b.checked ? 'add' : 'delete'](tdId(c, it))); again(); });
+    all('data-tdi', (id, b) => { S.tdOn[b.checked ? 'add' : 'delete'](id); again(); });
+    all('data-tdop', i => { const k = R[i].k; S.tdOpen.has(k) ? S.tdOpen.delete(k) : S.tdOpen.add(k); again(); });
+    if ($('tdMoreN')) $('tdMoreN').onclick = () => { S.tdMoreN = true; again(); };
+    if ($('tdAll')) $('tdAll').onclick = () => { R.forEach(g => g.items.forEach(([c, it]) => S.tdOn.add(tdId(c, it)))); again(); }; if ($('tdNone')) $('tdNone').onclick = () => { R.forEach(g => g.items.forEach(([c, it]) => S.tdOn.delete(tdId(c, it)))); again(); };
+    if ($('tdGo')) $('tdGo').onclick = async () => { const by = new Map(); let n = 0; tidyOn(R).forEach(({ items }) => items.forEach(([c, it, p]) => { if (!by.has(c.key)) by.set(c.key, { c, set:[] }); by.get(c.key).set.push([it.k, { set:p }]); n++; })); if (!n) return;
+      if (!confirm('Change the description of ' + n + ' item' + (n === 1 ? '' : 's') + ' at ' + by.size + ' client' + (by.size === 1 ? '' : 's') + '?\n\nThey become corrections on each client\'s list. You can still change an item back there.')) return;
+      $('tdGo').disabled = true; const msg = $('tdMsg');
+      try { const bad = await regPatch([...by.values()], (i, m, c) => { if (msg) msg.textContent = 'Saving ' + i + ' of ' + m + ' – ' + c.name + '…'; }); render(); toast(bad ? '✓ Tidied – ' + bad + ' client' + (bad === 1 ? '' : 's') + ' could not be saved, press Change again' : '✓ ' + n + ' item' + (n === 1 ? '' : 's') + ' tidied at ' + by.size + ' client' + (by.size === 1 ? '' : 's')); }
+      catch(e){ console.error(e); render(); toast('Could not save – check the internet'); } }; }
+  // the office's fixed answers (BC.DESC_DECIDED) win over remembered wordings – unless the owner chose another name for that exact wording afterwards
+  const descRedo = (cfg, k) => { if (Object.keys(BC.DESC_DECIDED).some(f => BC.descKey(f) === k)) cfg.redo = [...new Set((cfg.redo || []).concat(k))]; };
+  // the name on the list a text stands for: exactly one of the names, or one with its legs / hoist (CHAIN SLING 2 LEG)
+  function listName(t){ const nm = String(t || '').trim().replace(/\s+/g, ' ').toUpperCase(); if (!nm) return null; const L = advNames(cfgNow(S.descCfg)), n = L.find(x => x.name.toUpperCase() === nm), td = BC.tidyDesc(nm, '', BC.stdList(Object.assign({}, S.descCfg || {}, { learned:{} })));
+    if (n) return { nm, n, group:n.group }; if (td.known && td.desc === nm){ const b = L.filter(x => nm.startsWith(x.name.toUpperCase())).sort((a, c) => c.name.length - a.name.length)[0]; if (b) return { nm, n:b, group:BC.stdGroupOf(nm, S.descCfg || {}) || b.group }; }
+    return { nm, like:td.known ? td.desc : '' }; }
+  // ask the owner: Name on the list, Group, Also written as (rule: README "Tidy – its own page"); the items of that wording change at every client. Resolves when the box closes
+  function askName(from, items, to){ return new Promise(res => { const e = cfgNow(S.descCfg), key = BC.descKey(from), fromU = up(from);
+    advBox((to ? 'Another name for ' : 'New description: ') + fromU, `<span class="hint">${esc(items.length ? tdWho(items) : 'No items have it now')}</span>
+      <div class="field"><label for="anName">Name on the list</label><input id="anName" value="${esc(to || fromU)}" list="anNames" autocomplete="off" style="text-transform:uppercase"><datalist id="anNames">${descNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist><span id="anSay" class="hint" style="font-size:14px"></span></div>
+      <div class="field" id="anG"><label for="anGroup">Which group?</label><select id="anGroup"><option value="">Pick a group…</option>${advGroups(e).map(g => `<option value="${esc(g.g)}">${esc(g.name)}</option>`).join('')}<option value="__new">＋ New group…</option></select><input id="anNewG" placeholder="Name of the new group" autocomplete="off" hidden style="margin-top:6px"></div>
+      <div class="field"><label for="anWords">Also written as <span style="font-weight:400">(comma between them)</span></label><textarea id="anWords" rows="2" style="width:100%;font:inherit;padding:10px;border:1.5px solid var(--field);border-radius:10px;text-transform:uppercase">${esc(fromU)}</textarea></div>
+      <button class="btn primary" type="button" id="anOk">✓ Save</button><button class="btn secondary" type="button" id="dbNo">${to ? 'Cancel' : 'Later'}</button>`, (ov, close0) => { const q = x => ov.querySelector(x), close = () => { close0(); res(); };
+      q('#dbNo').onclick = close; ov.addEventListener('keydown', ev => { if (ev.key === 'Escape') res(); });
+      const say = () => { const o = listName(q('#anName').value), el = q('#anSay'), known = !!(o && o.n); q('#anG').style.display = !o || known ? 'none' : '';
+        el.innerHTML = !o ? '' : known ? `<b style="color:var(--ok)">✓ On your list</b> – group ${esc(BC.groupName(o.group, S.descCfg || {}) || '–')}` : `<b style="color:var(--warn)">New name</b> – pick its group.${o.like ? ` Or do you mean <button type="button" class="x" id="anLike">${esc(o.like)}</button>` : ''}`;
+        const l = q('#anLike'); if (l) l.onclick = () => { q('#anName').value = o.like; say(); }; };
+      say(); q('#anName').oninput = say; q('#anGroup').onchange = () => { const on = q('#anGroup').value === '__new'; q('#anNewG').hidden = !on; if (on) q('#anNewG').focus(); };
+      q('#anOk').onclick = async () => { const o = listName(q('#anName').value), b = q('#anOk'), newG = q('#anNewG').value.trim(); let g = q('#anGroup').value; if (!o) return toast('Type the name first');
+        if (!o.n && !g) return toast('Pick a group first'); if (!o.n && g === '__new' && !newG) return toast('Type the new group\'s name first');
+        const have = o.n ? o.n.words.split(',').map(BC.descKey) : [], words = [...new Set(q('#anWords').value.split(/[,\n]/).map(x => x.trim().replace(/\s+/g, ' ').toUpperCase()).filter(x => x && BC.descKey(x) !== key && BC.descKey(x) !== BC.descKey(o.nm) && !have.includes(BC.descKey(x))))];
+        const put = c => { if (!o.n){ if (g === '__new') g = addGroupTo(c, newG); c.custom = (c.custom || []).concat({ name:o.nm, group:g, also:words }); }
+          else if (words.length){ if (o.n.own){ const x = (c.custom || []).find(y => y.name === o.n.key); if (x) x.also = (x.also || []).concat(words); }
+            else { const s0 = (c.std || {})[o.n.key]; if (s0 && s0.words && s0.words.length) s0.words = s0.words.concat(words); else { c.extra = c.extra || {}; c.extra[o.n.key] = (c.extra[o.n.key] || []).concat(words); } } }
+          c.learned = c.learned || {}; Object.keys(c.learned).forEach(f => { if (BC.descKey(c.learned[f]) === key) c.learned[f] = o.nm; }); if (key !== BC.descKey(o.nm)){ c.learned[key] = o.nm; descRedo(c, key); } else delete c.learned[key]; c.keep = (c.keep || []).filter(x => BC.descKey(x) !== key); };
+        // would the name or its words also catch items that already have another name? then ask first
+        const hit = (() => { const c = cfgNow(S.descCfg), g0 = g; put(c); g = g0; const A = descList(), B = BC.stdList(c), m = new Map(); S.reg.clients.forEach(cl => cl.items.forEach(it => { const d = up(it.desc); if (!d || BC.descKey(d) === key) return; if (!m.has(d)) m.set(d, 0); m.set(d, m.get(d) + 1); }));
+          return [...m].filter(([d]) => { const x = BC.tidyDesc(d, '', A), y = BC.tidyDesc(d, '', B); return x.known && y.desc !== x.desc; }); })();
+        if (hit.length && !confirm('These words also fit items that already have a name:\n\n' + hit.slice(0, 6).map(([d, n]) => d + ' (' + n + ')').join('\n') + (hit.length > 6 ? '\n+ ' + (hit.length - 6) + ' more' : '') + '\n\nThey will then be offered under Ready to tidy as ' + o.nm + '. Save anyway?')) return;
+        if (!(await advSave(put, o.nm + (o.n ? ' saved' : ' added'), b))) return;
+        try { if (items.length) await descItems(items, o.nm); close(); const y = window.scrollY; render(); window.scrollTo(0, y); toast('✓ ' + o.nm + (o.n ? '' : ' added under ' + BC.groupName(g, S.descCfg || {})) + (items.length ? ' – ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' changed' : '')); }
+        catch(err){ console.error(err); b.disabled = false; toast('The name is saved, but the items are not – check the internet and press Save again'); } }; }); }); }
+  // after the owner corrected an item: a description that is not exactly a name in the groups is asked at once (one that only looks like a name gets it as a suggestion), one after the other. Later = it waits under 🧹 Tidy. The other admins are never asked
+  async function askNew(descs){ if (!S.owner || !S.reg) return; try { await loadDescCfg(); if (S.learnQ) await S.learnQ;
+      for (const k of new Set(descs.filter(Boolean).map(d => BC.descKey(d)))){ if (!k || descKeep().has(k)) continue; const its = []; S.reg.clients.forEach(c => c.items.forEach(it => { if (BC.descKey(it.desc) === k) its.push([c, it]); })); if (its.length && !(listName(its[0][1].desc) || {}).n) await askName(its[0][1].desc, its); } } catch(e){ console.warn('ask the name', e); } }
   // 🔍 Find copies (rule: README "Descriptions – Find copies"; what counts as a copy: shared/copies.js). It looks at the live lists; every change is one tap and only that one
   const copyItems = () => [].concat(...((S.reg && S.reg.clients) || []).map(c => (c.items || []).map(it => ({ c, it }))));
   const copyList = () => descOnce('copies', () => { const e = cfgNow(S.descCfg); return BC.findCopies(e, copyItems(), advNames(e), advGroups(e)); });
@@ -3354,7 +3370,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       <div style="display:flex;flex-direction:column;gap:10px">${sec}</div>${no ? `<button class="x" type="button" id="cpBack" style="align-self:flex-start">↺ Show the ${no} marked Not a copy again</button>` : ''}</section>`; }
   // the items of a copy: one write per client; everything else on the item stays. set(it) → what changes
   async function copySet(items, set){ const by = new Map(); items.forEach(({ c, it }) => { const s = set(it); if (!s) return; if (!by.has(c.key)) by.set(c.key, []); by.get(c.key).push([it.k, s]); });
-    let n = 0; for (const [key, p] of by){ const c = S.reg.clients.find(x => x.key === key); if (!c) continue; await saveRegEdits(c, p); n += p.length; } S.tidyN = null; S.tidyAllN = null; return n; }
+    let n = 0; for (const [key, p] of by){ const c = S.reg.clients.find(x => x.key === key); if (!c) continue; await saveRegEdits(c, p); n += p.length; } return n; }
   const advWordsOff = (c, n, keys) => { const w0 = String(n.words || '').split(/[,\n]/).map(w => w.trim()).filter(Boolean), left = w0.filter(w => !keys.includes(BC.descKey(w))); if (left.length === w0.length) return;
     if (n.own){ const o = (c.custom || []).find(x => x.name === n.key); if (o) o.also = left; } else { c.std = c.std || {}; const o = c.std[n.key] = c.std[n.key] || {}; o.words = left.length ? left : [n.name.toLowerCase()]; if (c.extra) delete c.extra[n.key]; } };
   const advNameOff = (c, name) => { const n = advNames(cfgNow(JSON.parse(JSON.stringify(c)))).find(x => x.name.toUpperCase() === name); if (!n) return; if (n.own) c.custom = (c.custom || []).filter(x => x.name !== n.key); else { c.std = c.std || {}; (c.std[n.key] = c.std[n.key] || {}).removed = true; } };
@@ -3491,7 +3507,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       (async () => { try { const me = await window.Cloud.adminInfo(); S.owner = !!(me && me.owner); S.meName = (me && me.name) || ''; } catch(e){ S.owner = false; } })(),
       (async () => { await refreshUsers(); await refreshJobs(); })()]);
     loadDescCfg().catch(() => {});   // Certificates per group and the standard names, for the certificates made here
-    if ((S.tab === 'admins' && !S.owner) || (S.tab === 'print' && !printOn())) S.tab = 'techs';
+    if (((S.tab === 'admins' || S.tab === 'tidy') && !S.owner) || (S.tab === 'print' && !printOn())) S.tab = 'techs';
     const y0 = window.scrollY; if (shown) soft(); else render(); keepJobs();
     if (!shown || window.scrollY !== y0) window.scrollTo(0, shown ? y0 : (savedView.tab === S.tab && savedView.y) || 0);
     { const kf = await keptFiles(); if (kf) phoneFiles(kf.map(f => ({ blob:f.blob, name:f.name, type:f.type })), true); }

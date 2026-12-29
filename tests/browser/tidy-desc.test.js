@@ -30,28 +30,14 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   check('import: an unknown description stays as it is', /^odd thing$/.test(row('N4')[3] || ''), (row('N4') || []).join(' | '));
   if (SH) await p.locator('table').first().screenshot({ path:SH + '/td-import.png' });
   await p.goto(B + 'admin/'); await p.waitForTimeout(2500);
-  // 2. 🧹 Tidy descriptions on the client's inventory
-  await p.click('[data-tab="clients"]'); await p.waitForTimeout(5000);
-  { const pill = await p.locator('[data-regc="MESSY FOODS"] .pill').first().innerText().catch(() => '');
-    check('client list: Messy Foods marked 🧹 N to tidy', /🧹 5 to tidy/.test(pill), pill); if (SH) await p.locator('.clist').screenshot({ path:SH + '/td-pill.png' }); }
-  await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800);
-  await p.click('#regTidy'); await p.waitForTimeout(1200);
-  const card = await p.innerText('#tidyCard');
-  check('tidy: 5 items to change (CHAIN BLOCK / YALE already standard)', /5 items can get the standard name/.test(card), card.split('\n').slice(0, 2).join(' | '));
-  check('tidy: before → after shown, make KITO, length 2 for the web sling', /LOAD BEAM COMPLETE WITH CRAWL → LOAD BEAM, CRAWL/.test(card) && /– → KITO/.test(card) && /– → 2\b/.test(card), '');
-  check('tidy: ODD GADGET listed as not recognised', /descriptions? not recognised/.test(card) && /ODD GADGET · 1/.test(await p.$eval('#tidyCard', x => x.textContent)), (card.match(/.*not recognised.*/) || [''])[0]);
-  if (SH) await p.locator('#tidyCard').screenshot({ path:SH + '/td-tidy.png' });
-  await p.click('[data-tdk]:nth-of-type(1)'); // untick the first one
-  const first = await p.$eval('[data-tdk]', x => x.dataset.tdk);
-  await p.evaluate(() => { const x = document.querySelector('[data-tdk]'); x.checked = false; x.dispatchEvent(new Event('change')); });
-  check('tidy: the button counts the ticked items', /Change 4 ticked items/.test(await p.innerText('#tdGo')), await p.innerText('#tdGo'));
-  await p.click('#tdGo'); await p.waitForTimeout(2500);
-  const list = await p.innerText('main');
-  { if (await p.$('#regBack')){ await p.click('#regBack'); await p.waitForTimeout(600); } const pill = await p.locator('[data-regc="MESSY FOODS"] .pill').first().innerText().catch(() => '');
-    check('client list after tidying 4: 🧹 1 to tidy (the unticked one)', /🧹 1 to tidy/.test(pill), pill); await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800); }
-  check('tidy: saved – LOAD BEAM, CRAWL shows, the unticked one stays as it was', (list.match(/LOAD BEAM, CRAWL/g) || []).length >= 2 && /SHACKLE BOW/.test(list) && /WEB SLING/.test(list), '');
+  // 2. 🧹 Settings → Tidy (its own test: tidy-page.test.js): SWL, make and length to their own boxes, one correction document
+  await p.click('.gear'); await p.waitForTimeout(500); await p.click('[data-tab="tidy"]'); await p.waitForTimeout(5000);
+  const card = (await p.innerText('#tdReady')).replace(/\s+/g, ' '); check('tidy: 5 items ready, make KITO and length 2 shown', /READY TO TIDY 5/i.test(card) && /LOAD BEAM COMPLETE WITH CRAWL → LOAD BEAM, CRAWL/.test(card) && /make KITO/.test(card) && /length 2 m/.test(card), card);
+  check('tidy: ODD GADGET not recognised', /ODD GADGET/.test(await p.innerText('#tdNew')));
+  await p.click('#tdAll'); await p.waitForTimeout(300); await p.evaluate(() => { const x = [...document.querySelectorAll('.tdr')].find(y => /SHACKLE/.test(y.textContent)).querySelector('[data-tdg]'); x.click(); }); await p.waitForTimeout(300);
+  check('tidy: the button counts the ticked items', /Change 4 items at 1 client/.test(await p.innerText('#tdGo')), await p.innerText('#tdGo')); await p.click('#tdGo'); await p.waitForTimeout(2500);
   const doc = await p.evaluate(async () => (await window.Cloud.listRegEdits()).find(d => d.key === 'MESSY FOODS'));
-  check('tidy: one correction document with 4 items', doc && Object.keys(doc.items || {}).length === 4 && !doc.items[await Promise.resolve(null)], doc && Object.keys(doc.items).length);
+  check('tidy: one correction document with 4 items; the unticked one stays', doc && Object.keys(doc.items || {}).length === 4 && !Object.values(doc.items).some(x => /SHACKLE/.test(x.set.desc)), doc && JSON.stringify(doc.items));
   // 3. ⚙ Settings → Descriptions: an own name
   await p.evaluate(() => { const b = [...document.querySelectorAll('[data-tab]')].find(x => /settings|⚙/i.test(x.textContent)); if (b) b.click(); }); await p.waitForTimeout(800); await p.click('[data-tab="descs"]'); await p.waitForTimeout(1500);
   await p.fill('#dcFind', 'spreader frame thing'); await p.waitForTimeout(400);
@@ -76,7 +62,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   // 4. learning from a fix: ✎ an item's description by hand → the next import knows it
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(4000); if (await p.$('#regBack')){ await p.click('#regBack'); await p.waitForTimeout(500); } await p.click('[data-regc="MESSY FOODS"]'); await p.waitForTimeout(800);
   const k = await p.evaluate(() => { const b = [...document.querySelectorAll('[data-regedit]')].find(x => /X1/.test(x.getAttribute('aria-label') || '')); return b && b.dataset.regedit; });
-  await p.click('[data-regedit="' + k + '"]'); await p.waitForTimeout(500); await p.fill('#reDesc', 'GADGET HOLDER'); await p.click('#reSave'); await p.waitForTimeout(2500);
+  await p.click('[data-regedit="' + k + '"]'); await p.waitForTimeout(500); await p.fill('#reDesc', 'GADGET HOLDER'); await p.click('#reSave'); await p.waitForTimeout(2500); check('the owner is asked the group of GADGET HOLDER; Later leaves it', await p.locator('#anName').count() === 1); await p.click('#dbNo');
   const cfg2 = await p.evaluate(() => window.Cloud.getSetting('descNames'));
   check('learning: the fix is remembered (ODD GADGET → GADGET HOLDER), own names kept', cfg2 && cfg2.learned && cfg2.learned['ODD GADGET'] === 'GADGET HOLDER' && cfg2.custom && cfg2.custom[0].name === 'SPREADER FRAME', JSON.stringify(cfg2 && cfg2.learned));
   await p.click('#newJob').catch(() => {}); await p.click('[data-tab="jobs"]').catch(() => {}); await p.waitForTimeout(1200); await p.click('#newJob'); await p.waitForTimeout(600); await p.click('#edToFile'); await p.waitForTimeout(800);
@@ -86,22 +72,8 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   check('learning: the next import turns "Odd gadget" into GADGET HOLDER', /^GADGET HOLDER/.test(r9[3] || ''), r9.join(' | '));
   if (SH){ await p.evaluate(() => { const b = [...document.querySelectorAll('[data-tab]')].find(x => /settings|⚙/i.test(x.textContent)); if (b) b.click(); }); await p.waitForTimeout(600); await p.click('[data-tab="descs"]'); await p.waitForTimeout(1200);
     await p.evaluate(() => { const h = [...document.querySelectorAll('h2')].find(x => /Learned/.test(x.textContent)); if (h) h.scrollIntoView(); }); await p.screenshot({ path:SH + '/td-learned.png' }); }
-  // 5. a paper job: 🧹 Tidy descriptions & groups
-  await p.goto(B + 'equipment/?paper=paper-P9'); await p.waitForTimeout(3500);
-  const g0 = await p.$$eval('.ghead, [data-fold^="g"], h3', a => a.map(x => x.textContent.trim()).join(' | ')).catch(() => '');
-  await p.click('#tidyList'); await p.waitForTimeout(500);
-  const mt = await p.innerText('.modal');
-  check('paper job: tidy shows before → after and the moved / renamed groups', /load beam complete with crawl\s*→\s*LOAD BEAM, CRAWL/.test(mt) && /SHACKLE BOW · make CROSBY · SWL 2000/.test(mt) && /1 moved item and 1 renamed group/.test(mt), mt.replace(/\s+/g, ' ').slice(0, 300));
-  if (SH) await p.locator('.modal').screenshot({ path:SH + '/td-paper.png' });
-  { const n0 = await p.$$eval('.modal [data-tg]', a => a.length); await p.click('#tgNone'); const t0 = await p.innerText('#tgGo'); await p.click('.modal [data-tg="0"]'); const t1 = await p.innerText('#tgGo'); await p.click('#tgAll'); const t2 = await p.innerText('#tgGo');
-    check('paper job: tick / untick items – Untick all, tick one, Tick all change the button', n0 >= 2 && /Put the groups back/.test(t0) && t1 === 'Tidy 1 item' && t2 === 'Tidy ' + n0 + ' items', [n0, t0, t1, t2].join(' | ')); }
-  await p.click('#tgGo'); await p.waitForTimeout(1000);
-  const l9 = await p.evaluate(() => { for (const k of Object.keys(localStorage)){ try { const v = JSON.parse(localStorage.getItem(k)); const f = v && typeof v === 'object' && (v.job === 'P9' ? v : Object.values(v).find(x => x && x.job === 'P9' && x.rows)); if (f) return f; } catch(e){} } return null; });
-  const rr = l9 && l9.rows.reduce((o, r) => (o[r.id] = r, o), {});
-  check('paper job: saved – LOAD BEAM, CRAWL, SHACKLE BOW (CROSBY, 2000), back in its group, renamed group gone, unknown left alone', rr && rr.p1.desc === 'LOAD BEAM, CRAWL' && rr.p2.desc === 'SHACKLE BOW' && rr.p2.make === 'CROSBY' && rr.p2.swl === '2000' && !rr.p2.grp && !l9.gnames && rr.p3.desc === 'ZZ thing', JSON.stringify(rr && Object.values(rr).map(r => [r.desc, r.make, r.swl, r.grp])));
-  await p.evaluate(() => { document.querySelectorAll('button').forEach(b => { if (/^\s*(✓ Completed|Completed)/i.test(b.textContent) && b.getAttribute('aria-expanded') === 'false') b.click(); }); const o = [...document.querySelectorAll('button')].find(b => /Open all/.test(b.textContent)); if (o) o.click(); }); await p.waitForTimeout(600);
-  const g1 = await p.$eval('main', x => x.textContent);
-  check('paper job: LOAD BEAM, CRAWL is in its own group "Crawl beams"', /Crawl beams/i.test(g1), g1.replace(/\s+/g, ' ').slice(0, 600));
+  // 5. a paper job: no 🧹 Tidy there any more (29 Dec)
+  await p.goto(B + 'equipment/?paper=paper-P9'); await p.waitForTimeout(3500); check('paper job: opens, no tidy button', /Paper job/i.test(await p.innerText('main')) && !/tidy/i.test(await p.innerText('main')));
   // 18 Dec: Tidy keeps what matters – an eye bolt's M size, the lanyard on a harness, a make like ILULA, a sling's legs, D shackles alike
   { const t = await p.evaluate(() => { const L = BC.stdList({}), r = d => BC.tidyRow({ desc:d, make:'', swl:'', len:'', size:'' }, L) || {};
       return [r('EYE BOLT - M16'), r('SAFETY HARNESS C/W DBL LANYARD'), r('CRAWL - ILULA'), r('2-LEGGED CHAIN SLING'), r('"D" SHACKLE'), r('D-SHACKLE'), BC.stdGroupOf('FULL BODY HARNESS, DOUBLE LANYARD', {})]; });
