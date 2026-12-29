@@ -135,6 +135,13 @@
   .fold .n.full{background:var(--ok);color:#fff;border-color:var(--ok)}
   .sor{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-top:1px solid #eef1f6}.sor:first-of-type{border-top:0}.sor b{color:var(--navyDeep);text-align:right}
   .spill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;color:#fff}.spill.ok{background:var(--ok)}.spill.bad{background:var(--bad)}
+  .rvc{gap:8px}.rvj{display:flex;flex-direction:column;font-size:16px;color:var(--navyDeep)}.rvj span{font-size:13.5px;color:#4a5370}
+  .rvr{border:1.5px solid var(--line);border-radius:12px;background:#fff}.rvr.todo{border-color:#F5B826;background:#FFF9E3}.rvr>summary,.rvr .sum{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;min-height:52px;list-style:none}.rvr>summary{cursor:pointer}.rvr>summary::-webkit-details-marker{display:none}
+  .rvk{flex:none;width:24px;height:24px;border-radius:50%;background:var(--ok);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center;margin-top:1px}.todo .rvk{background:#F5B826;color:#3b2c00}
+  .rvm{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.rvh{font-size:13px;color:#4a5370}.rvv{font-size:15px;line-height:1.4;overflow-wrap:anywhere}.rve{flex:none;color:var(--navy);font-size:19px}.rvr[open]>summary .rve{opacity:.35}
+  .rvb{padding:2px 12px 12px;display:flex;flex-direction:column;gap:8px}.rvu{padding:0 12px 10px 46px;font-size:14px;line-height:1.45}.rvu>div{padding:4px 0;border-top:1px solid var(--line)}
+  .rvp{font-size:12.5px;font-weight:800;border-radius:999px;padding:4px 10px;background:#E3F2E8;color:#155e33;white-space:nowrap}.rvp.todo{background:#FFF4C2;color:#7A5A00}
+  .rvb input:not([type=checkbox]){width:100%;min-width:0;height:46px;border:1.5px solid #c9d2e3;border-radius:10px;padding:0 12px;font:inherit;font-size:16px}.rvb .sot input{height:36px;padding:0 6px;font-size:14px}
   .sodone{background:#E3F2E8;border:1px solid #b9dcc5;border-radius:14px;padding:13px 14px;color:#155e33;font-size:14px;line-height:1.5}.sodone b{display:block;font-size:16px}.sodone span{font-size:12px;color:#3d6b4d}
   .custs{display:flex;flex-direction:column;gap:10px}
   /* bigger screens (tablet, laptop): wider page, items side by side; phones stay as they are */
@@ -1321,6 +1328,25 @@
       out.push(nw.length ? 'New items: ' + nw.length + (nw.length === 1 ? ' new inspection certificate.' : ' new inspection certificates.') : 'No new certificates.');
       if (lt.length) out.push('To be load tested – ' + byType(lt) + ' (' + lt.map(r => r.serial || r.desc).join(', ') + ').'); }
     return (hd ? [hd] : []).concat(out).join('\n'); }
+  // ---- one review page before the client signs (rule: README "Sign-off – one review page") ----
+  // each part is one line with what is filled in; ✎ opens it. A part that still needs something is yellow and starts open.
+  const soInv = (l, d) => !([d.type, taskOf(l)].some(t => ['Breakdown', DELIV].includes(t))) && (l.rows || []).some(listed);
+  function soSum(l, d){ const o = {}, DN = d.type === DELIV, co = calloutOf(l), T = v => String(v || '').trim(), dash = '<span class="hint">–</span>', cut = (t, n) => t.length > n ? t.slice(0, n).trim() + ' …' : t;
+    o.job = { t:`<b>${esc(d.type)}</b>${T(d.order) ? ' · order ' + esc(T(d.order)) : ''}${T(d.reportTo) ? ' · report to ' + esc(T(d.reportTo)) : ''}` };
+    o.work = { t:T(d.work) ? `<span style="white-space:pre-line">${esc(cut(T(d.work), 260))}</span>` : 'Not filled in yet', warn:!T(d.work) };
+    const m = d.mat.map(T).filter(Boolean); o.mat = { t:m.length ? esc(m.join(', ')) : 'None' };
+    const yn = v => v === 'yes' ? 'Yes' : v === 'no' ? 'No' : '?'; o.file = { t:`File updated: <b>${yn(d.fileUpd)}</b> · New file needed: <b>${yn(d.newFile)}</b>`, warn:!d.fileUpd || !d.newFile };
+    const tot = d.time.reduce((a, t) => a + tmTotal(t), 0), part = k => d.time.reduce((a, t) => a + (Number(t[k]) || 0), 0), q = quotedWhy(l, d.order);
+    o.time = d.timeOn ? { t:tot ? `<b>${hm(tot)} hours</b> · travel ${hm(part('travel'))} · site ${hm(part('site'))}${part('work') ? ' · workshop ' + hm(part('work')) : ''}${d.time.length > 1 ? ' · ' + d.time.length + ' days' : ''}` : 'No hours filled in yet', warn:!tot }
+      : { t:co ? `<b>Callout – ${calloutHours(co)} hours</b>` : 'No hours on the card' + (q ? ' – quoted job (' + esc(q) + ')' : '') };
+    const mails = T(d.email); o.mail = { t:mails ? (okEmail(mails) ? '' : 'Check the address: ') + '<b style="overflow-wrap:anywhere">' + esc(mails) + '</b>' : 'No email address – nothing is emailed', warn:!mails || !okEmail(mails) };
+    return o; }
+  const soRow = (k, title, inner) => { const x = S.soS[k] || { t:'' }; if (!(k in S.soOpen)) S.soOpen[k] = !!x.warn || !!window.__soOpenAll;
+    return `<details class="rvr ${x.warn ? 'todo' : ''}" data-sor="${k}" ${S.soOpen[k] ? 'open' : ''}><summary><span class="rvk" aria-hidden="true">${x.warn ? '!' : '✓'}</span><span class="rvm"><b class="rvh">${title}</b><span class="rvv" data-sov="${k}">${x.t}</span></span><span class="rve">✎</span></summary><div class="rvb">${inner}</div></details>`; };
+  // the equipment: read only – the client sees what is unsafe before signing
+  function soItems(l){ const rows = (l.rows || []).filter(listed), n = s => rows.filter(r => r.status === s), u = n('UNSAFE'), rf = n('REFURB').length, nf = rows.filter(r => notFound(l, r)).length, no = rows.filter(r => !r.status).length - nf;
+    return `<div class="rvr stat ${no > 0 ? 'todo' : ''}"><div class="sum"><span class="rvk" aria-hidden="true">${no > 0 ? '!' : '✓'}</span><span class="rvm"><b class="rvh">Equipment</b><span class="rvv"><b style="color:var(--ok)">${n('SAFE').length} safe</b>${u.length ? ` · <b style="color:var(--bad)">${u.length} unsafe</b>` : ''}${rf ? ' · ' + rf + ' for refurbishment' : ''}${nf ? ' · ' + nf + ' not found' : ''}${no > 0 ? ' · <b>' + no + ' without Safe / Unsafe</b>' : ''}</span></span></div>
+      ${u.length ? `<div class="rvu">${u.slice(0, S.soMoreU ? 999 : 4).map(r => `<div><b>${esc(r.serial || '–')}</b> ${esc(r.desc || '')}${r.reason ? ' – <span style="color:var(--bad)">' + esc(r.reason) + '</span>' : ''}</div>`).join('')}${u.length > 4 && !S.soMoreU ? `<button type="button" class="btn secondary small" id="soMoreU" style="margin-top:6px">Show all ${u.length} unsafe</button>` : ''}</div>` : ''}</div>`; }
   function vSignoff(l){
     const so = l.signoff || {}, c0 = so.card || {}, sx = schedOf(l) || {};
     if (!S.soDraft){ try { const k = localStorage.getItem('bco-so-draft:' + l.id) || sessionStorage.getItem('bco-so-draft:' + l.id); if (k) S.soDraft = JSON.parse(k); } catch(e){} }
@@ -1343,39 +1369,44 @@
     [['order', 'order'], ['contact', 'reportTo'], ['email', 'email']].forEach(([f, k]) => { if (offSet(l, f)) d[k] = String(sx[f]).trim(); }); if (offSet(l, 'task') && CARD_TYPES.includes(taskOf(l)) && d.type !== taskOf(l)){ d.type = taskOf(l); if (d.workAuto) d.work = [todoLineOf(l, d.type), cardWork(l, d.type)].filter(Boolean).join('\n'); }
     const yn = (k, lab) => `<div class="field"><label>${lab}</label><div class="yn">${['yes', 'no'].map(v => `<button type="button" data-yn="${k}" data-v="${v}" class="${d[k] === v ? 'on' : ''}" aria-pressed="${d[k] === v}">${v === 'yes' ? 'Yes' : 'No'}</button>`).join('')}</div></div>`;
     const day = k => new Date(k + 'T12:00:00').toLocaleDateString('en-ZA', { weekday:'short' });
+    if (S.soFor !== l.id){ S.soFor = l.id; S.soOpen = {}; S.soMoreU = false; } S.soS = soSum(l, d); 
     return head('Job ' + (l.job || '–') + ' · ' + niceDate(l.date), DN ? 'Delivery note' : "Technician's report & time card", `<a class="ib" href="../timesheet/" data-back="match" aria-label="Back">${ICON.back}</a>`) + `<main class="socard">
       ${so.sig ? `<div class="sodone"><b>✓ Signed by ${esc(so.name)}${when ? ' · ' + esc(when) : ''}</b>${so.email ? (so.mail === 'sent' ? '✓ Emailed to ' : '⏳ To be emailed to ') + esc(so.email) : 'No email address – not emailed'}<br><span>Signing again replaces this signature.</span>
         <button type="button" class="btn secondary small" id="soPdf" style="margin-top:8px">⬇ ${DN ? 'Delivery note' : 'Report &amp; time card'} (PDF)</button></div>` : ''}
-      <section class="card"><h2>Job</h2><div class="sog">
+      <section class="card rvc"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Check before the client signs</h2><span id="soN"></span></div>
+        <div class="rvj"><b>${esc(l.customer || '–')}</b><span>${esc(['Job ' + (l.job || '–'), l.location || (S.active && S.active.site), niceDate(l.date)].filter(Boolean).join(' · '))}</span></div>
+      ${soRow('job', 'Job', `<div class="sog">
         ${ro('Customer', l.customer)}${ro('Job no', l.job)}${ro('Site', l.location || (S.active && S.active.site))}
         <div class="field"><label for="soOrder">Order no</label><input id="soOrder" value="${esc(d.order)}" autocomplete="off" ${lk('order')}></div>
         ${ro('Technician', (S.profile && S.profile.name) || l.tech)}
         <div class="field"><label for="soTo">Report to</label><input id="soTo" value="${esc(d.reportTo)}" autocomplete="off" ${lk('contact')}></div>
         ${ro('Date', niceDate(l.date))}
         <div class="field"><label for="soType">Type of work</label><select id="soType" ${offSet(l, 'task') ? 'disabled class="ro"' : ''}>${CARD_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-        ${TASK_HEAD[d.type] ? '' : `<div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div>`}</section>
-      <section class="card"><h2>${DN ? 'Items delivered / supplied' : 'Work done'}</h2><textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">${DN ? 'List what was delivered, e.g. 2 × 5T shackles.' : 'Filled in for you – change or add anything.'}</span></section>
-      ${BC.taskAllIn(d.type, NO_MATS) || DN ? '' : `<section class="card"><h2>Materials used</h2>
+        ${TASK_HEAD[d.type] ? '' : `<div class="field"><label for="soEq">Equipment</label><textarea id="soEq" rows="3">${esc(d.equip)}</textarea></div>`}`)}
+      ${soInv(l, d) ? soItems(l) : ''}
+      ${soRow('work', DN ? 'Items delivered / supplied' : 'Work done', `<textarea id="soWork" rows="5">${esc(d.work)}</textarea><span class="hint">${DN ? 'List what was delivered, e.g. 2 × 5T shackles.' : 'Filled in for you – change or add anything.'}</span>`)}
+      ${BC.taskAllIn(d.type, NO_MATS) || DN ? '' : soRow('mat', 'Materials used', `
         ${d.mat.map((m, i) => `<div class="row" style="gap:6px"><input data-mat="${i}" value="${esc(m)}" placeholder="e.g. 1 × hook latch kit" style="flex:1" autocomplete="off">${d.mat.length > 1 ? `<button type="button" class="btn secondary small" data-matx="${i}" aria-label="Remove line" style="width:44px;flex:none">✕</button>` : ''}</div>`).join('')}
-        <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button></section>`}
-      ${DN ? '<section class="card"><h2>Delivery note</h2><span class="hint">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span></section>' : `${co || isBD(d.type) ? '' : `<section class="card"><h2>File</h2><div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div></section>`}
-      <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Time record</h2>
+        <button type="button" class="btn secondary small" id="soMatAdd">+ Add a line</button>`)}
+      ${DN ? '<span class="hint" style="display:block;padding:8px 2px">A delivery / supply job is a delivery note: no time record and no materials. The client signs that the items were received.</span>' : `${co || isBD(d.type) ? '' : soRow('file', "Client's file", `<div class="sog">${yn('fileUpd', 'File updated')}${yn('newFile', 'New file needed')}</div>`)}
+      ${soRow('time', 'Hours', `<div class="row" style="justify-content:space-between;align-items:center">
         <label class="sw"><input type="checkbox" id="soTimeOn" ${d.timeOn ? 'checked' : ''}><span></span> Add time record</label></div>
         ${d.timeOn ? (d.time.length ? `<table class="sot"><tr><th>Day</th><th>Date</th><th>Travel</th><th>Site</th><th>Work</th><th>Total</th></tr>
           ${d.time.map((t, i) => `<tr><td><b>${esc(day(t.date))}</b></td><td>${esc(new Date(t.date + 'T12:00:00').toLocaleDateString('en-ZA', { day:'numeric', month:'short' }))}</td>
             ${['travel', 'site', 'work'].map(k => `<td><input data-tm="${i}" data-k="${k}" value="${hm(t[k])}" inputmode="decimal" aria-label="${k} hours"></td>`).join('')}<td><b id="tt${i}">${hm(tmTotal(t))}</b></td></tr>`).join('')}</table>
           <span class="hint">From your time sheet, in whole hours for the client: travel × 2 (to site and back) and site hours, rounded up to the next hour. Work = workshop hours – fill in extra work done at the workshop.${d.time.some(t => t.real) ? ' Real times: ' + d.time.filter(t => t.real).map(t => esc(day(t.date)) + ' ' + hm(t.real.travel) + ' travel one way, ' + hm(t.real.site) + ' on site').join('; ') + '.' : ''} Tap a time to change it.</span>` : '<span class="hint">No times on the time sheet for this job yet.</span>')
-          : co ? '' : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${co && !d.timeOn ? '<span class="hint"><b>Callout:</b> the card says <b>CALLOUT – ' + calloutHours(co) + ' HOURS</b> – travel there and back plus the site time up to now, rounded up; 4 hours at least.</span>' : d.timeOn && co ? '<span class="hint"><b>Callout:</b> 4 hours minimum for the client – more only when travel and site time go over 4 hours. Times from your callout sheet.</span>' : d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}</section>`}
+          : co ? '' : `<span class="hint">No time record on the card${qw && d.type !== 'Breakdown' ? ' – quoted job (' + esc(qw) + ')' : ''}. Switch it on to add your times.</span>`}${co && !d.timeOn ? '<span class="hint"><b>Callout:</b> the card says <b>CALLOUT – ' + calloutHours(co) + ' HOURS</b> – travel there and back plus the site time up to now, rounded up; 4 hours at least.</span>' : d.timeOn && co ? '<span class="hint"><b>Callout:</b> 4 hours minimum for the client – more only when travel and site time go over 4 hours. Times from your callout sheet.</span>' : d.timeOn && d.type === 'Breakdown' ? '<span class="hint"><b>Breakdown:</b> the hours always go on the card.</span>' : ''}`)}`}
+      ${soRow('mail', 'Email to the client', `<div class="field"><label for="soEmail">Email the ${DN ? 'delivery note' : 'reports'} to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}" ${lk('email')}>${offSet(l, 'email') ? '<div class="hint">Set by the office.</div>' : '<div class="hint">More than one person: put a comma between the addresses.</div>'}
+          <span class="hint">${DN ? 'The signed delivery note goes' : BC.taskAllIn(d.type, NO_CERT_TASKS) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. ${offSet(l, 'email') ? '' : 'Admin can fill it in on the job.'}</span></div>`)}
+        <div class="hint" id="soReps"></div>
+      <button class="btn secondary" id="soPrev" style="height:50px">👁 Preview the email and reports</button></section>
       <section class="card"><h2>Customer's certificate</h2>
         <div class="socert">${DN ? 'I confirm that the above items were delivered and received in good order.' : 'The above work has been completed / progressed. I have read and confirm this report and time sheet and certify that the work has been done to my satisfaction.'}</div>
         <div class="field"><label for="soName">Print name</label><input id="soName" autocomplete="off" value="${esc(d.name)}"></div>
         <div class="field"><label>Customer's signature</label><div style="position:relative;border:1.5px dashed var(--line);border-radius:10px;background:#fff;height:150px"><canvas id="soPad" style="width:100%;height:100%;touch-action:none;display:block"></canvas>
           ${d.sig ? '' : '<span class="hint" id="soPh" style="position:absolute;left:12px;top:62px;pointer-events:none">Sign here</span>'}</div>
           <div class="row" style="gap:8px"><button type="button" class="btn secondary small" id="soClr">Clear</button></div></div>
-        <div class="field"><label for="soEmail">Email the ${DN ? 'delivery note' : 'reports'} to</label><input id="soEmail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@company.co.za, other@company.co.za" value="${esc(d.email)}" ${lk('email')}>${offSet(l, 'email') ? '<div class="hint">Set by the office.</div>' : '<div class="hint">More than one person: put a comma between the addresses.</div>'}
-          <span class="hint">${DN ? 'The signed delivery note goes' : BC.taskAllIn(d.type, NO_CERT_TASKS) ? 'This card (and any reports) go' : "The client's reports, the inventory and this card go"} to this address. ${offSet(l, 'email') ? '' : 'Admin can fill it in on the job.'}</span></div>
-        <div class="hint" id="soReps"></div></section>
-      <button class="btn secondary" id="soPrev" style="height:50px">👁 Preview the email and reports</button>
+      </section>
       <button class="btn primary" id="soSign" style="height:58px;font-size:18px">✓ ${SIGN_FIN ? 'Sign &amp; finish job' : 'Save sign-off'}</button>
       ${SIGN_FIN ? '<button class="btn secondary" id="soSkip">Skip – client not here</button>' : ''}
     </main>`;
@@ -1383,7 +1414,10 @@
   function wireSignoff(l){
     const $ = id => document.getElementById(id), d = S.soDraft;
     // kept on the phone itself, so Android closing the minimised app doesn't lose what was typed or signed
-    const keep = () => { try { localStorage.setItem('bco-so-draft:' + l.id, JSON.stringify(Object.assign({}, d, { keptAt:Date.now() }))); } catch(e){} };
+    const keep = () => { try { localStorage.setItem('bco-so-draft:' + l.id, JSON.stringify(Object.assign({}, d, { keptAt:Date.now() }))); } catch(e){} sums(); };
+    const sums = () => { const o = S.soS = soSum(l, d); app.querySelectorAll('[data-sor]').forEach(x => { const v = o[x.dataset.sor]; if (!v) return; x.querySelector('[data-sov]').innerHTML = v.t; x.classList.toggle('todo', !!v.warn); x.querySelector('.rvk').textContent = v.warn ? '!' : '✓'; });
+      const n = app.querySelectorAll('.rvr.todo').length, c = $('soN'); if (c) c.innerHTML = n ? `<span class="rvp todo">${n} to look at</span>` : '<span class="rvp">✓ All filled in</span>'; };
+    app.querySelectorAll('[data-sor]').forEach(x => x.ontoggle = () => { S.soOpen[x.dataset.sor] = x.open; }); sums(); if ($('soMoreU')) $('soMoreU').onclick = () => { S.soMoreU = true; render(); };
     $('soName').oninput = e => { d.name = e.target.value; keep(); }; $('soEmail').oninput = e => { d.email = e.target.value.trim(); keep(); };
     $('soOrder').oninput = e => { d.order = e.target.value; keep(); };
     $('soOrder').onchange = () => { if (d.timeAuto && autoTime(l, d.type, d.order) !== !!d.timeOn) render(); }; $('soTo').oninput = e => { d.reportTo = e.target.value; keep(); }; if ($('soEq')) $('soEq').oninput = e => { d.equip = e.target.value; keep(); };
