@@ -983,9 +983,10 @@ BC.stdList = (cfg, seen) => { cfg = BC.stdCfgFix(cfg); const esc = w => String(w
   const std = (cfg && cfg.std) || {};
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(((cfg && cfg.extra) || {})[n]); if (w.length) out.push([o.name || n, w.join('|'), true, n]); });
   BC.STD_NAMES.forEach(([n, re]) => { const o = std[n] || {}; if (o.off || o.removed) return; const w = words(o.words); out.push([o.name || n, w.length ? w.join('|') : re, !!w.length, n]); });
-  const L = out.map(([n, re, own, orig, learned]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '', learned:!!learned }; } catch(e){ return null; } }).filter(Boolean); L.makes = BC.makeList(cfg, seen); L.same = (cfg && cfg.makeSame) || null; return L; };
+  const L = out.map(([n, re, own, orig, learned]) => { try { return { name:n, re:new RegExp(re, 'i'), own, orig:orig || '', learned:!!learned }; } catch(e){ return null; } }).filter(Boolean); L.makes = BC.makeList(cfg, seen); L.same = (cfg && cfg.makeSame) || null; L.keep = new Set((cfg && cfg.keep) || []); return L; };
 // an item's tidy version: standard name, a known make to Manufacturer, an SWL / a sling's length in the description to their own boxes (only when empty) – null when nothing changes
-BC.tidyRow = (r, list) => { const d = String(r.desc || ''), td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
+BC.tidyRow = (r, list) => { const d = String(r.desc || ''); if (list && list.keep && list.keep.has(BC.descKey(d))) return null;   // 📌 kept as is (a custom item)
+  const td = BC.tidyDesc(d, r.make, list); if (!td.known) return null;
   const p = { desc:td.desc, make:td.make };
   if (BC.noMake(r.swl)){ const m = /(\d+(?:[.,]\d+)?)\s*(kgs?|t|tons?|tonnes?)\b/i.exec(d); if (m){ const n = Number(m[1].replace(',', '.')); p.swl = String(Math.round(/^kg/i.test(m[2]) ? n : n * 1000)); } }
   if (BC.noMake(r.size)){ const m = /\bM\s?(\d{1,2})\b/i.exec(d); if (m && /EYE (BOLT|NUT)|SHACKLE|SWIVEL|TURNBUCKLE|HOOK/.test(td.desc)) p.size = 'M' + m[1]; }   // an eye bolt's thread size stays (EYE BOLT - M16 → size M16)

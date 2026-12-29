@@ -51,12 +51,17 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.click('[data-tdop="' + await rd('VEICHLE') + '"]'); await p.waitForTimeout(300); if (SH) await p.screenshot({ path:SH + '/tidy3.png', fullPage:true }); await p.click('#tdAll'); await p.waitForTimeout(200); await p.locator('[data-tdi]').first().click(); await p.waitForTimeout(300);
   const go = await p.innerText('#tdGo'); check('one item unticked: Change 2 items', /Change 2 items at 2 clients/.test(go), go); await p.click('#tdGo'); await p.waitForTimeout(2500);
   I = Object.values(items()).filter(x => x.set && x.set.desc === 'VEHICLE SUPPORT STAND'); check('2 changed, the unticked one stays', I.length === 2 && /VEICHLE/.test(await p.innerText('#tdReady')), I.length);
+  // 📌 Keep as is: custom items stay as written – both lists, imports, ↺ Undo
+  { const sets = JSON.stringify(items()); await p.click('[data-tdkn="' + await nm('CHAIN BLOK YALE') + '"]'); await p.waitForTimeout(1200); check('Keep as is: off Not recognised', !/CHAIN BLOK/.test(await p.innerText('#tdNew')) && cfg().keep.includes('CHAIN BLOK YALE'));
+    await p.click('[data-tdkr="' + await rd('VEICHLE') + '"]'); await p.waitForTimeout(1200); check('Keep: off Ready to tidy, no item changed', !/VEICHLE/.test(await p.innerText('#tdReady')) && JSON.stringify(items()) === sets);
+    check('… and an import leaves it alone', await p.evaluate(() => BC.tidyRow({ desc:'Veichle support stand' }, BC.stdList(BC.descCached())) === null)); await p.click('#tdKept summary'); await p.waitForTimeout(200); if (SH) await p.screenshot({ path:SH + '/tidy4.png', fullPage:true });
+    await p.click('[data-tdback="VEICHLE SUPPORT STAND"]'); await p.waitForTimeout(1200); check('↺ Undo brings it back', /VEICHLE/.test(await p.innerText('#tdReady')) && /Kept as is \(1\)/.test(await p.innerText('#tdKept'))); }
   // editing an item on a client: asked at once
   await p.click('[data-tab="clients"]'); await p.waitForTimeout(800); await p.click('[data-regc="NEAT CO"]'); await p.waitForTimeout(800);
   const ed = async (pg, d) => { await pg.evaluate(() => document.querySelector('[data-regedit]').click()); await pg.waitForTimeout(400); await pg.fill('#reDesc', d); await pg.click('#reSave'); await pg.waitForTimeout(2500); };
   if (await p.locator('[data-regedit]').count()){ await ed(p, 'FUNNY HOOKER'); check('owner edits an item to an unknown description: the box asks', await p.locator('#anName').count() === 1 && await p.inputValue('#anName') === 'FUNNY HOOKER');
     await p.selectOption('#anGroup', { index:3 }); await p.click('#anOk'); await p.waitForTimeout(2500); check('… and it is in the groups', (cfg().custom || []).some(x => x.name === 'FUNNY HOOKER'), JSON.stringify(cfg().custom));
-    await ed(p, 'CHAIN HOIST'); check('a known description: no question', await p.locator('#anName').count() === 0); }
+    await ed(p, 'CUSTOM RIG 7'); await p.click('#anKeep'); await p.waitForTimeout(1200); check('Keep as is in the box: closed and kept', await p.locator('#anName').count() === 0 && cfg().keep.includes('CUSTOM RIG 7')); await ed(p, 'CHAIN HOIST'); check('a known description: no question', await p.locator('#anName').count() === 0); }
   else check('an item can be edited', false, (await p.innerHTML('main')).match(/data-reg\w+/g));
   await p.context().close(); const o2 = await open('o@bc.co.za'); await o2.click('[data-tab="clients"]'); await o2.waitForTimeout(1200); await o2.click('[data-regc="NEAT CO"]'); await o2.waitForTimeout(800); await ed(o2, 'STRANGE BOX'); check('another admin is not asked', await o2.locator('#daBox').count() === 0); await o2.context().close();
   DB[U + '/items/eq-3'].rows.push(R('k', 'S9', 'WEB SLING 2M'));
