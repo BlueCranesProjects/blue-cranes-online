@@ -497,6 +497,11 @@ Everything for a person is under `users/{uid}/items/`:
 - A job with an order nr from the office (Admin) is a quoted job: the time record starts switched off (the technician can switch it on).
 - The PDF (Report_and_time_card_…) is laid out like the paper card; it is in the job zip / whole-job PDF on the phone and in Admin (own button, Job PDF, All files).
 
+## Sign-off – one review page (rule, 29 Dec 2026)
+- The sign-off is one page: **Check before the client signs** (customer, then one line per part: Job, Equipment, Work done, Materials used, Client's file, Hours, Email to the client), then the Customer's certificate with the signature. ✎ opens a part to change it; its line changes while typing (`soSum`, `soRow`).
+- A part that still needs something is yellow and starts open (work done empty, file questions not answered, hours on without times, no or a wrong email address); the top says "n to look at" or "✓ All filled in". It never stops the sign-off.
+- Equipment is read only: safe / unsafe / not found, and the unsafe items with their reason (first 4, Show all). Not on a breakdown or a delivery. Tests open all parts (`__soOpenAll`); sign-review.test.js checks them shut.
+
 ## Client email after sign-off (rule)
 
 - Straight after the client signs (Finish job / Save sign-off with an email address), the phone emails the client: the **inventory list**, the **client's reports** (forklift, crane / hoist, man cage – one PDF per kind, no technician's quote copies) and the **signed report & time card**. No certificates. The emailed reports carry the client's name and signature too (handed over in `BC_SIGNOFFS`: at the sign-off it isn't saved yet – fix 25 Dec), and a job with nothing on its list sends no inventory page. The office gets a hidden copy (Bcc) of every client email at reports.bluecranes@gmail.com (script version 3, `COPY_TO` in `admin/email-script.gs`; not added when the email already goes to that address). Admin → Email shows ⚠ Update the script while version 2 is on. Each copy counts towards Gmail's daily recipient limit.
