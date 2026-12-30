@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'30 Dec (B)', tech:[], office:[
+    '📱 Admin now fits small phones: the buttons on an item and at the top are no longer cut off.' ] },
   { v:'30 Dec (A)', tech:[], office:[
     '🧹 Tidy (owner only): giving one description a name no longer touches other items. Commas in a description are fine.' ] },
   { v:'29 Dec (C)', tech:[], office:[
