@@ -845,11 +845,21 @@ BC.stdWords = re => { const top = s => { const out = []; let d = 0, cur = ''; fo
 BC.STD_RENAMED = { 'CRAWL BEAM':'LOAD BEAM, CRAWL' };
 // a wording learned under a name that is written differently now (27 Dec 2026: a comma, no C/W)
 BC.NAME_NOW = { 'FULL BODY HARNESS C/W DOUBLE LANYARD':'FULL BODY HARNESS, DOUBLE LANYARD', 'FULL BODY HARNESS C/W LANYARD':'FULL BODY HARNESS, SINGLE LANYARD', 'FULL BODY HARNESS C/W SINGLE LANYARD':'FULL BODY HARNESS, SINGLE LANYARD' };
+// 30 Dec 2026: on 29 Dec (B)/(C) the Tidy page cut a wording at its commas (ROPE, TIRFOR, STEEL ROPE → the loose words ROPE and STEEL ROPE under TIRFOR WIRE ROPE). Takes those pieces out again, once (c.comma):
+// a row of a name's words that together spell one of its remembered wordings. The wording itself stays remembered, exactly
+BC.commaFix = c => { const K = BC.descKey, by = {}; Object.entries(c.learned || {}).forEach(([k, v]) => { (by[v] = by[v] || []).push(k); });
+  const clean = (words, name, have) => { const drop = new Set(), keys = [].concat(...Object.keys(by).filter(v => v === name || v.startsWith(name + ' ') || v.startsWith(name + ',')).map(v => by[v])), gap = [...new Set(have.concat(words, name).map(K).filter(Boolean))].sort((a, b) => b.length - a.length), starts = (r, w) => w && (r === w || r.startsWith(w + ' '));
+    keys.forEach(k => words.forEach((x, i) => { let r = k, j = i, n = 0; const run = []; while (r){ const w = j < words.length ? K(words[j]) : ''; if (starts(r, w) && w !== k){ run.push(j++); n++; r = r.slice(w.length).trim(); } else { const g = run.length ? gap.find(y => y !== k && starts(r, y)) : gap.find(y => y !== k && y !== K(words[i]) && starts(r, y)); if (!g) break; n++; r = r.slice(g.length).trim(); } }
+      if (!r && n > 1) run.forEach(q => drop.add(q)); })); return drop.size ? words.filter((x, i) => !drop.has(i)) : words; };
+  if (c.custom) c.custom = c.custom.map(x => (x.also || []).length ? Object.assign({}, x, { also:clean(x.also, x.name, []) }) : x);
+  BC.STD_NAMES.forEach(([n, re]) => { const o = (c.std || {})[n] || {}, nm = o.name || n; if ((o.words || []).length){ const w = clean(o.words, nm, []); if (w !== o.words) c.std = Object.assign({}, c.std, { [n]:Object.assign({}, o, { words:w }) }); }
+    const x = (c.extra || {})[n]; if (x && x.length) c.extra = Object.assign({}, c.extra, { [n]:clean(x, nm, BC.stdWords(re)) }); }); };
 BC._cfgFixMemo = new WeakMap();
 BC.stdCfgFix = cfg => { if (!cfg || cfg._fixed) return cfg; if (typeof cfg === 'object' && BC._cfgFixMemo.has(cfg)) return BC._cfgFixMemo.get(cfg); const c = Object.assign({}, cfg, { _fixed:true }), R = BC.STD_RENAMED; if (typeof cfg === 'object') BC._cfgFixMemo.set(cfg, c);
   if (c.std){ c.std = Object.assign({}, c.std); Object.keys(R).forEach(o => { if (c.std[o] && !c.std[R[o]]){ c.std[R[o]] = c.std[o]; } delete c.std[o]; }); }
   if (c.extra){ c.extra = Object.assign({}, c.extra); Object.keys(R).forEach(o => { if (c.extra[o] && !c.extra[R[o]]) c.extra[R[o]] = c.extra[o]; delete c.extra[o]; }); }
   if (c.learned){ const l = {}; Object.entries(c.learned).forEach(([k, v]) => { l[k] = R[v] || BC.NAME_NOW[v] || v; }); c.learned = l; }
+  if (!c.comma){ BC.commaFix(c); c.comma = 1; }
   return c; };
 // the office's decisions per wording (equipment descriptions sheet, 21 Dec 2026 – rule: README "Tidy – the office's decisions"):
 // the exact wording (as a description key) gets this name, before the office's learned fixes and the standard names
