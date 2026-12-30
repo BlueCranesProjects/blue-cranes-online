@@ -736,3 +736,6 @@ Everything for a person is under `users/{uid}/items/`:
 - Customer boxes have the phone's autofill off, so the phone can't fill in an earlier client.
 - Certificates of a job without a card number have no C in front, forklifts too (DUVON01/1).
 - Test: tests/browser/job-clean.test.js.
+
+## Admin fits a small phone (rule, 30 Dec 2026)
+- Nothing in Admin is wider than a 360 px phone: the top bar gets smaller buttons, and the labels and buttons on an item card go to a second line when they do not fit. Test: tests/browser/fit-phone.test.js.
