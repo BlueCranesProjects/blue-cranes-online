@@ -1,6 +1,6 @@
 // Offline support: keeps the app files on the phone so it opens without signal.
 // Bump VERSION whenever you change any app file, so phones pick up the update.
-const VERSION = 'bco-2027-01-01a';
+const VERSION = 'bco-2027-01-02a';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './shared/cloud.js', './shared/firebase-config.js', './shared/app.js', './shared/tech-emails.js', './shared/news.js', './shared/copies.js',

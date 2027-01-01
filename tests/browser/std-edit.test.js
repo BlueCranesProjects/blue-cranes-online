@@ -27,8 +27,8 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const byItem = c => Object.fromEntries(c.pages.map(p => [(p.match(/(OC|SB|SH|FL) 1/) || [''])[0], kind(p)]));
   let c = await certs(); let k = byItem(c);
   check('before: crane on a load test certificate, spreader and shackle on inspection certificates', k['OC 1'] === 'LT' && k['SB 1'] === 'INSP' && k['SH 1'] === 'INSP' && !k['FL 1'], JSON.stringify(k));
-  // ---- Settings → Descriptions ----
-  await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500);
+  // ---- Control room → Descriptions ----
+  await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(800); await a.click('.croom'); await a.waitForTimeout(500); await a.click('nav.sub [data-tab="dsetup"]'); await a.waitForTimeout(1500);
   const CFG = () => DB['settings/descNames'], q = x => '[' + x + ']';
   const tab = async k => { await a.click('[data-datab="' + k + '"]'); await a.waitForTimeout(250); };
   const box = async sel => { await a.evaluate(x => { const el = document.querySelector(x), d = el && el.closest('details'); if (d) d.open = true; }, sel); await a.click(sel); await a.waitForSelector('#daBox'); };
@@ -91,7 +91,7 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     const nm = now.groupNames['Man cages']; delete now.groupNames['Man cages']; ['at', 'by'].forEach(k => { delete now[k]; delete before[k]; });
     check('Groups tab: ✎ changes only the group\'s name; the heading shows it and stays open', /📁 Groups/.test(tabs) && /📄 Certificates/.test(tabs) && !/Names/.test(tabs) && only && f0 && f1 && nm === 'Man cages & baskets' && /Man cages & baskets/.test(h) && JSON.stringify(now) === JSON.stringify(before), [tabs, h, nm].join(' | '));
     await box('[data-dagn="Man cages"]'); await a.fill('#dbName', 'Chain blocks'); await ok(); check('… a name another group already has is refused', CFG().groupNames['Man cages'] === 'Man cages & baskets'); await a.click('#dbNo'); await box('[data-dagn="Man cages"]'); await a.fill('#dbName', 'Man cages'); await ok(); check('… and typing the old name puts it back', !(CFG().groupNames || {})['Man cages']); }
-  { const p2 = await ctx.newPage(); await p2.setViewportSize({ width:390, height:844 }); await p2.goto(B + 'admin/'); await p2.waitForTimeout(3500); await p2.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await p2.waitForTimeout(600); await p2.click('[data-tab="descs"]'); await p2.waitForTimeout(1500);
+  { const p2 = await ctx.newPage(); await p2.setViewportSize({ width:390, height:844 }); await p2.goto(B + 'admin/'); await p2.waitForTimeout(3500); await p2.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await p2.waitForTimeout(600); await p2.click('.croom'); await p2.waitForTimeout(500); await p2.click('nav.sub [data-tab="dsetup"]'); await p2.waitForTimeout(1500);
     let wide = false; for (const k of ['names', 'groups', 'makes']){ await p2.click('[data-datab="' + k + '"]'); await p2.waitForTimeout(250); wide = wide || await p2.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1 || [...document.querySelectorAll('#daCard .dar, #daCard .dam, .dabar > *')].some(x => x.getBoundingClientRect().right > innerWidth)); if (SH) await p2.locator('#daCard').screenshot({ path:SH + '/ph-' + k + '.png' }); }
     check('fits a phone (390 px): nothing past the edge', !wide); await p2.close(); }
   // ---- certificates follow Certificates per group ----

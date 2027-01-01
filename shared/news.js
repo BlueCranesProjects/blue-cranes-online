@@ -1,6 +1,8 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'2 Jan (A)', tech:[], office:[
+    '🎛️ Control room (owner only): Groups, Certificates, Manufacturers and Find copies moved there, under Descriptions. Find a description stays in Settings for everyone.' ] },
   { v:'1 Jan (A)', tech:[], office:[
     '🎛️ New for the owner: the Control room, next to Settings. Tidy and Admins moved there. Settings now opens on Technicians; the rest of Settings is the same.' ] },
   { v:'30 Dec (B)', tech:[], office:[

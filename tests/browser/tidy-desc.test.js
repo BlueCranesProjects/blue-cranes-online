@@ -42,11 +42,13 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   await p.evaluate(() => { const b = [...document.querySelectorAll('[data-tab]')].find(x => /settings|⚙/i.test(x.textContent)); if (b) b.click(); }); await p.waitForTimeout(800); await p.click('[data-tab="descs"]'); await p.waitForTimeout(1500);
   await p.fill('#dcFind', 'spreader frame thing'); await p.waitForTimeout(400);
   check('descriptions: "spreader frame thing" → SPREADER BEAM before adding an own name', /→\s*SPREADER BEAM/.test(await p.innerText('#dcRes')));
-  await p.click('#daAdd'); await p.waitForTimeout(300); await p.fill('#dbName', 'spreader frame'); await p.fill('#dbWords', 'frame thing, lifting cradle'); await p.selectOption('#dbGroup', 'Load beams & spreaders'); await p.click('#dbOk'); await p.waitForTimeout(1200);
+  await p.click('.croom'); await p.waitForTimeout(500); await p.click('nav.sub [data-tab="dsetup"]'); await p.waitForTimeout(1000); await p.click('#daAdd'); await p.waitForTimeout(300); await p.fill('#dbName', 'spreader frame'); await p.fill('#dbWords', 'frame thing, lifting cradle'); await p.selectOption('#dbGroup', 'Load beams & spreaders'); await p.click('#dbOk'); await p.waitForTimeout(1200);
   const cfg = await p.evaluate(() => window.Cloud.getSetting('descNames'));
   check('descriptions: saved as SPREADER FRAME with its words', cfg && cfg.custom && cfg.custom[0].name === 'SPREADER FRAME' && cfg.custom[0].also.join('|') === 'frame thing|lifting cradle', JSON.stringify(cfg && cfg.custom));
+  await p.click('.gear'); await p.waitForTimeout(500); await p.click('nav.sub [data-tab="descs"]'); await p.waitForTimeout(800);
   await p.fill('#dcFind', 'SPREADER FRAME THING'); await p.waitForTimeout(400);
   check('descriptions: own names come first → SPREADER FRAME', /→\s*SPREADER FRAME\b/.test(await p.innerText('#dcRes')));
+  await p.click('.croom'); await p.waitForTimeout(500); await p.click('nav.sub [data-tab="dsetup"]'); await p.waitForTimeout(1000); 
   check('descriptions: the standard list shows its words', await (async () => { await p.click('[data-dan="s:LOAD BEAM, CRAWL"]'); const v = await p.inputValue('#dbName') + '|' + await p.inputValue('#dbWords'); await p.click('#dbNo'); return v; })() === 'LOAD BEAM, CRAWL|crawl, craw beam', '');
   if (SH) await p.screenshot({ path:SH + '/td-settings.png' });
   // 18 Dec: Manufacturers – own make added and saved; a make in the description goes to Manufacturer when it is empty or Unknown, with the length (2 METERS) and thread size

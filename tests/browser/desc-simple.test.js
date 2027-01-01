@@ -1,5 +1,5 @@
 // 21 Dec: Descriptions made simple – 🔎 Find a description; the unknown wordings are under 🧹 Tidy, for the owner only (29 Dec; see tidy-page.test.js): ✕ = off this list or off the inventory
-// ⚙ Advanced settings for the owner only. Run: node tests/browser/desc-simple.test.js
+// The full set-up is in 🎛 Control room → Descriptions, for the owner only (2 Jan 2027). Run: node tests/browser/desc-simple.test.js
 const { chromium } = require('playwright'); const B = process.env.BASE || 'http://localhost:8786/';
 const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = process.env.SHOT_DIR;
 (async () => { const b = await chromium.launch(); let pass = 0, fail = 0; const check = (n, ok, x) => { ok ? pass++ : fail++; console.log((ok ? 'PASS' : 'FAIL') + ' – ' + n + (x ? ' → ' + x : '')); };
@@ -19,7 +19,7 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
   // ---- the office (not the owner) ----
   const o = await open('o@bc.co.za', 390);
   let t = (await o.locator('main').innerText()).replace(/\s+/g, ' ');
-  check('office: only Find a description – no unknown list, no Advanced settings, none of the hard parts', !(await o.locator('#dcAdv').count()) && !/GADGET|📄 Certificates|Manufacturers/i.test(t));
+  check('office: only Find a description – no unknown list, no Advanced settings, none of the hard parts', !(await o.locator('#dcAdv,#cpBtn,#daCard').count()) && !/GADGET|📄 Certificates|Manufacturers/i.test(t));
   if (SH) await o.screenshot({ path:SH + '/office.png', fullPage:true });
   await o.fill('#dcFind', 'load beam complete with crawl'); await o.waitForTimeout(400);
   check('find: shows the name it gets', /→\s*LOAD BEAM, CRAWL/.test(await o.locator('#dcRes').innerText()), await o.locator('#dcRes').innerText());
@@ -35,9 +35,9 @@ const fake = require(__dirname + '/fake-firebase/harness.js'); const SH = proces
     const d = Object.values(DB[ed()].items).filter(x => x.del); check('removed: off To check and off the inventory, nothing else changed', (await rowsOf(a)).length === 1 && d.length === 1 && JSON.stringify(DB['settings/descNames']) === lk && DB[U + '/items/eq-1'].rows.length === 5, JSON.stringify(d));
     await a.evaluate(() => document.querySelector('[data-tab="clients"]').click()); await a.waitForTimeout(1500); await a.click('[data-regc="MESSY FOODS"]'); await a.waitForTimeout(800); const back = a.locator('[data-regback]'); await a.evaluate(() => document.querySelectorAll('details').forEach(x => x.open = true)); const n = await back.count(); await back.first().click(); await a.waitForTimeout(1500); check('… and Put back on the client\'s list brings it back', n === 1 && !Object.values(DB[ed()].items).some(x => x.del), n + ''); }
     await a.evaluate(() => { const x = [...document.querySelectorAll('[data-tab]')].find(y => /settings|⚙/i.test(y.textContent)); if (x) x.click(); }); await a.waitForTimeout(500); await a.click('[data-tab="descs"]'); await a.waitForTimeout(1500); }
-  check('owner: ⚙ Advanced settings button, hard parts hidden until tapped', await a.locator('#dcAdv').count() === 1 && !(await a.locator('#daCard').count()));
-  await a.click('#dcAdv'); await a.waitForTimeout(800);
-  t = await a.locator('main').innerText(); check('owner: Advanced shows the full set-up', /📁 Groups/.test(t) && /📄 Certificates/.test(t) && /Manufacturers/i.test(t) && !/To check/i.test(t), t.slice(0, 200));
+  check('owner: Settings → Descriptions is only Find a description too', await a.locator('#dcFind').count() === 1 && !(await a.locator('#dcAdv,#cpBtn,#daCard').count()));
+  await a.click('.croom'); await a.waitForTimeout(500); await a.click('nav.sub [data-tab="dsetup"]'); await a.waitForTimeout(800);
+  t = await a.locator('main').innerText(); check('owner: Control room → Descriptions shows the full set-up', /📁 Groups/.test(t) && /📄 Certificates/.test(t) && /Manufacturers/i.test(t) && !/To check/i.test(t), t.slice(0, 200));
   if (SH) await a.screenshot({ path:SH + '/owner.png' });
   check('no page errors', !errs.length, errs.join(' | '));
   console.log(pass + ' passed, ' + fail + ' failed'); await b.close(); process.exit(fail ? 1 : 0);
