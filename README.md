@@ -52,7 +52,7 @@ Everything for a person is under `users/{uid}/items/`:
 - `jobs/{id}` – jobs loaded by the office: date, time, card, customer, contact, notes, `tech` (email, lower case), status (planned / busy / done).
 - `users/{uid}` – name and email of everyone who has signed in (for the admin's technician list).
 - `admins/{email}` – a document whose ID is the admin's email in lower case makes that account an admin (fields: name, addedBy, added).
-- The **owner** is the admin document with the field `owner: true` (boolean), set once by hand in Firebase. Only the owner sees Admin → **Admins** and adds or removes other admins there; nobody can make another owner or change the owner's own document (firestore.rules).
+- The **owner** is the admin document with the field `owner: true` (boolean), set once by hand in Firebase. Only the owner sees Admin → 🎛️ Control room → **Admins** and adds or removes other admins there; nobody can make another owner or change the owner's own document (firestore.rules).
 - Admins see the Admin tile **and** the technician tools on the home screen; the tool pages no longer send admins to Admin.
 - Technicians read the jobs with their email and can only change the progress fields.
 
@@ -66,8 +66,9 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## Admin layout (rule)
 
-- **Admin – Settings (rule, 24 Dec 2026):** the order is Admins (owner only), Technicians, Email, Descriptions, **Backup** (was Export: backups, find jobs to export, Excel), Print run. ⚙ opens the first one. No search bar on the Settings pages – it stays on Jobs, Client inventories, Paper jobs and Supply equipment. **Print run is hidden until it is in use** (`printOn`, `settings/print`), also in Needs attention: it comes back for every admin the first time the office computer's print program opens Admin (?printrun=auto); `admin/?printrun=1` opens the page to set it up.
-- Main tabs: **Jobs** (schedule, ＋ New job, ⬆ New job from client's file, ⬆ Add inventory per job), **Client inventories**, **Paper jobs**, **Print run**, **Export** (backup reminder only here; a red dot on Export when a backup is due), and **⚙ Settings** with Technicians, Email and Admins (owner only).
+- **Admin – Settings (rule, 24 Dec 2026):** the order is Technicians, Email, Descriptions, **Backup** (was Export: backups, find jobs to export, Excel), Print run. ⚙ opens the first one. Admins and 🧹 Tidy are in the Control room (1 Jan 2027). No search bar on the Settings pages – it stays on Jobs, Client inventories, Paper jobs and Supply equipment. **Print run is hidden until it is in use** (`printOn`, `settings/print`), also in Needs attention: it comes back for every admin the first time the office computer's print program opens Admin (?printrun=auto); `admin/?printrun=1` opens the page to set it up.
+- **Control room (rule, 1 Jan 2027):** 🎛️ beside ⚙, seen by the owner only (`S.owner`; `CONTROL` in admin/index.html). It opens 🧹 Tidy and has Admins as its second page. Only the screens moved: who may read or change what is the same (firestore.rules unchanged). For anyone else a remembered or typed-in Control room page opens Technicians. On a phone it is the icon only. Test: tests/browser/control-room.test.js.
+- Main tabs: **Jobs** (schedule, ＋ New job, ⬆ New job from client's file, ⬆ Add inventory per job), **Client inventories**, **Paper jobs**, **Print run**, **Export** (backup reminder only here; a red dot on Export when a backup is due), and **⚙ Settings** with Technicians, Email, Descriptions and Backup.
 - Admin opens on Jobs.
 
 ## Technicians and LMI numbers (rule)
@@ -274,7 +275,7 @@ Everything for a person is under `users/{uid}/items/`:
 - Every inspection certificate (fall protection / harnesses, man cages, other equipment) is titled INSPECTION CERTIFICATE, and its line under the title reads "INSPECTION CERTIFICATE IN ACCORDANCE WITH …" (18 Dec 2026). Lifting tackle keeps "CERTIFICATE OF TEST AND INSPECTION …" and lifting machinery "CERTIFICATE OF THOROUGH INSPECTION …".
 
 ## Tidy – its own page (rule)
-- 29 Dec 2026 (user): 🧹 Tidy is only in ⚙ Settings → 🧹 Tidy, and only the owner sees it. Gone from Client inventories (button, "Tidy all clients", the ✓ / 🧹 marks), ✎ Edit list and paper jobs. To check moved here from Descriptions (other admins no longer see it). Imports still come in tidied.
+- 29 Dec 2026 (user): 🧹 Tidy is only in 🎛️ Control room → 🧹 Tidy (until 1 Jan 2027 in Settings), and only the owner sees it. Gone from Client inventories (button, "Tidy all clients", the ✓ / 🧹 marks), ✎ Edit list and paper jobs. To check moved here from Descriptions (other admins no longer see it). Imports still come in tidied.
 - Show = all clients, or one client.
 - ❓ Not recognised: wordings the app doesn't know, and names only remembered from a correction by hand that are in none of the groups. "Name it" asks Name on the list, Which group? (only when the name is new; ＋ New group…) and Also written as. ✕ = remove from the inventory, or only off this list.
 - Saving (`askName`): a new name goes to the groups (`custom`). The wording, and each line of Also written as, is one whole wording, commas and all; it is remembered exactly (`learned`), never as a loose word that can fit other items (30 Dec: ROPE, TIRFOR, STEEL ROPE was cut at its commas and ROPE also fitted the wire rope slings). Nothing else changes: a wording that already had a name keeps it, also when the new name happens to fit it (it is remembered under its old name). The items change at every client and a make, SWL, length or size in the old words goes to its own empty box. `BC.commaFix` takes the pieces that 29 Dec (B)/(C) saved out again, once (`cfg.comma`).
