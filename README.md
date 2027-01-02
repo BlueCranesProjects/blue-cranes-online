@@ -384,6 +384,13 @@ Everything for a person is under `users/{uid}/items/`:
 - 2 Jan 2027: every report page and report PDF uses the dark blue wide logo, the same as icons/logo-wide.jpg (inventory, equipment for quote, time card). In the report pages it is built in (const LOGO) at 900 × 464, so the text beside it keeps its place.
 - Each machine (crane / hoist, forklift, man cage, pallet truck, hydraulic tipper, manual stacker) has one drawing: the one on its home screen tile. The job page (ICON in timesheet) and the inventory (FL and MI in equipment) use the same drawing. ⚙ is only for Settings.
 
+## App icons (rule)
+- 2 Jan 2027: one icon set for the whole app, BCO Icon Concept R2 (ChatGPT's designs, accepted by the owner). The drawings are in icons/r2, one SVG each. Christmas stays as it is (see "Christmas look"); logos are not part of the set.
+- The signs in the app's text (✓ ✎ 📍 🧹 …) stay ordinary characters in the code. The small font icons/bco-icons.woff2 (family BcoIcons, loaded by shared/app.js) draws them in the colour of the words around them. Every font list on a screen starts with BcoIcons; emails and PDFs never use it. If the font is missing, the phone shows its own signs.
+- New or changed sign: put the SVG in icons/r2, add it to MAP in tools/build-icon-font.py, run that script, and copy the characters to unicode-range in shared/app.js. tests/browser/app-icons.test.js checks it.
+- Drawn icons (home tiles, bottom menu, machines, save badge) use the same drawings, written in the page.
+- ✓, ✕, ＋ and the fold arrows have a thicker line, so they are easy to see on site. Machines in the inventory are 22 px.
+
 ## What's new (rule)
 - Admin shows a 🆕 What's new box the first time it opens on a computer after an update: the changes since that computer last looked (only the latest on a computer that never looked). "Got it" remembers the version; 🆕 at the top opens it again.
 - The technician's phone shows the same box once after an update (time sheet page, bco-news-seen-tech), with only the versions that have technician changes.

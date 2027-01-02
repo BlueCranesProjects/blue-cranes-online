@@ -1,6 +1,6 @@
 // Offline support: keeps the app files on the phone so it opens without signal.
 // Bump VERSION whenever you change any app file, so phones pick up the update.
-const VERSION = 'bco-2027-01-02b';
+const VERSION = 'bco-2027-01-02c';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './shared/cloud.js', './shared/firebase-config.js', './shared/app.js', './shared/tech-emails.js', './shared/news.js', './shared/copies.js',
@@ -14,7 +14,7 @@ const SHELL = [
   './equipment/', './equipment/index.html',
   './admin/', './admin/index.html', './vendor/xlsx.full.min.js',
   './vendor/jspdf.umd.min.js', './vendor/pdf-lib.min.js', './vendor/jszip.min.js', './vendor/exceljs.min.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
-  './icons/logo.png', './icons/logo-wide.jpg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'
+  './icons/bco-icons.woff2', './icons/logo.png', './icons/logo-wide.jpg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'
 ];
 
 // all files of one version are fetched fresh and kept together, so a page never mixes an old and a new file

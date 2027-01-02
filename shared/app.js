@@ -2,6 +2,11 @@
 // Load after firebase-config.js and cloud.js:  <script src="../shared/app.js"></script>
 (function(){
   'use strict';
+  // the app's own icons (rule: README "App icons"): a small font that draws the signs (✓ ✎ 📍 …) as Blue Cranes line icons, in the colour of the words around them.
+  // Every font list starts with BcoIcons; if the file is missing, the phone shows its own signs, as before.
+  { const st = document.createElement('style'), u = new URL('../icons/bco-icons.woff2', document.currentScript.src).href; st.id = 'bc-icon-css';
+    st.textContent = '@font-face{font-family:BcoIcons;src:url("' + u + '") format("woff2");font-weight:100 900;font-display:block;unicode-range:U+2039-203A,U+21A9,U+21BA-21BB,U+21C4,U+2302,U+23F3,U+24D8,U+25B4,U+25B6,U+25B8,U+25BE,U+2610-2611,U+267B,U+2699,U+26A0,U+2709,U+270D-270F,U+2713-2715,U+2728,U+2753,U+2B06-2B07,U+FE0F,U+FF0B,U+1F195,U+1F389,U+1F39B,U+1F3E0,U+1F3ED,U+1F441,U+1F44D,U+1F464,U+1F477,U+1F4BE,U+1F4C1-1F4C2,U+1F4C4-1F4C5,U+1F4CB-1F4CD,U+1F4CF,U+1F4DD-1F4DE,U+1F4E4-1F4E6,U+1F4F7,U+1F501,U+1F50D-1F50E,U+1F512,U+1F522,U+1F527,U+1F553,U+1F558,U+1F5A8,U+1F5BC,U+1F5C2,U+1F5D1,U+1F69A,U+1F9F9,U+1F9FE}:where(button,input,select,textarea){font-family:BcoIcons,Arial,sans-serif}';
+    document.head.appendChild(st); if (document.fonts && document.fonts.load) document.fonts.load('16px BcoIcons', '✓').catch(() => 0); }
   // one look for every search box in the app (input type=search, and the inventory's .isrch box): the same height, border and
   // corners as the other fields, with a magnifier – added after the page's own styles
   const searchCss = () => { if (document.getElementById('bc-search-css')) return; const st = document.createElement('style'); st.id = 'bc-search-css';
@@ -138,7 +143,7 @@
       if (window.Cloud.isAdmin && await window.Cloud.isAdmin()) return;
       await BC.loadTechs(); if (BC.techsStatus.from !== 'refused' || document.getElementById('bcNotListed')) return;
       const b = document.createElement('div'); b.id = 'bcNotListed'; b.setAttribute('role', 'alert');
-      b.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#9b1c1c;color:#fff;border-radius:12px;padding:12px 44px 12px 14px;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)';
+      b.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#9b1c1c;color:#fff;border-radius:12px;padding:12px 44px 12px 14px;font:600 14px/1.4 BcoIcons,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)';
       b.innerHTML = '🔒 You are not on the office\'s Technicians list yet (' + String(u.email || '').replace(/[<>&"]/g, '') + '). Ask the office to add you in Admin → Technicians. Until then client emails can\'t be sent and the technicians\' details are not shown.<button aria-label="Close" style="position:absolute;right:8px;top:8px;background:none;border:0;color:#fff;font-size:22px;cursor:pointer">×</button>';
       b.querySelector('button').onclick = () => b.remove(); document.body.appendChild(b);
     } catch(e){} };
@@ -480,7 +485,7 @@
   let pdfJsP = null; const appRoot = (() => { const c = document.currentScript && document.currentScript.src; return c ? new URL('../', c).href : new URL('../', location.href).href; })();
   BC.pdfJs = () => pdfJsP || (pdfJsP = import(appRoot + 'vendor/pdfjs/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = appRoot + 'vendor/pdfjs/pdf.worker.min.mjs'; return m; }).catch(e => { pdfJsP = null; throw e; }));
   BC.viewPdf = async (blob, name, opts) => { const o = document.createElement('div'); o.id = 'bcPdf'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', name || 'Report'); o.style.cssText = 'position:fixed;inset:0;z-index:400;background:#525A6B;display:flex;flex-direction:column';
-    o.innerHTML = '<div style="background:#0B3575;color:#fff;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px"><b style="flex:1;min-width:0;font:700 14px/1.3 system-ui,sans-serif;overflow-wrap:anywhere" id="bcPdfN"></b>' + (opts && opts.save ? '<button type="button" id="bcPdfS" style="height:44px;padding:0 14px;border:1.5px solid rgba(255,255,255,.7);border-radius:10px;background:transparent;color:#fff;font:700 15px system-ui,sans-serif">⬇ Save</button>' : '') + '<button type="button" id="bcPdfX" style="height:44px;padding:0 16px;border:0;border-radius:10px;background:#FBD220;color:#0B3575;font:800 15px system-ui,sans-serif">✕ Close</button></div><div id="bcPdfP" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px;text-align:center;touch-action:pan-x pan-y pinch-zoom"><div style="color:#fff;font:600 15px system-ui,sans-serif;padding:30px" id="bcPdfW">Opening the pages…</div></div>';
+    o.innerHTML = '<div style="background:#0B3575;color:#fff;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px"><b style="flex:1;min-width:0;font:700 14px/1.3 BcoIcons,system-ui,sans-serif;overflow-wrap:anywhere" id="bcPdfN"></b>' + (opts && opts.save ? '<button type="button" id="bcPdfS" style="height:44px;padding:0 14px;border:1.5px solid rgba(255,255,255,.7);border-radius:10px;background:transparent;color:#fff;font:700 15px BcoIcons,system-ui,sans-serif">⬇ Save</button>' : '') + '<button type="button" id="bcPdfX" style="height:44px;padding:0 16px;border:0;border-radius:10px;background:#FBD220;color:#0B3575;font:800 15px BcoIcons,system-ui,sans-serif">✕ Close</button></div><div id="bcPdfP" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px;text-align:center;touch-action:pan-x pan-y pinch-zoom"><div style="color:#fff;font:600 15px BcoIcons,system-ui,sans-serif;padding:30px" id="bcPdfW">Opening the pages…</div></div>';
     document.body.appendChild(o); o.querySelector('#bcPdfN').textContent = name || ''; let shut = false, doc = null, cw = null; const close = () => { if (shut) return; shut = true; window.removeEventListener('keydown', key); o.remove(); try { if (cw) cw.destroy(); } catch(e){} try { if (doc) doc.destroy(); } catch(e){} }; const key = e => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', key); o.querySelector('#bcPdfX').onclick = close; { const sv = o.querySelector('#bcPdfS'); if (sv) sv.onclick = opts.save === true ? () => BC.saveFile(blob, name, 'application/pdf', name) : opts.save; } try { if (window.CloseWatcher){ cw = new window.CloseWatcher(); cw.onclose = close; } } catch(e){}   // the phone's back button closes the pages, not the screen underneath
     const box = o.querySelector('#bcPdfP');
     try { const lib = await BC.pdfJs(); doc = await lib.getDocument({ data:new Uint8Array(await blob.arrayBuffer()) }).promise; const w = Math.min(box.clientWidth - 20, 900), dpr = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
@@ -636,7 +641,7 @@
   // a page is busy when the person is typing or a box is open: then new data waits instead of redrawing under their fingers
   BC.busyTyping = () => { const a = document.activeElement; return !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || !!document.querySelector('.modal-bg, #modal.show, .mbg'); };
   BC.toastSync = () => { const t = document.createElement('div'); t.setAttribute('role', 'status'); t.textContent = '✓ Up to date with the server';
-    t.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9002;background:#15703D;color:#fff;border-radius:999px;padding:9px 16px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)';
+    t.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9002;background:#15703D;color:#fff;border-radius:999px;padding:9px 16px;font:700 14px BcoIcons,Inter,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)';
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200); };
 
   // ---------- typing on a phone keyboard ----------
@@ -675,7 +680,7 @@
     let b = document.getElementById('bcStoreWarn');
     if (!on){ if (b) b.remove(); return; }
     if (!document.body) return; if (!b){ b = document.createElement('div'); b.id = 'bcStoreWarn'; b.setAttribute('role', 'alert');
-      b.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#A12A1F;color:#fff;border-radius:12px;padding:12px 14px;font:600 14px/1.4 Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)';
+      b.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#A12A1F;color:#fff;border-radius:12px;padding:12px 14px;font:600 14px/1.4 BcoIcons,Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)';
       document.body.appendChild(b); }
     b.innerHTML = '⚠ <b>This phone\'s storage is full.</b> Your latest changes are being saved to the server only – keep the app open with signal until the ☁ icon shows <b>Saved</b>. Then free space on the phone (old photos, apps) or ask the office for help. <button type="button" style="margin-left:6px;border:0;background:#fff;color:#A12A1F;border-radius:8px;padding:4px 10px;font-weight:800">OK</button>';
     b.querySelector('button').onclick = () => b.remove();
@@ -688,16 +693,16 @@
   BC.saveIcon = () => {
     if (/[?&]embed=1/.test(location.search) || document.getElementById('bcSave')) return;
     const el = document.createElement('button'); el.type = 'button'; el.id = 'bcSave';
-    el.style.cssText = 'position:fixed;right:8px;z-index:40;display:none;align-items:center;gap:5px;border:1px solid #D9E0EA;border-radius:999px;padding:4px 9px 4px 7px;font:700 11.5px Inter,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;background:#fff';
+    el.style.cssText = 'position:fixed;right:8px;z-index:40;display:none;align-items:center;gap:5px;border:1px solid #D9E0EA;border-radius:999px;padding:4px 9px 4px 7px;font:700 11.5px BcoIcons,Inter,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;background:#fff';
     document.body.appendChild(el);
     let st = { pending:0, error:null, online:navigator.onLine, last:0 }, shown = '';
-    const cloud = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 0 0 0-9h-1.3A7 7 0 1 0 4 15.3"/>${d}</svg>`;
+    const cloud = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const view = () => {
       // weak signal (rule: README "Save badge on weak signal"): the phone says it is online, but the changes have been on their way for over 20 s
       const slow = st.pending && st.since && Date.now() - st.since > 20000;
       const s = st.error ? 'err' : st.pending && (!st.online || slow) ? 'wait' : st.pending ? 'busy' : 'ok';
-      const t = { ok:['#15703D', cloud('<path d="M8 17l2.5 2.5L16 14"/>'), 'Saved'], busy:['#7a5600', cloud('<path d="M8 18h.01M12 18h.01M16 18h.01"/>'), 'Saving…'],
-        wait:['#7a5600', cloud('<path d="M9 15l6 6M15 15l-6 6"/>'), (st.online ? 'Weak signal' : 'No signal') + ' · ' + st.pending + ' waiting'], err:['#A12A1F', cloud('<path d="M12 14v3M12 20h.01"/>'), 'Not saved'] }[s];
+      const t = { ok:['#15703D', cloud('<path d="M6.5 18H6a4 4 0 0 1-.4-8A6.5 6.5 0 0 1 18 8.5a4.8 4.8 0 0 1 1 9.5h-.5"/><path d="M9 16l2.5 2.5L16 14"/>'), 'Saved'], busy:['#7a5600', cloud('<path d="M6.5 18H6a4 4 0 0 1-.4-8A6.5 6.5 0 0 1 18 8.5a4.8 4.8 0 0 1 1 9.5h-.5"/><circle cx="9" cy="16.5" r=".85" fill="currentColor" stroke="none"/><circle cx="12" cy="16.5" r=".85" fill="currentColor" stroke="none"/><circle cx="15" cy="16.5" r=".85" fill="currentColor" stroke="none"/>'), 'Saving…'],
+        wait:['#7a5600', cloud('<path d="M6.5 18H6a4 4 0 0 1-.4-8A6.5 6.5 0 0 1 18 8.5a4.8 4.8 0 0 1 1 9.5h-.5"/><path d="M10 14l5 5 M15 14l-5 5"/>'), (st.online ? 'Weak signal' : 'No signal') + ' · ' + st.pending + ' waiting'], err:['#A12A1F', cloud('<path d="M6.5 18H6a4 4 0 0 1-.4-8A6.5 6.5 0 0 1 18 8.5a4.8 4.8 0 0 1 1 9.5h-.5"/><path d="M12 13v4"/><circle cx="12" cy="19.5" r=".85" fill="currentColor" stroke="none"/>'), 'Not saved'] }[s];
       el.style.color = t[0]; el.style.borderColor = s === 'ok' ? '#b9dcc5' : s === 'err' ? '#e3a59f' : '#f0dc8a'; el.style.background = s === 'ok' ? '#F2FAF4' : s === 'err' ? '#FDEDEC' : '#FFF8E1';
       // saved: a small round cloud ✓ only; words when something needs attention
       el.innerHTML = t[1] + (s === 'ok' ? '' : '<span>' + t[2] + '</span>'); el.style.padding = s === 'ok' ? '5px' : '4px 9px 4px 7px'; el.title = t[2]; el.setAttribute('aria-label', t[2]); shown = s; el.style.display = 'inline-flex'; place(); };
@@ -708,11 +713,11 @@
         busy:'Saving to the server…', wait:(st.online ? 'Weak signal: ' : 'No signal: ') + st.pending + (st.pending === 1 ? ' change is' : ' changes are') + ' kept on this phone' + (st.since ? ' (since ' + new Date(st.since).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' }) + ')' : '') + ' and ' + (st.pending === 1 ? 'goes' : 'go') + ' to the office by itself as soon as the signal is better. Keep the app open, and don\'t sign out until it shows Saved.',
         err:'The last change could not be saved to the server' + (st.error ? ' (' + st.error + ')' : '') + '. It is kept on this phone – keep the app open with signal, or tell the office.' }[shown];
       let tip = document.getElementById('bcSaveTip'); if (!tip){ tip = document.createElement('div'); tip.id = 'bcSaveTip'; tip.setAttribute('role', 'status');
-        tip.style.cssText = 'position:fixed;left:8px;right:8px;max-width:420px;margin-left:auto;z-index:9001;background:#0B3575;color:#fff;border-radius:12px;padding:11px 14px;font:500 13.5px/1.45 Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)'; document.body.appendChild(tip); }
+        tip.style.cssText = 'position:fixed;left:8px;right:8px;max-width:420px;margin-left:auto;z-index:9001;background:#0B3575;color:#fff;border-radius:12px;padding:11px 14px;font:500 13.5px/1.45 BcoIcons,Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)'; document.body.appendChild(tip); }
       const ls = BC.lastSync ? ' Last checked with the server at ' + new Date(BC.lastSync).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' }) + '.' : '';
       tip.innerHTML = ''; const tx = document.createElement('div'); tx.textContent = m + ls; tip.appendChild(tx);
       const sb = document.createElement('button'); sb.type = 'button'; sb.textContent = '↻ Sync now – get the latest from the server';
-      sb.style.cssText = 'margin-top:8px;width:100%;border:0;border-radius:10px;padding:10px;background:#FBD220;color:#0B3575;font:800 14px Inter,Arial,sans-serif;cursor:pointer';
+      sb.style.cssText = 'margin-top:8px;width:100%;border:0;border-radius:10px;padding:10px;background:#FBD220;color:#0B3575;font:800 14px BcoIcons,Inter,Arial,sans-serif;cursor:pointer';
       sb.onclick = () => { sb.textContent = 'Syncing…'; sb.disabled = true; const done = () => { window.removeEventListener('bc-synced', done); tip.remove(); if (BC.toastSync) BC.toastSync(); }; window.addEventListener('bc-synced', done); BC.syncNow(); setTimeout(done, 12000); };
       tip.appendChild(sb);
       tip.style.bottom = 'calc(' + (parseFloat(el.style.bottom) || 8) + 'px + 40px)'; clearTimeout(BC._tipT); BC._tipT = setTimeout(() => tip.remove(), 8000); };
@@ -730,7 +735,7 @@
     // a new version came in while this page was open: never reload by itself – a small bar, tapped when it suits
     if (had && !embed) navigator.serviceWorker.addEventListener('controllerchange', () => BC.newVersionBar()); }
   BC.newVersionBar = () => { if (document.getElementById('bcNewVer') || !document.body) return; const b = document.createElement('button'); b.id = 'bcNewVer'; b.type = 'button'; b.textContent = '✨ New version ready – tap to load it';
-    b.style.cssText = 'position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9001;background:#F5D547;color:#0B3575;border:0;border-radius:999px;padding:11px 18px;font:800 14px Inter,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.28);cursor:pointer;white-space:nowrap';
+    b.style.cssText = 'position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9001;background:#F5D547;color:#0B3575;border:0;border-radius:999px;padding:11px 18px;font:800 14px BcoIcons,Inter,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.28);cursor:pointer;white-space:nowrap';
     b.onclick = () => { b.textContent = 'Loading…'; location.reload(); }; document.body.appendChild(b); };
 })();
 

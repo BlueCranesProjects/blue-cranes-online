@@ -20,12 +20,12 @@
 <style>
   :root{--ink:#2B2C30;--ground:#EEF2F7;--card:#fff;--line:#D9E0EA;--field:#AEB8C7;--navy:#21457F;--navyDeep:#0B3575;--yellow:#FBD220;--yellowDark:#F5B826;--muted:#566070;--label:#343A44;--ok:#15703D;--bad:#A12A1F}
   *{box-sizing:border-box}
-  html,body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+  html,body{margin:0;background:var(--ground);color:var(--ink);font-family:BcoIcons,Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
   .app{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
   header{position:sticky;top:0;z-index:5;background:var(--navyDeep);color:#fff;border-bottom:4px solid var(--yellow);padding:calc(12px + env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:10px}
   header .ib{width:44px;height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;text-decoration:none}
   .sub{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#C9D5EA}
-  h1,h2{font-family:Montserrat,sans-serif;font-weight:900;margin:0;text-transform:uppercase}
+  h1,h2{font-family:BcoIcons,Montserrat,sans-serif;font-weight:900;margin:0;text-transform:uppercase}
   h1{font-size:20px;line-height:1.15} h2{font-size:15px;color:var(--navyDeep)}
   main{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px;padding-bottom:calc(130px + env(safe-area-inset-bottom))}
   body.dlShut main{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
@@ -101,9 +101,9 @@
   .certbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#FFF8DC;border:1.5px solid var(--yellowDark,#F5B826);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--navyDeep)}
   .certbar.off{background:#F2F4F7;border-color:var(--line);color:var(--muted)}
   .folder{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:4px 0 10px;background:#fff}
-  .folder .fh{display:flex;align-items:center;gap:10px;width:100%;border:0;padding:13px 14px;font:900 14px/1 Arial,sans-serif;letter-spacing:.5px;text-transform:uppercase;cursor:pointer;text-align:left}
+  .folder .fh{display:flex;align-items:center;gap:10px;width:100%;border:0;padding:13px 14px;font:900 14px/1 BcoIcons,Arial,sans-serif;letter-spacing:.5px;text-transform:uppercase;cursor:pointer;text-align:left}
   .folder.prog .fh{background:#FFF4CC;color:#7a5600}.folder.done .fh{background:#E3F2E8;color:#155e33}
-  .folder .fh .c{margin-left:auto;font:800 12px Inter,Arial,sans-serif;background:#fff;border-radius:999px;padding:3px 9px}
+  .folder .fh .c{margin-left:auto;font:800 12px BcoIcons,Inter,Arial,sans-serif;background:#fff;border-radius:999px;padding:3px 9px}
   .folder .fch{font-size:14px}
   .folder > .item, .grp > .item{margin:8px}
   .grp{border-top:1px solid var(--line)}
@@ -112,7 +112,7 @@
   .socard .sog{display:grid;grid-template-columns:1fr 1fr;gap:10px}.socard select.ro{background:#F4F6FB;border-style:dashed;color:var(--ink);opacity:1;appearance:none}.socard input.ro{background:#F4F6FB;border-style:dashed;color:var(--ink)}
   .socard textarea{width:100%;border:1.5px solid var(--field, #c9d2e3);border-radius:10px;padding:10px;font:inherit;font-size:15px;line-height:1.45;resize:vertical}
   .socard select{height:46px;border-radius:10px;border:1.5px solid var(--field, #c9d2e3);background:#fff;padding:0 10px;font:inherit;font-size:16px;width:100%}
-  .socard .yn{display:flex;gap:6px}.socard .yn button{flex:1;height:44px;border:1.5px solid #c9d2e3;border-radius:10px;background:#fff;font:800 15px Inter,Arial,sans-serif;color:#4a5370;cursor:pointer}
+  .socard .yn{display:flex;gap:6px}.socard .yn button{flex:1;height:44px;border:1.5px solid #c9d2e3;border-radius:10px;background:#fff;font:800 15px BcoIcons,Inter,Arial,sans-serif;color:#4a5370;cursor:pointer}
   .socard .yn button.on{background:var(--ok);border-color:var(--ok);color:#fff}
   .socard .socert{font-size:13.5px;line-height:1.5;background:#F4F6FB;border-radius:10px;padding:10px 12px}
   .sot{width:100%;border-collapse:collapse;font-size:13px}.sot th{font-size:11px;color:#4a5370;text-align:left;padding:4px 2px;border-bottom:1px solid var(--line)}
@@ -124,8 +124,8 @@
   .gbulk{padding:8px 8px 0;display:flex;gap:8px;flex-wrap:wrap}.gbulk .btn{flex:1 1 auto;width:auto;color:var(--ok);border-color:var(--ok);font-weight:800}
   .gbulk .gren{flex:0 0 auto;color:var(--navyDeep);border-color:var(--line)}
   main.wide .grp > .gbulk{grid-column:1/-1}
-  .grp .gh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:#F4F6FB;padding:12px 14px;font:800 14.5px Inter,Arial,sans-serif;color:var(--navyDeep);cursor:pointer;text-align:left}
-  .grp .gh .c{margin-left:auto;font:800 12px Inter,Arial,sans-serif;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:#4a5370}
+  .grp .gh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:#F4F6FB;padding:12px 14px;font:800 14.5px BcoIcons,Inter,Arial,sans-serif;color:var(--navyDeep);cursor:pointer;text-align:left}
+  .grp .gh .c{margin-left:auto;font:800 12px BcoIcons,Inter,Arial,sans-serif;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:#4a5370}
   .grp .gh .c.bad{background:var(--bad);border-color:var(--bad);color:#fff}
   .isrch{display:flex;align-items:center;gap:8px;background:#fff;border:1.5px solid #c9d2e3;border-radius:12px;padding:0 12px;margin:2px 0 8px}
   .isrch input{flex:1;border:0;outline:0;font:inherit;font-size:16px;padding:12px 0;background:none;min-width:0}
@@ -184,10 +184,10 @@
   function modal(html){ const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`; document.body.appendChild(bg); return bg; }
   function confirmBox(msg, yes, onYes){ const m = modal(`<div style="font-size:16px;font-weight:600">${esc(msg)}</div><button class="btn primary" id="mYes" style="background:var(--bad);color:#fff">${esc(yes)}</button><button class="btn secondary" id="mNo">Cancel</button>`); m.querySelector('#mYes').onclick = () => { m.remove(); onYes(); }; m.querySelector('#mNo').onclick = () => m.remove(); }
   const ICON = {
-    back:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
-    list:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>',
-    plus:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-    pdf:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
+    back:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5l-7 7 7 7 M3 12h18"/></svg>',
+    list:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5h13 M8 12h13 M8 19h13"/><rect x="3" y="3" width="2.5" height="4" rx="0.5"/><rect x="3" y="10" width="2.5" height="4" rx="0.5"/><rect x="3" y="17" width="2.5" height="4" rx="0.5"/></svg>',
+    plus:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16 M4 12h16"/></svg>',
+    pdf:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5"/></svg>'
   };
 
   // ---------- data ----------
@@ -216,9 +216,9 @@
   }
   const UP = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
   function addMake(v){ v = UP(v); if (!v) return ''; if (makesList().includes(v)) return v; MAKES.push(v); saveMakes(); return v; }
-  const FL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18V6h5l3 6v6"/><path d="M12 12h3"/><path d="M17 4v14h4"/><circle cx="6" cy="19" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  const FL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15V9h7l3 6h3 M4 9V5h7l2 10 M2 15h14v4h-2 M18 4v15h4 M16 7v12 M15 19h3 M2 19h2"/><circle cx="7" cy="19" r="2.6"/><circle cx="13" cy="19" r="1.8"/></svg>';
   // the same drawings as on the home screen and the job page (rule: README "One logo, one picture per machine")
-  const MI = (p => ({ crane:p('<path d="M3 5h18"/><path d="M6 5v14M18 5v14"/><path d="M12 5v6"/><path d="M10 11h4v3h-4z"/><path d="M12 14v3a1.5 1.5 0 1 1-1.5 1.5"/>'), mancage:p('<rect x="4" y="8" width="16" height="11" rx="1"/><path d="M4 13h16M9 8v11M15 8v11"/><path d="M7 19v2M17 19v2"/><circle cx="12" cy="4" r="1.6"/>'), pallettruck:p('<path d="M6 3l2 11"/><path d="M4 4h4"/><path d="M8 14h13"/><path d="M8 17h13"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="19" cy="19.5" r="1.5"/>'), tipper:p('<path d="M3 21h18"/><path d="M6 21V11h3"/><path d="M9 11l8-6 3 4-8 6z"/><path d="M9 15l4-2"/>'), mstacker:p('<path d="M7 3v16"/><path d="M12 3v16"/><path d="M7 5h5"/><path d="M12 13h8"/><path d="M12 16h8"/><path d="M4 19h16"/><circle cx="6" cy="21" r="1"/><circle cx="18" cy="21" r="1"/>') }))(d => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>');
+  const MI = (p => ({ crane:p('<path d="M2 5h20 M4 8h16 M4 5v13 M20 5v13 M8 8v2h8V8 M10 10v1 M14 10v1"/><rect x="9" y="11" width="6" height="4" rx="1"/><path d="M12 15v2.5a2.3 2.3 0 1 1-2.3 2.3"/>'), mancage:p('<path d="M3 10h18v10H3z M3 14h18 M8 10v10 M16 10v10 M3 22h18 M10 10V7q2-2 4 0v3"/><circle cx="12" cy="4" r="1.8"/>'), pallettruck:p('<path d="M4 3h4 M6 3v10l4 5h11 M10 18v-3h11 M10 15h11 M5 13h3"/><circle cx="8" cy="20" r="2"/><circle cx="20" cy="20" r="1.6"/>'), tipper:p('<path d="M2 21h20 M4 20v-9h4 M4 11h4 M8 12l10-8 3 4-10 8z M7 20l7-7 M9 18l3-3 M4 20h16"/><circle cx="8" cy="12" r="1"/>'), mstacker:p('<path d="M5 19V3h9v16 M8 3v15 M14 10h7v2h-7 M14 16h8v2h-8 M3 19h19 M5 8H2v5h3"/><circle cx="6" cy="21" r="1.4"/><circle cx="19" cy="21" r="1.4"/>') }))(d => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>');
   const miOf = r => isManCage(r) ? MI.mancage : isPalletTruck(r) ? MI.pallettruck : isTipper(r) ? MI.tipper : isManStacker(r) ? MI.mstacker : isCrane(r) ? MI.crane : FL;
   const repText = r => r && r.report && r.report.no ? r.report.no : '';
   // ---- locations inside a site (Workshop, Cellar 2, Yard…) ----
