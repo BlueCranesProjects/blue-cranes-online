@@ -380,6 +380,10 @@ Everything for a person is under `users/{uid}/items/`:
 - Learning: a description corrected by hand in Admin (✎ on a client's inventory) is remembered – the same old text gets the new name on the next import or tidy. ✕ in Settings forgets it.
 - 🧹 Tidy descriptions: see “Tidy – its own page” (29 Dec 2026); no longer on a client's inventory or a paper job.
 
+## One logo, one picture per machine (rule)
+- 2 Jan 2027: every report page and report PDF uses the dark blue wide logo, the same as icons/logo-wide.jpg (inventory, equipment for quote, time card). In the report pages it is built in (const LOGO) at 900 × 464, so the text beside it keeps its place.
+- Each machine (crane / hoist, forklift, man cage, pallet truck, hydraulic tipper, manual stacker) has one drawing: the one on its home screen tile. The job page (ICON in timesheet) and the inventory (FL and MI in equipment) use the same drawing. ⚙ is only for Settings.
+
 ## What's new (rule)
 - Admin shows a 🆕 What's new box the first time it opens on a computer after an update: the changes since that computer last looked (only the latest on a computer that never looked). "Got it" remembers the version; 🆕 at the top opens it again.
 - The technician's phone shows the same box once after an update (time sheet page, bco-news-seen-tech), with only the versions that have technician changes.
