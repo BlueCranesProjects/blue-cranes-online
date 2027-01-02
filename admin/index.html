@@ -168,7 +168,7 @@
   const hm = h => { const t = Math.round((Number(h) || 0) * 60), H = Math.floor(t / 60), M = t % 60; return H + ':' + pad(M); };
   const clockH = (a, b) => { const m = s => { const r = /^(\d{1,2})[:h.]?(\d{2})$/.exec(String(s || '').trim()); return r ? Number(r[1]) * 60 + Number(r[2]) : NaN; }; const x = m(a), y = m(b); if (isNaN(x) || isNaN(y)) return NaN; let d = y - x; if (d < 0) d += 1440; return d / 60; };
   let tt; function toast(m){ let t = document.querySelector('.toast'); if (!t){ t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role','status'); document.body.appendChild(t); } t.textContent = m; clearTimeout(tt); tt = setTimeout(() => t.remove(), 3000); }
-  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','clients','export','print','paper','supply','admins','mail','techs','descs','tidy'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
+  const savedTab = (() => { try { const t = sessionStorage.getItem('bco-admin-tab'); return ['jobs','clients','export','print','paper','supply','admins','mail','techs','descs','tidy','dsetup'].includes(t) ? t : 'jobs'; } catch(e){ return 'jobs'; } })();
   // ?printrun=auto: opened by the office computer's 6:00 print program – go straight to Print run and make the files
   const AUTOPRINT = (() => { try { return new URLSearchParams(location.search).get('printrun') === 'auto'; } catch(e){ return false; } })();
   // ?backup=auto: opened by the office computer's daily backup program (05:45) – save yesterday's jobs as a zip in Downloads
@@ -631,7 +631,7 @@
           else for (const k of keys){ const c = S.reg.clients.find(x => x.key === k); const o = Object.assign({ key:k, name:(c && c.name) || k, items:[] }, c || {}); delete o.removed; await window.Cloud.putRegisterClient(o, window.Cloud.email()); }
           if (!S.regShareDirty) S.reg.share = 'ok'; }
         catch(e){ console.warn('register not shared', e); S.reg.share = 'failed:' + ((e && e.code) || 'error'); if (all) S.regShareAll = true; keys.forEach(k => S.regShareKeys.add(k)); } }
-      S.regSharing = null; if (S.tab === 'clients' || S.tab === 'descs' || S.tab === 'tidy' || S.invAdd) soft(); })();
+      S.regSharing = null; if (S.tab === 'clients' || S.tab === 'descs' || S.tab === 'tidy' || S.tab === 'dsetup' || S.invAdd) soft(); })();
     return S.regSharing; }
   // ---- ✎ Client details (user, 26 Dec; rule: README "Client details"): the office's name, contact, phone, email, address, note and site names of a client. Kept with the client's
   // corrections (office/reg-edit-…, field client), on top of what the jobs say: past jobs, reports and certificates don't change
@@ -1147,7 +1147,7 @@
       <nav class="seg" aria-label="Admin sections">${[['jobs','Jobs'],['clients','Client inventories'],['paper','Paper jobs'],['supply','Supply equipment']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k || (k === 'jobs' && S.tab === 'inv') ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}
         ${S.owner ? `<button data-tab="tidy" class="croom" ${CONTROL.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Control room – only you see this" title="Control room – only you see this">🎛️<span class="gtxt"> Control room</span></button>` : ''}
         <button data-tab="${backupDue() && !SETTINGS.includes(S.tab) ? 'export' : 'techs'}" class="gear" ${SETTINGS.includes(S.tab) ? 'aria-current="page"' : ''} aria-label="Settings${backupDue() ? ' – backup due' : ''}" title="${backupDue() ? 'Backup due – open Settings → Backup' : 'Settings'}">⚙<span class="gtxt"> Settings</span>${backupDue() ? ' <span class="dot"></span><span class="gtxt" style="color:var(--bad);font-size:12px;font-weight:800">Backup due</span>' : ''}</button></nav>
-      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],['descs','Descriptions'],['export','Backup'],...(printOn() ? [['print','Print run']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : CONTROL.includes(S.tab) ? (S.owner ? `<nav class="sub" aria-label="Control room">${[['tidy','🧹 Tidy'],['admins','Admins']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</nav>` : '') : gSearch()}`; }   // no search bar on the Settings pages (user, 24 Dec) and in the Control room
+      ${SETTINGS.includes(S.tab) ? `<nav class="sub" aria-label="Settings">${[['techs','Technicians'],['mail','Email'],['descs','Descriptions'],['export','Backup'],...(printOn() ? [['print','Print run']] : [])].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}${k === 'export' && backupDue() ? ' <span class="dot" title="Backup due"></span>' : ''}</button>`).join('')}</nav>` : CONTROL.includes(S.tab) ? (S.owner ? `<nav class="sub" aria-label="Control room">${[['tidy','🧹 Tidy'],['dsetup','Descriptions'],['admins','Admins']].map(([k, t]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</nav>` : '') : gSearch()}`; }   // no search bar on the Settings pages (user, 24 Dec) and in the Control room
   // one search box for everything (rule: README "Admin – search"): jobs (job card – with or without C / N / Q –, client, order nr, site),
   // client inventories (client names) and their items (item no, description, report no); each result opens where it is
   // Print run: hidden until it is in use (user, 24 Dec; rule: README "Admin – Settings"). The office computer's print program (?printrun=auto) switches it on for every admin (settings/print);
@@ -1177,7 +1177,7 @@
       ${out || `<div style="padding:12px" class="hint">${busy ? 'Looking in the client inventories…' : 'Nothing found for “' + esc(q) + '”.'}</div>`}${out && busy ? '<div style="padding:8px 12px" class="hint">Still looking in the client inventories…</div>' : ''}</div></div>`; }
   const UPS = v => String(v || '').toUpperCase();
   const SETTINGS = ['techs', 'mail', 'descs', 'export', 'print'];   // 'export' is called Backup
-  const CONTROL = ['tidy', 'admins'];   // 🎛 Control room, for the owner only (rule: README "Control room")
+  const CONTROL = ['tidy', 'dsetup', 'admins'];   // 🎛 Control room, for the owner only (rule: README "Control room")
   const backupDue = () => { const n = backupDays(); return n == null || n >= 7; };
   function vLoad(){
     const p = S.preview; const ok = p ? p.filter(r => !r.errs.length) : [];
@@ -2224,7 +2224,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   function render(){ if (!NAVON && !S.noAdmin && window.Cloud && window.Cloud.email && window.Cloud.email()){ NAVON = true; NAV.start(); setTimeout(() => { if (!S.noAdmin) showNews(); }, 900); }
     // a redraw (e.g. new data from the cloud) keeps the cursor in the box being typed in, so no letters get lost
     const ae = document.activeElement, fid = ae && ae.id && app.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? ae.id : '', fsel = fid ? [ae.selectionStart, ae.selectionEnd] : null;
-    const html = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'tidy' && S.owner ? vTidy() : S.tab === 'clients' ? vClients() : vLoad());
+    const html = S.noAdmin ? vNoAdmin(S.noAdmin) : head() + backupBar() + (S.tab === 'jobs' ? vJobs() : S.tab === 'print' ? vPrint() : S.tab === 'mail' ? vMail() : S.tab === 'techs' ? vTechs() : S.tab === 'paper' ? vPaper() : S.tab === 'supply' ? vSupply() : S.tab === 'admins' && S.owner ? vAdmins() : S.tab === 'export' ? vExport() : S.tab === 'descs' ? vDescs() : S.tab === 'tidy' && S.owner ? vTidy() : S.tab === 'dsetup' && S.owner ? vDescSet() : S.tab === 'clients' ? vClients() : vLoad());
     if (softR && html === lastHtml){ if (NAVON) NAV.note(); return; }   // nothing changed: leave the screen alone
     const y0 = softR ? window.scrollY : null; lastHtml = html; BC.setHtml(app, html); wire(); if (NAVON) NAV.note(); if (y0 != null && window.scrollY !== y0) window.scrollTo(0, y0);
     keepSpot();
@@ -2345,7 +2345,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     app.querySelectorAll('[data-nextjob]').forEach(b => b.onclick = () => { const j = S.jobs.find(x => x.id === b.dataset.nextjob); if (j) nextJob(j); });
     app.querySelectorAll('[data-gojob]').forEach(b => b.onclick = () => { S.gq = ''; goJob(b.dataset.gojob); });
     app.querySelectorAll('[data-copdf]').forEach(b => b.onclick = () => calloutPdf(b.dataset.copdf, b));
-    if (S.owner && S.descAdv) wireDescs($); wireDescCheck($); wireTidy($);
+    if (S.owner && S.tab === 'dsetup'){ wireDescs($); wireCopies($); } wireDescCheck($); wireTidy($);
     if ($('newsBtn')) $('newsBtn').onclick = () => showNews(true);
     app.querySelectorAll('[data-cocard]').forEach(b => b.onclick = () => calloutCardPdf(b.dataset.cocard, b));
     app.querySelectorAll('[data-addlt]').forEach(b => b.onclick = async () => { const j = S.jobs.find(x => x.id === b.dataset.addlt); if (!j) return;
@@ -3119,7 +3119,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
       throw new Error('technician list not confirmed: ' + (a.code || a.state)); } }
   // ⚙ Settings → Descriptions (rule: README "Standard descriptions"): the office's own names and "also called" words; used by every import and 🧹 Tidy descriptions
   // Descriptions made simple (user, 21 Dec): 🔎 one search box and a ✍ To check list of the wordings the app doesn't know – pick a name, ✓, done.
-  // The full set-up (names, groups, certificates, manufacturers, standard names) sits behind ⚙ Advanced, for the owner only (rule: README "Descriptions – the simple page")
+  // The full set-up (groups and names, certificates, manufacturers, copies) is in 🎛 Control room → Descriptions, for the owner only (rule: README "Descriptions – the simple page")
   const descKeep = () => new Set(((S.descCfg || {}).keep || []).map(x => BC.descKey(x)));
   function descNames(){ return [...new Set(BC.stdList(S.descCfg || {}).filter(x => !x.learned).map(x => x.name))].sort(); }
   // worked out once, and again only when the clients' items or the description set-up changed (rule: README "Descriptions – fast")
@@ -3135,16 +3135,19 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
   // the answer under Find a description: redrawn alone while typing
   function vFindRes(){ const q = S.dcFind || '', kp = q && descKeep().has(BC.descKey(q)), r = q ? (kp ? { known:false } : BC.tidyDesc(q, '', descList())) : null; return `${r ? `<div id="dcRes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:16px">${r.known ? `→ <b>${esc(r.desc)}</b>${r.make ? ' <span class="hint">· make ' + esc(r.make) + '</span>' : ''}${BC.stdGroupOf(r.desc, S.descCfg || {}) ? ' <span class="hint">· group ' + esc(BC.groupName(BC.stdGroupOf(r.desc, S.descCfg || {}), S.descCfg || {})) + '</span>' : ''}` : (kp ? '<b style="color:var(--ok)">📌 Kept as is.</b>' : '<span style="color:var(--warn);font-weight:700">Not known – it stays as it is.</span>')}
           ${S.dcChange ? `<span class="row" style="gap:8px;flex:1 1 100%;flex-wrap:wrap">${nameSel('dcFindSel', '')}<button class="btn primary small" id="dcFindGo" style="width:auto">✓ Save</button></span>` : `<button class="x" id="dcChange">Change</button>`}</div>` : ''}`; }
-  function vDescs(){ if (S.descAdv == null){ try { S.descAdv = localStorage.getItem('bco-desc-adv') === '1'; } catch(e){ S.descAdv = false; } }
-    if (!S.descCfg){ loadDescCfg().then(() => render()); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
-    if (!S.reg && !S.regBusy){ try { Promise.resolve(buildReg(true)).then(() => { if (S.tab === 'descs') render(); }).catch(() => {}); } catch(e){} }
-    const q = S.dcFind || '';
+  // both Descriptions pages need the set-up and the clients' lists first
+  function descReady(tab){ if (!S.descCfg){ loadDescCfg().then(() => render()); return '<main><div class="steps"><section class="card"><span class="hint">Loading…</span></section></div></main>'; }
+    if (!S.reg && !S.regBusy){ try { Promise.resolve(buildReg(true)).then(() => { if (S.tab === tab) render(); }).catch(() => {}); } catch(e){} }
+    return ''; }
+  function vDescs(){ const l = descReady('descs'); if (l) return l; const q = S.dcFind || '';
     const simple = `<section class="card wide" id="dcFindCard"><h2>🔎 Find a description</h2>
         <span class="hint" style="font-size:14px">Type a description the way it is written. The app shows the name it gets on the inventories.</span>
         <input id="dcFind" type="search" value="${esc(q)}" placeholder="e.g. load beam complete with crawl" autocomplete="off">
-        <div id="dcResBox">${vFindRes()}</div></section>
-      ${S.owner ? `<section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="dcAdv" style="width:auto">${S.descAdv ? '▴ Hide advanced settings' : '⚙ Advanced settings'}</button> <button class="btn secondary" id="cpBtn" style="width:auto">${S.cpOpen ? '▴ Hide copies' : '🔍 Find copies'}</button> <span class="hint">Groups, certificates, manufacturers. Only you see this.</span></section>` : ''}`;
-    return `<main><div class="steps" style="grid-template-columns:1fr">${simple}${S.owner && S.cpOpen ? vCopies() : ''}${S.owner && S.descAdv ? vDescsAdv() : ''}</div></main>`; }
+        <div id="dcResBox">${vFindRes()}</div></section>`;
+    return `<main><div class="steps" style="grid-template-columns:1fr">${simple}</div></main>`; }
+  // 🎛 Control room → Descriptions, for the owner only (2 Jan 2027): the set-up that was behind ⚙ Advanced settings – 🔍 Find copies, 📁 Groups, 📄 Certificates, 🏭 Manufacturers
+  function vDescSet(){ const l = descReady('dsetup'); if (l) return l;
+    return `<main><div class="steps" style="grid-template-columns:1fr"><section class="card wide" style="padding:10px 16px"><button class="btn secondary" id="cpBtn" style="width:auto">${S.cpOpen ? '▴ Hide copies' : '🔍 Find copies'}</button> <span class="hint">Finds the same thing written in two ways. Only you see this page.</span></section>${S.cpOpen ? vCopies() : ''}${vDescsAdv()}</div></main>`; }
   // the items of one wording on every client: removed ('__del'), or their tidy version with the new name (a make, SWL, length or size in the old words goes to its own box)
   async function descItems(items, to){ const by = new Map(); items.forEach(([c, it]) => { if (!by.has(c.key)) by.set(c.key, { c, its:[] }); by.get(c.key).its.push(it); });
     await regPatch([...by.values()].map(({ c, its }) => ({ c, set:its.map(it => [it.k, to === '__del' ? { del:true, why:'Not an item – removed under Tidy' } : { set:tidyRow(it) || { desc:to } }]).filter(([k, p]) => p.del || its.some(it => it.k === k && Object.keys(p.set).some(f => String(p.set[f] || '') !== String(it[f] || '')))) })).filter(x => x.set.length)); }
@@ -3170,9 +3173,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     const ch = $('dcChange'); if (ch) ch.onclick = () => { S.dcChange = true; $('dcResBox').innerHTML = vFindRes(); wf(); };
     const fg = $('dcFindGo'); if (fg) fg.onclick = () => { const v = $('dcFindSel').value; if (!v) return toast('Pick a name first'); const k = BC.descKey(S.dcFind);
       const items = []; ((S.reg && S.reg.clients) || []).forEach(c => (c.items || []).forEach(it => { if (BC.descKey(it.desc) === k) items.push([c, it]); })); S.dcChange = false; descFix(S.dcFind, v, items, fg); }; }; wf();
-    if (f) f.oninput = () => { S.dcFind = f.value; S.dcChange = false; $('dcResBox').innerHTML = vFindRes(); wf(); };
-    wireCopies($);
-    const adv = $('dcAdv'); if (adv) adv.onclick = () => { S.descAdv = !S.descAdv; try { localStorage.setItem('bco-desc-adv', S.descAdv ? '1' : ''); } catch(e){} render(); }; }
+    if (f) f.oninput = () => { S.dcFind = f.value; S.dcChange = false; $('dcResBox').innerHTML = vFindRes(); wf(); }; }
   // ⚙ Advanced made simple (user, 22 Dec): three plain lists – 📁 Groups (names under their group), 📄 Certificates, 🏭 Manufacturers. Tap a row → a small box; every change saves at once
   // (rule: README "Descriptions – Advanced"). Nothing that was set up is dropped: own + standard names are one list, a group and its certificate are one row.
   const CERT_TXT = { lt:'Load test', insp:'Inspection', '':'App decides' };
@@ -3424,7 +3425,7 @@ ${filesMenu(j, d, `      ${g.total ? B('data-invpdf', j.status === 'done' ? '⬇
     catch(err){ console.error(err); toast('Could not check the inventories – try again'); } finally { btn.disabled = false; btn.textContent = old; } }
   function advMake(){ advBox('Add a make', `<div class="field"><label for="dbName">Manufacturer</label><input id="dbName" autocomplete="off" placeholder="e.g. GIANT" style="text-transform:uppercase"></div>${advBtns('', '')}`, (ov, close) => { const q = s => ov.querySelector(s);
       q('#dbOk').onclick = async () => { const v = BC.makeFix(q('#dbName').value); if (!v) return toast('Type the make first'); if (await advSave(c => { c.makesOff = (c.makesOff || []).filter(m => m !== v); if (!BC.makeList(c).some(m => m.name === v)) c.makes = (c.makes || []).concat(v); }, v + ' added', q('#dbOk'))) close(); }; }); }
-  function wireDescs($){ if (S.tab !== 'descs' || !$('daCard')) return; const all = (a, fn) => app.querySelectorAll('[' + a + ']').forEach(b => b.onclick = () => fn(b.getAttribute(a), b));
+  function wireDescs($){ if (S.tab !== 'dsetup' || !$('daCard')) return; const all = (a, fn) => app.querySelectorAll('[' + a + ']').forEach(b => b.onclick = () => fn(b.getAttribute(a), b));
     if ($('daUnRm')) $('daUnRm').onclick = () => advDropUnused($('daUnRm'));
     all('data-datab', k => { const y = window.scrollY; S.daTab = k; render(); window.scrollTo(0, y); });
     all('data-dan', k => advName(k)); all('data-dag', k => advGroup(k)); app.querySelectorAll('[data-dagn]').forEach(b => b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); advGroup(b.dataset.dagn, true); }); $('daAdd').onclick = () => ({ names:() => advName(''), groups:() => advGroup(''), makes:advMake })[S.daTab || 'names']();
