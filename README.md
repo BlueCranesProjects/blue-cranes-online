@@ -382,6 +382,7 @@ Everything for a person is under `users/{uid}/items/`:
 
 ## One logo, one picture per machine (rule)
 - 2 Jan 2027: every report page and report PDF uses the dark blue wide logo, the same as icons/logo-wide.jpg (inventory, equipment for quote, time card). In the report pages it is built in (const LOGO) at 900 × 464, so the text beside it keeps its place.
+- 2 Jan 2027: one round logo, icons/logo.png (a white circle, clear corners), on every screen; PDFs get it from BC.roundLogo() in shared/app.js. No page keeps its own copy. The phone's app icons are made from it with tools/build-logos.py.
 - Each machine (crane / hoist, forklift, man cage, pallet truck, hydraulic tipper, manual stacker) has one drawing: the one on its home screen tile. The job page (ICON in timesheet) and the inventory (FL and MI in equipment) use the same drawing. ⚙ is only for Settings.
 
 ## App icons (rule)

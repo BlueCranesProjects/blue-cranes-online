@@ -14,6 +14,10 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', searchCss); else searchCss();
   const PKEY = 'bco-profile';
   const BC = window.BC = {};
+  // the one round logo for PDFs, on white (rule: README "One logo, one picture per machine"); screens show icons/logo.png itself
+  { const url = new URL('../icons/logo.png', document.currentScript.src).href; let got = null;
+    BC.roundLogo = async () => { if (got) return got; try { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0); got = c.toDataURL('image/jpeg', .93); } catch(e){} return got; }; }
   // Christmas look (rule: README "Christmas look"): 1 Dec – 6 Jan every year, on every page (phone and Admin). Only the screen
   // changes – a Santa hat, trees, snowflakes and lights on the top bar, a greetings banner and snow on Home (navy and yellow stay); PDFs, reports and certificates never change.
   // ?xmas=1 / ?xmas=0 in the address forces it on / off (for checking).

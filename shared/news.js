@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'2 Jan (D)', tech:[
+    '🖼 One round Blue Cranes logo everywhere: every screen, the time sheet, callout sheet and hours report PDFs, and the app\'s own icon. It is also sharper.' ], office:[
+    '🖼 One round Blue Cranes logo everywhere: every screen, the time sheet, callout sheet and hours report PDFs, and the app\'s own icon. It is also sharper.' ] },
   { v:'2 Jan (C)', tech:[
     '✨ New icons in the whole app: one matching set in Blue Cranes colours. Every button stays in the same place and does the same.' ], office:[
     '✨ New icons in the whole app: one matching set in Blue Cranes colours. Every button stays in the same place and does the same. PDFs and certificates did not change.' ] },

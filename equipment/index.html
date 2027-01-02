@@ -1888,13 +1888,12 @@
     try { const b = await (await fetch('../icons/logo-wide.jpg')).blob(); const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
       const d = await new Promise(res => { const im = new Image(); im.onload = () => res({ w:im.width, h:im.height }); im.onerror = () => res(null); im.src = data; }); if (d) logoWideData = { data, w:d.w, h:d.h }; } catch(e){}
     return logoWideData; }
-  let logoData = null;
-  async function logo(){ if (logoData) return logoData; try { const b = await (await fetch('../icons/logo.png')).blob(); logoData = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); } catch(e){} return logoData; }
+  const logo = () => window.BC.roundLogo();
   function safe(s){ return String(s || '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_'); }
   async function table(doc, title, top, rows, cols, foot){
     const L = 15, R = 195, img = await logo();
     const pageHead = (first) => {
-      if (img) try { doc.addImage(img, 'PNG', L, 10, 20, 20); } catch(e){}
+      if (img) try { doc.addImage(img, 'JPEG', L, 10, 20, 20); } catch(e){}
       doc.setTextColor(11, 53, 117); doc.setFont('helvetica', 'bold'); doc.setFontSize(22); doc.text('Blue Cranes', 105, 20, { align:'center' });
       doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.text(title, 105, 26, { align:'center' }); doc.setTextColor(0, 0, 0);
       doc.setDrawColor(251, 210, 32); doc.setLineWidth(0.9); doc.line(75, 22.5, 135, 22.5); doc.setDrawColor(0, 0, 0);
