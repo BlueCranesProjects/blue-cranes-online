@@ -1,6 +1,9 @@
 // What's new – shown once in Admin after an update (rule: README "What's new").
 // Newest first. Add an entry with every release: v = the "App version" text, office = what the office will notice, tech = what the technicians will notice (short, plain words; leave out when nothing changes for them).
 window.BC_NEWS = [
+  { v:'2 Jan (B)', tech:[
+    '🖼 One dark blue Blue Cranes logo on all reports, and the same picture for each machine on every page.' ], office:[
+    '🖼 One dark blue Blue Cranes logo on all reports, the same as on the inventory and the time card.' ] },
   { v:'2 Jan (A)', tech:[], office:[
     '🎛️ Control room (owner only): Groups, Certificates, Manufacturers and Find copies moved there, under Descriptions. Find a description stays in Settings for everyone.' ] },
   { v:'1 Jan (A)', tech:[], office:[
